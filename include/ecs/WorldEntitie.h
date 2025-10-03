@@ -25,6 +25,7 @@ namespace ecs {
         // SharedPool für Formen (mit Hasher)
         SharedPool<ShapeKey, ShapeKeyHasher> shapePool;
 //hello
+        //new für ecs
         // optional kleine Helfer:
         void addForce(Entity e, const glm::vec3& f);
 
