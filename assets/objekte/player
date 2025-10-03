@@ -1,0 +1,4 @@
+size: 2;
+mesh: quad;
+useTexture: false;
+color: #00FF00FF;

@@ -1,0 +1,75 @@
+#include <glad/glad.h>
+#include <GLFW/glfw3.h>
+#include "core/Window.h"
+
+#include "ecs/WorldEntitie.h"
+#include "ecs/EntityManager.h"
+#include "ecs/MeshLibrary.h"
+#include "world/Overworld.h"
+
+
+// Besser: explizit nullptr initialisieren
+WorldBase* currentUserWorld = nullptr;
+
+using namespace ecs;
+
+// KORREKTE Deklaration: Signatur muss zur Definition passen
+void setCurrentWorld(WorldBase& world_reference);
+
+int main() {
+    Window renderWindow(600, 600, "GameEngine");
+    if (!renderWindow.init()) return -1;
+
+    // Deine ECS/Daten
+    WorldEntitie world;
+    EntityManager entityManager;
+
+
+
+    // Konkrete Welt erzeugen – muss die gesamte Render-Schleife überleben
+    Overworld overworld(world, entityManager, &renderWindow);
+
+    // Pointer setzen, bevor die Schleife startet
+    setCurrentWorld(overworld);
+
+    // (Optional) z. B. Tiefentest aktivieren, falls dein Shader/Draw das braucht
+    glEnable(GL_DEPTH_TEST);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); // Standard für nicht-premultiplied Alpha
+    glEnable(GL_BLEND);
+
+
+    double last = glfwGetTime();
+
+    while (!renderWindow.shouldClose()) {
+        renderWindow.processInput();
+
+        double now = glfwGetTime();
+        double deltaTime = now - last; // vergangene Zeit in Sekunden
+        last = now;
+
+        // DeltaTime messen
+        double ms = deltaTime * 1000.0;
+    //    printf("Framezeit: %.3f ms (%.1f FPS)\n", ms, 1.0/deltaTime);
+
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
+
+        // Sicherheitscheck gegen Null-Pointer
+        if (currentUserWorld) {
+            currentUserWorld->renderAllEntities();
+        }
+
+        renderWindow.swapBuffers();
+        glfwPollEvents();
+        // TODO: Events, Timing, etc.
+    }
+
+    renderWindow.terminate();
+    return 0;
+}
+
+// Definition – setzt den globalen Pointer auf eine existierende Welt.
+// WICHTIG: Die referenzierte Welt (overworld) muss länger leben als die Nutzung.
+void setCurrentWorld(WorldBase& world_reference) {
+    currentUserWorld = &world_reference;
+}
