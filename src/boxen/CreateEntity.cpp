@@ -5,24 +5,27 @@
 #include "../../include/boxen/CreateEntity.h"
 
 #include "../../include/boxen/StyleParser.h"
+#include "ecs/EntityData.h"
 #include "ecs/WorldEntitie.h"
 #include "ecs/EntityManager.h"
 #include "ecs/MeshLibrary.h"
 
 
 using namespace ecs;
-int CreateEntity::createEntityFromStyle(WorldEntitie& world, EntityManager& em, const std::string& stylePath){
+int CreateEntity::createEntityFromStyle(WorldEntitie& world, EntityData& entity_data, EntityManager& em, const std::string& stylePath){
     StyleMap st = StyleParser::parseFile(stylePath);
 
     // Entity anlegen
     int id = em.createEntity();
+    int dataID = em.createDataEntity();
 
     // Mesh wählen
     if(auto meshName = StyleParser::get<std::string>(st, "mesh")){
-        MeshLibrary::getOrCreate(*meshName);
-        MeshKey key{*meshName, 0, 0};
-        Handle h = world.meshPool.acquire(key);
-        world.meshHandles.insert_or_assign(id, MeshHandle{h});
+        MeshID meshID = MeshLibrary::getOrCreateID(*meshName);
+     //   MeshKey key{*meshName, 0, 0};
+     //   Handle h = world.meshPool.acquire(key);
+     //   world.meshHandles.insert_or_assign(id, MeshHandle{h});
+    entity_data.meshes.insert_or_assign(dataID, MeshId{meshID});
     }
 
     // Größe/Scale

@@ -9,6 +9,7 @@
 #include "core/Shader.h"
 #include "core/Window.h"
 #include "ecs/Camera.h"
+#include "ecs/EntityData.h"
 #include "ecs/WorldEntitie.h"
 #include "ecs/EntityManager.h"
 
@@ -21,7 +22,7 @@ class WorldBase {
 public:
 
 
-   WorldBase(WorldEntitie &world, EntityManager &entity_manager, Window*);
+   WorldBase(WorldEntitie &world, EntityData& entity_data, EntityManager &entity_manager, Window *window);
 
     virtual ~WorldBase();
 
@@ -49,6 +50,10 @@ protected:
     std::map<std::pair<int, int>, Chunk*> chunks;
 
     WorldEntitie& world;
+    EntityData& entity_data;
+    EntityManager& entity_manager;
+
+
     int entities;
     Shader shader;
     Camera camera;

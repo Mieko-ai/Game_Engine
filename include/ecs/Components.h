@@ -7,6 +7,9 @@
 #include "glm/vector_relational.hpp"
 #include <glm/gtc/epsilon.hpp>
 
+#include "MeshLibrary.h"
+#include "SparseSet.h"
+
 
 namespace ecs {
     // --- klassische Komponenten ---
@@ -34,48 +37,15 @@ namespace ecs {
     };
 
     struct MeshId {
-        int value;
+        MeshID value;
     };
 
     struct ShaderId {
         int value;
     };
 
-    // --- deduplizierte Komponenten: nur Handle tragen ---
-    struct MeshHandle {
-        Handle value{kInvalidHandle};
-    };
-
-    struct ShaderHandle {
-        Handle value{kInvalidHandle};
-    };
-
-
-    // --- Formen-Schlüssel: Box (halfExtents) oder Sphere (radius in x)
-    struct ShapeKey {
-        enum class Type : uint8_t { Box = 0, Sphere = 1 } type{Type::Box};
-
-        glm::vec3 params{0.5f}; // Box: halfExtents; Sphere: radius = params.x
-
-        bool operator==(const ShapeKey &o) const noexcept {
-            return type == o.type && glm::all(glm::epsilonEqual(params, o.params, 1e-6f));
-        }
-    };
-
-    // Hash für ShapeKey, damit SharedPool<ShapeKey> funktioniert
-    struct ShapeKeyHasher {
-        size_t operator()(const ShapeKey &k) const noexcept {
-            // sehr einfacher Hash; für Production ruhig besser machen
-            size_t h = std::hash<uint8_t>{}(static_cast<uint8_t>(k.type));
-            auto mix = [&](float f) {
-                // bit-cast float -> size_t-ish
-                return std::hash<uint32_t>{}(*reinterpret_cast<const uint32_t *>(&f));
-            };
-            h ^= (mix(k.params.x) + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2));
-            h ^= (mix(k.params.y) + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2));
-            h ^= (mix(k.params.z) + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2));
-            return h;
-        }
+    struct EntityDataID {
+        ID value;
     };
 
     // Kollisions-Komponente: verweist nur über Handle auf die geteilte Form

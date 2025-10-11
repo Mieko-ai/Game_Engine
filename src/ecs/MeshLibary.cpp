@@ -1,31 +1,50 @@
-
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
 
 #include "ecs/MeshLibrary.h"
-std::unordered_map<std::string, Mesh> MeshLibrary::meshes;
+//std::unordered_map<std::string, Mesh> MeshLibrary::meshes;
 
-const Mesh& MeshLibrary::getOrCreate(const std::string& name) {
-    auto it = meshes.find(name);
-    if (it != meshes.end()) return it->second;
+std::vector<Mesh> MeshLibrary::meshes;
+std::unordered_map<std::string, MeshID> MeshLibrary::names;
 
-    if (name == "quad") {
-        createQuad(name);
-        return meshes[name];
+MeshID &MeshLibrary::getOrCreateID(const std::string &mesh_name) {
+    // 1) Schon vorhanden? -> direkt ID zurückgeben
+    if (auto it = names.find(mesh_name); it != names.end())
+        return it->second;
+
+    // 2) Mesh erzeugen (noch NICHT in names eintragen!)
+    Mesh created_mesh;
+    if (mesh_name == "quad") {
+        created_mesh = createQuadMesh();
+    } else if (mesh_name.rfind("obj,", 0) == 0) {
+        // "obj,<pfad-zum-obj>"
+        const std::string obj_path = mesh_name.substr(4);
+        // TODO: hier könntest du später .obj/.glb ladn
+        // //   created_mesh = loadObjMesh(obj_path);
+    } else {
+        // Unbekannter Name -> KEIN Eintrag in names hinterlassen
+        throw std::runtime_error("Mesh preset unbekannt: " + mesh_name);
     }
 
-    // TODO: hier könntest du später .obj/.glb laden
-    throw std::runtime_error("Mesh not found: " + name);
+    // 3) Konsistent eintragen: erst Mesh anhängen, dann Name->ID mappen
+    MeshID new_id = static_cast<MeshID>(meshes.size());
+    meshes.emplace_back(std::move(created_mesh));
+    names.emplace(mesh_name, new_id);
+
+    return new_id;
 }
 
-int MeshLibrary::createQuad(const std::string& name) {
-    Mesh mesh = createQuadMesh();
-    meshes[name] = mesh;
-    return mesh.indexCount;
-}
-Mesh MeshLibrary::texture() {
 
+const Mesh *MeshLibrary::get(MeshID id) {
+    if (id < 0 || static_cast<size_t>(id) >= meshes.size()) return nullptr;
+    return &meshes[id];
+}
+
+const Mesh *MeshLibrary::get(const std::string &mesh_name) {
+    if (auto it = names.find(mesh_name); it != names.end())
+        return &meshes[it->second];
+    return nullptr;
 }
 
 Mesh MeshLibrary::createQuadMesh() {
@@ -34,10 +53,10 @@ Mesh MeshLibrary::createQuadMesh() {
     // Position + UV
     float vertices[] = {
         // x, y, z,   u, v
-        -0.5f, -0.5f, 0.0f,   0.f, 0.f,
-         0.5f, -0.5f, 0.0f,   1.f, 0.f,
-         0.5f,  0.5f, 0.0f,   1.f, 1.f,
-        -0.5f,  0.5f, 0.0f,   0.f, 1.f
+        -0.5f, -0.5f, 0.0f, 0.f, 0.f,
+        0.5f, -0.5f, 0.0f, 1.f, 0.f,
+        0.5f, 0.5f, 0.0f, 1.f, 1.f,
+        -0.5f, 0.5f, 0.0f, 0.f, 1.f
     };
 
     unsigned int indices[] = {
@@ -59,10 +78,10 @@ Mesh MeshLibrary::createQuadMesh() {
 
     // Position
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *) 0);
     // UV
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void *) (3 * sizeof(float)));
 
     glBindVertexArray(0);
 

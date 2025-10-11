@@ -8,6 +8,9 @@ using Entity = uint32_t;
 class EntityManager {
 public:
     Entity createEntity();
+    Entity createDataEntity();
+    Entity distroyDataEntity(Entity entity);
+
     void destroyEntity(Entity entity);
     void clear();
 
@@ -15,6 +18,7 @@ public:
 
 private:
     Entity nextEntityId = 0;
+    Entity nextEntityDataId = 0;
 };
 
 #endif // ENTITYMANAGER_H

@@ -6,14 +6,15 @@
 #include <iostream>
 
 #include "core/Window.h"
+#include "ecs/EntityData.h"
 #include "glm/fwd.hpp"
 #include "ecs/MeshLibrary.h"
 #include "glm/ext/matrix_clip_space.hpp"
 
 
-WorldBase::WorldBase(WorldEntitie &world, EntityManager &entity_manager, Window *window) : world(world), shader(
+WorldBase::WorldBase(WorldEntitie &world, EntityData& entity_data, EntityManager &entity_manager, Window *window) : world(world), shader(
         "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/vertex_shader.glsl",
-        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), window(window) {
+        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), window(window), entity_data(entity_data), entity_manager(entity_manager) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
     camera = Camera(glm::vec3(0, 20, 80));
@@ -108,7 +109,7 @@ void WorldBase::renderAllEntities() {
         auto* meshKey = world.meshPool.try_get(handle->value);
         if (!meshKey) continue;
 
-        const Mesh& mesh = MeshLibrary::getOrCreate(meshKey->filePath);
+        const Mesh& mesh = MeshLibrary::getOrCreateID(meshKey->filePath);
 
 
         glm::mat4 model = glm::mat4(1.0f); // make sure to initialize matrix to identity matrix first

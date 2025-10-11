@@ -18,11 +18,10 @@
 
 using namespace ecs;
 
-Overworld::Overworld(WorldEntitie &world, EntityManager &entity_manager, Window *window) : WorldBase(world, entity_manager,
+Overworld::Overworld(WorldEntitie &world,EntityData& entity_data, EntityManager &entity_manager, Window *window) : WorldBase(world, entity_data, entity_manager,
         window),
     Overworld_entity_manager(entity_manager) {
-    player = createEntityTypeQuad(Overworld_entity_manager, "player", glm::vec3(0, 30, 0));
-
+    player = createEntityOverworld(Overworld_entity_manager, "player", glm::vec3(0, 30, 0));
     world.rigidbodies.set(player).mass = 0;
     world.colors.set(player).value = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
 
@@ -58,7 +57,7 @@ void Overworld::update(float deltaTime) {
             //        std::cout << "1.0%" << std::endl;
             glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
             glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
-            int entity = createEntityTypeQuad(Overworld_entity_manager, "player", pos);
+            int entity = createEntityOverworld("player", pos);
 
             // Form aus SharedPool holen (dedupliziert automatisch)
             ShapeKey box;
@@ -98,10 +97,11 @@ glm::vec2 Overworld::randomPositionAround(const glm::vec2 &center, float radius)
 }
 
 
-int Overworld::createEntityTypeQuad(EntityManager &entity_manager, std::string name, glm::vec3 position) {
+int Overworld::createEntityOverworld(std::string name, glm::vec3 position) {
     int id = -1;
+
     try {
-        id = CreateEntity::createEntityFromStyle(world, entity_manager,
+        id = CreateEntity::createEntityFromStyle(world, entity_data, entity_manager,
                                                  "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/" +
                                                  name);
     } catch (const std::exception &e) {

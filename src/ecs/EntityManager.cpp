@@ -7,6 +7,11 @@ Entity EntityManager::createEntity() {
     return nextEntityId++;
 }
 
+Entity EntityManager::createDataEntity() {
+    return nextEntityDataId++;
+}
+
+
 Entity EntityManager::entityCount() const{
     return nextEntityId;
 }

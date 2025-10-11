@@ -1,6 +1,7 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include "core/Window.h"
+#include "ecs/EntityData.h"
 
 #include "ecs/WorldEntitie.h"
 #include "ecs/EntityManager.h"
@@ -21,13 +22,19 @@ int main() {
     if (!renderWindow.init()) return -1;
 
     // Deine ECS/Daten
-    WorldEntitie world;
+    //
+
+    WorldEntitie world_entitie;
+    EntityData entity_data;
+
     EntityManager entityManager;
 
 
 
     // Konkrete Welt erzeugen – muss die gesamte Render-Schleife überleben
-    Overworld overworld(world, entityManager, &renderWindow);
+            // Window brauchst du um die die Projektion zu bekommen
+    Overworld overworld(world_entitie, entity_data, entityManager, &renderWindow);
+
 
     // Pointer setzen, bevor die Schleife startet
     setCurrentWorld(overworld);

@@ -7,15 +7,20 @@
 #include "WorldBase.h"
 #include "core/Shader.h"
 #include "ecs/Camera.h"
+#include "ecs/EntityData.h"
 #include "ecs/WorldEntitie.h"
 #include "ecs/EntityManager.h"
 
 class Overworld : public WorldBase {
     public:
-    Overworld(ecs::WorldEntitie &world, EntityManager &entity_manager, Window*);
+    Overworld(WorldEntitie &world, EntityData& entity_data, EntityManager &entity_manager, Window *window);
+
     ~Overworld() override;
+
     void loadWorld() override; // EXAKT gleiche Signatur wie in WorldBase
+
     bool rollVeryRareEvent();
+
     glm::vec2 randomPositionAround(const glm::vec2& center, float radius);
 
     void update(float deltaTime) override;
@@ -24,7 +29,7 @@ class Overworld : public WorldBase {
 private:
 
     EntityManager &Overworld_entity_manager;
-    int createEntityTypeQuad(::EntityManager &entity_manager, ::std::string name, glm::vec3 position);
+    int createEntityOverworld(std::string name, glm::vec3 position);
     int player;
     int entitiesCount = 0;
 };
