@@ -14,8 +14,6 @@ namespace ecs {
 
         SparseSet<Name> names;
 
-
-
         SparseSet<Collider>   colliders;
         SparseSet<Rigidbody>  rigidbodies;
         // SharedPool für Formen (mit Hasher)

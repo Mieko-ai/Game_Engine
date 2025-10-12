@@ -28,7 +28,6 @@ class Overworld : public WorldBase {
 
 private:
 
-    EntityManager &Overworld_entity_manager;
     int createEntityOverworld(std::string name, glm::vec3 position);
     int player;
     int entitiesCount = 0;

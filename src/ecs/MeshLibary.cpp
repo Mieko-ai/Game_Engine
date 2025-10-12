@@ -6,9 +6,10 @@
 //std::unordered_map<std::string, Mesh> MeshLibrary::meshes;
 
 std::vector<Mesh> MeshLibrary::meshes;
-std::unordered_map<std::string, MeshID> MeshLibrary::names;
+std::unordered_map<std::string, int> MeshLibrary::names;
 
-MeshID &MeshLibrary::getOrCreateID(const std::string &mesh_name) {
+int MeshLibrary::getOrCreateID(const std::string &mesh_name) {
+
     // 1) Schon vorhanden? -> direkt ID zurückgeben
     if (auto it = names.find(mesh_name); it != names.end())
         return it->second;
@@ -28,7 +29,7 @@ MeshID &MeshLibrary::getOrCreateID(const std::string &mesh_name) {
     }
 
     // 3) Konsistent eintragen: erst Mesh anhängen, dann Name->ID mappen
-    MeshID new_id = static_cast<MeshID>(meshes.size());
+    int new_id = static_cast<int>(meshes.size());
     meshes.emplace_back(std::move(created_mesh));
     names.emplace(mesh_name, new_id);
 
@@ -36,7 +37,7 @@ MeshID &MeshLibrary::getOrCreateID(const std::string &mesh_name) {
 }
 
 
-const Mesh *MeshLibrary::get(MeshID id) {
+const Mesh *MeshLibrary::get(int id) {
     if (id < 0 || static_cast<size_t>(id) >= meshes.size()) return nullptr;
     return &meshes[id];
 }

@@ -12,7 +12,7 @@
 class CreateEntity {
 
     public:
-    static int createEntityFromStyle(ecs::WorldEntitie &world, ecs::EntityData &entity_data, EntityManager &em, const std::string &stylePath);
+    static int createEntityFromStyle(ecs::WorldEntitie &world, ecs::EntityData &entity_data, EntityManager &em, const std::string &stylePath, std::string name);
 };
 
 

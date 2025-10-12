@@ -2,14 +2,19 @@
 #define ENTITYMANAGER_H
 
 #include <cstdint>
+#include <string>
+#include <unordered_map>
+
+#include "SparseSet.h"
 
 using Entity = uint32_t;
+using DataID = uint16_t;
 
 class EntityManager {
 public:
     Entity createEntity();
-    Entity createDataEntity();
-    Entity distroyDataEntity(Entity entity);
+    DataID createORGetDataEntity(std::string &name);
+    Entity distroyDataEntity(Entity entitDy);
 
     void destroyEntity(Entity entity);
     void clear();
@@ -18,7 +23,8 @@ public:
 
 private:
     Entity nextEntityId = 0;
-    Entity nextEntityDataId = 0;
+    std::unordered_map<std::string, DataID> names;
+    DataID nextEntityDataId = 0;
 };
 
 #endif // ENTITYMANAGER_H

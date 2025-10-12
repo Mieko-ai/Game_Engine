@@ -37,20 +37,26 @@ namespace ecs {
     };
 
     struct MeshId {
-        MeshID value;
+        int value;
     };
 
     struct ShaderId {
         int value;
     };
-
     struct EntityDataID {
-        ID value;
+        DataID value;
     };
-
+    struct ShapeKey {
+        enum class Type { Box, Sphere, Capsule, Custom };
+        Type type;
+        glm::vec3 params; // Parameter (z.B. Halbextents bei Box)
+        bool operator==(const ShapeKey& other) const {
+            return type == other.type && params == other.params;
+        }
+    };
     // Kollisions-Komponente: verweist nur über Handle auf die geteilte Form
     struct Collider {
-        Handle shape{kInvalidHandle}; // Handle in SharedPool<ShapeKey>
+        ShapeKey shape;
         glm::vec3 localOffset{0.0f}; // einfacher Versatz
     };
 
@@ -114,4 +120,5 @@ namespace std {
             return seed;
         }
     };
+
 }

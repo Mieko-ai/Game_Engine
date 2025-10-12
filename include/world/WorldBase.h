@@ -54,7 +54,7 @@ protected:
     EntityManager& entity_manager;
 
 
-    int entities;
+    int entities; // unnötig nur um zu sehen wie viele entity es gib in der welt kann man aber auch mit entitymangager machen
     Shader shader;
     Camera camera;
     std::unique_ptr<Gameloop> updateLoop; // Update-Schleife für diese Welt

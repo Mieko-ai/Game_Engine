@@ -31,7 +31,7 @@ namespace ecs {
     //
     void EntityData::addForce(Entity e, const glm::vec3 &f) {
 
-        if (auto* rb = rigidbodies.try_get(e)) rb->forceAccum += f;
+        if (auto* rb = rigidbodies.try_get(e, "1")) rb->forceAccum += f;
 
     }
     //

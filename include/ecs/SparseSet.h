@@ -10,7 +10,7 @@
 
 namespace ecs {
     using Entity = uint32_t;
-    using ID = uint32_t;
+    using DataID = uint16_t;
     static constexpr uint32_t kInvalidIndex = std::numeric_limits<uint32_t>::max();
 
     /**
@@ -36,23 +36,41 @@ namespace ecs {
         size_t size() const noexcept { return denseEntities.size(); }
         bool empty() const noexcept { return denseEntities.empty(); }
 
-        // --- Zugriff ---
-        T &get(Entity entityId) noexcept {
-            assert(has(entityId) && "SparseSet::get(): Entity hat diese Komponente nicht");
-            return denseComponents[sparseIndexByEntity[entityId]];
+        T& get(Entity entityId) {
+            uint32_t denseIndex = index_for(entityId);
+            assert(denseIndex != kInvalidIndex && "SparseSet::get(): Komponente fehlt");
+            return denseComponents[denseIndex];
         }
 
-        const T &get(Entity entityId) const noexcept {
-            assert(has(entityId) && "SparseSet::get(): Entity hat diese Komponente nicht");
-            return denseComponents[sparseIndexByEntity[entityId]];
+        const T& get(Entity entityId) const {
+            uint32_t denseIndex = index_for(entityId);
+            assert(denseIndex != kInvalidIndex && "SparseSet::get(): Komponente fehlt");
+            return denseComponents[denseIndex];
         }
 
-        T *try_get(Entity entityId) noexcept {
-            return has(entityId) ? &denseComponents[sparseIndexByEntity[entityId]] : nullptr;
+        // -------- try_get: nie assert, gibt nullptr bei Fehlensfälle --------
+        T* try_get(Entity entityId, std::string_view componentName, bool logIfMissing = true) noexcept {
+            uint32_t denseIndex = index_for(entityId);
+            if (denseIndex == kInvalidIndex) {
+                if (logIfMissing) {
+                    std::cerr << "SparseSet::try_get(): Entity " << entityId
+                              << " hat Komponente '" << componentName << "' nicht.\n";
+                }
+                return nullptr;
+            }
+            return &denseComponents[denseIndex];
         }
 
-        const T *try_get(Entity entityId) const noexcept {
-            return has(entityId) ? &denseComponents[sparseIndexByEntity[entityId]] : nullptr;
+        const T* try_get(Entity entityId, std::string_view componentName, bool logIfMissing = true) const noexcept {
+            uint32_t denseIndex = index_for(entityId);
+            if (denseIndex == kInvalidIndex) {
+                if (logIfMissing) {
+                    std::cerr << "SparseSet::try_get(): Entity " << entityId
+                              << " hat Komponente '" << componentName << "' nicht.\n";
+                }
+                return nullptr;
+            }
+            return &denseComponents[denseIndex];
         }
 
         // --- Einfügen ---
@@ -177,6 +195,13 @@ namespace ecs {
         const std::vector<T> &components() const noexcept { return denseComponents; }
 
     private:
+        // Liefert dichten Index oder kInvalidIndex – ohne Seiteneffekte
+        uint32_t index_for(Entity entityId) const noexcept {
+            if (entityId >= sparseIndexByEntity.size()) return kInvalidIndex;
+            uint32_t denseIndex = sparseIndexByEntity[entityId];
+            if (denseIndex == kInvalidIndex || denseIndex >= denseComponents.size()) return kInvalidIndex;
+            return denseIndex;
+        }
         void ensure_sparse_capacity(Entity entityId) {
             if (entityId >= sparseIndexByEntity.size()) {
                 sparseIndexByEntity.resize(static_cast<size_t>(entityId) + 1u, kInvalidIndex);

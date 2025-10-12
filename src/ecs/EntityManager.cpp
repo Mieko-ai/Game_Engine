@@ -6,9 +6,18 @@
 Entity EntityManager::createEntity() {
     return nextEntityId++;
 }
+DataID EntityManager::createORGetDataEntity(std::string& name) {
+    // Prüfen, ob der Name bereits existiert
+    auto found = names.find(name);
+    if (found != names.end()) {
+        // Bereits vorhanden → vorhandene DataID zurückgeben
+        return found->second;
+    }
 
-Entity EntityManager::createDataEntity() {
-    return nextEntityDataId++;
+    // Neu anlegen → ID hochzählen und speichern
+    nextEntityDataId++;
+    names[name] = nextEntityDataId;
+    return nextEntityDataId;
 }
 
 

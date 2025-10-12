@@ -66,6 +66,8 @@ void WorldBase::renderChunks() {
 }
 
 void WorldBase::renderAllEntities() {
+
+
     shader.use();
 
 
@@ -95,54 +97,58 @@ void WorldBase::renderAllEntities() {
      *
      */
     shader.setMat4("view", view);
-    const auto& drawEntities = world.meshHandles.entities(); // dichte Liste
+    const auto& drawEntities = world.useTextures.entities(); // dichte Liste
+
     for (Entity entity : drawEntities) {
         // wenn nicht wieder in Worldbase Enemie zu vector machen
-        if (!world.meshHandles.has(entity)) {
-            std::cout << "ture" << std::endl;
+        DataID dataID = world.entityDataID.try_get(entity, "8")->value;
+        if (dataID == kInvalidIndex) continue;
+
+        if (!world.entityDataID.has(entity) && !entity_data.meshes.has(dataID)) {
             continue; // nichts zu zeichnen
         }
 
-        auto* handle = world.meshHandles.try_get(entity);
-        if (!handle || handle->value == kInvalidHandle) continue;
 
-        auto* meshKey = world.meshPool.try_get(handle->value);
-        if (!meshKey) continue;
-
-        const Mesh& mesh = MeshLibrary::getOrCreateID(meshKey->filePath);
+        int id = entity_data.meshes.try_get(dataID, "9")->value;
+        const Mesh *mesh = MeshLibrary::get(id);
 
 
         glm::mat4 model = glm::mat4(1.0f); // make sure to initialize matrix to identity matrix first
 
         //       glm::vec3 scale = world.transforms.get(entity).scale;
 
-        glm::vec3 position = glm::vec3(0.0f);
-        glm::vec3 rotation = glm::vec3(0.0f);
-        glm::vec3 scale = glm::vec3(1.0f);
+ //       glm::vec3 position = glm::vec3(0.0f);
+ //       glm::vec3 rotation = glm::vec3(0.0f);
+ //       glm::vec3 scale = glm::vec3(1.0f);
+        Transformation *transform = nullptr;
         if (world.transforms.has(entity)) {
-            position = world.transforms.get(entity).position;
-            rotation = world.transforms.get(entity).rotation;
-            scale = world.transforms.get(entity).scale;
+            transform = world.transforms.try_get(entity, "3");
         }
+        if (!transform) continue;
 
-        model = glm::translate(model, position);
-        model = glm::scale(model, scale);
+        model = glm::translate(model, transform->position );
+        model = glm::scale(model, transform->scale);
+
+
         //model = glm::rotate(model, glm::radians(60.0f), glm::vec3(0.0f, 0.0f, 1.0f));
         shader.setMat4("model", model);
 
         if (world.colors.has(entity)) {
-            shader.setVec4("baseColor", world.colors.get(entity).value);
+            shader.setVec4("baseColor", world.colors.try_get(entity, "13")->value);
             // Angenommen: world.colors.get(entity).value ist ein const char*
             //    printf("hi %d\n", world.colors.get(entity).value);
         }
         if (world.useTextures.has(entity)) {
-            shader.setInt("useTexture", world.useTextures.get(entity).value);
+            shader.setInt("useTexture", world.useTextures.try_get(entity, "14")->value);
         }
 
-        glBindVertexArray(mesh.vao);
+        glBindVertexArray(mesh->vao);
         glDisable(GL_CULL_FACE); // erstmal aus, um Flackern/Verschwinden zu vermeiden
 
 
-        glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, nullptr);
+        glDrawElements(GL_TRIANGLES, mesh->indexCount, GL_UNSIGNED_INT, nullptr);
+
     }
+
+
 }
