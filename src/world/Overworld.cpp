@@ -18,8 +18,8 @@
 
 using namespace ecs;
 
-Overworld::Overworld(WorldEntitie &world, EntityManager &entity_manager,
-                     Window *window) : WorldBase(world, entity_manager,
+Overworld::Overworld(World_Entities &world, Entity_Loader& loader,
+                     Window *window) : WorldBase(world, loader,
                                                  window) {
 
     player = createEntityOverworld("player", glm::vec3(0, 30, 0));
@@ -41,17 +41,39 @@ Overworld::Overworld(WorldEntitie &world, EntityManager &entity_manager,
  //   updateLoop = std::make_unique<Gameloop>(this);
  //   updateLoop->start();
 
+
+
+
+}
+
+int Overworld::createEntityOverworld(std::string name, glm::vec3 position) {
+    int id = 0;
+
+    try {
+     //   id = CreateEntity::createEntityFromStyle(world, "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/", name);
+    } catch (const std::exception &e) {
+        std::cerr << "Fehler beim Erstellen der Entity: " << e.what() << '\n';
+    }
+
+    if (id < 0) return -1;
+
+    if (world.transforms.has(id)) {
+        // Entity existiert nicht
+        world.transforms.get(id).position = position;
+    } else {
+        world.transforms.set(id).position = position;
+    }
+    return id;
 }
 
 void Overworld::update(float deltaTime) {
-    //   WorldBase::update(deltaTime); // Basislogik
     // … Overworld-spezifische Updates
     simulate(world, deltaTime);
 
     // std::cout << "Entities Number: " << entitiesCount << '\n';
-    std::cout << "Aktuelle Anzahl erstellter Entities: " << entity_manager.entityCount()
-            << '\n';
-    if (true) {
+  //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
+
+    if (false) {
          glm::vec2 BigrandPos = randomPositionAround(world.transforms.try_get(player, "16")->position, 30.0f);
     //    glm::vec2 BigrandPos = glm::vec2(0, 0);
         for (int i = 0; i < 10; ++i) {
@@ -70,6 +92,24 @@ void Overworld::update(float deltaTime) {
             world.addForce(entity, glm::vec3(1000.0f, 0.0f, 1000.0f));
         }
     }
+
+    for (int i = 0; i < 10; ++i) {
+
+  //  std::cout << "[Update] Request gestellt" << std::endl;
+    glm::vec2 BigrandPos = randomPositionAround(world.transforms.try_get(player, "16")->position, 30.0f);
+    glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
+    glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
+
+    LoadRequest req;
+    req.entityId = world.entityManager.createEntity();
+    req.position = pos;
+    req.path = "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/player";
+    loader.enqueue_request(req);
+    }
+
+    WorldBase::update(deltaTime); // Basislogik a.k.a Entities einspeichern
+
+
 
 }
 
@@ -96,33 +136,14 @@ glm::vec2 Overworld::randomPositionAround(const glm::vec2 &center, float radius)
 }
 
 
-int Overworld::createEntityOverworld(std::string name, glm::vec3 position) {
-    int id = 0;
-
-    try {
-        id = CreateEntity::createEntityFromStyle(world, entity_manager, "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/", name);
-    } catch (const std::exception &e) {
-        std::cerr << "Fehler beim Erstellen der Entity: " << e.what() << '\n';
-    }
-
-    if (id < 0) return -1;
-
-    if (world.transforms.has(id)) {
-        // Entity existiert nicht
-        world.transforms.get(id).position = position;
-    } else {
-        world.transforms.set(id).position = position;
-    }
-    return id;
-}
 
 
 // Beispiel: Objekt aus Style-Datei bauen
-int createEntityFromStyle(WorldEntitie &world, EntityManager &em, const std::string &stylePath) {
+int createEntityFromStyle(World_Entities &world, const std::string &stylePath) {
     StyleMap st = StyleParser::parseFile(stylePath);
 
     // Entity anlegen
-    int id = em.createEntity();
+    int id = world.entityManager.createEntity();
 
 
     // Mesh wählen

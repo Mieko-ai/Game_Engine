@@ -11,9 +11,9 @@
 #include "glm/ext/matrix_clip_space.hpp"
 
 
-WorldBase::WorldBase(WorldEntitie &world, EntityManager &entity_manager, Window *window) : world(world), shader(
+WorldBase::WorldBase(World_Entities &world,Entity_Loader& loader, Window *window) : world(world), shader(
         "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/vertex_shader.glsl",
-        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), window(window), entity_manager(entity_manager) {
+        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), loader(loader), window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
     camera = Camera(glm::vec3(0, 20, 80));
@@ -35,10 +35,34 @@ WorldBase::~WorldBase() {
 
 
 void WorldBase::update(float deltaTime) {
+    auto freshlyReady = loader.take_ready_cpu();
+    if (!freshlyReady.empty()) {
+        for (const auto& data : freshlyReady) {
+            Entity id = data.entityId;
+            std::cout << "ID: " << data.entityId << std::endl;
+            world.names.emplace(id, Name{data.loadedResources.name});
+            world.colors.emplace(id, Color{data.loadedResources.color});
+            world.useTextures.emplace(id, UseTexture{data.loadedResources.useTexture});
+            Transformation transformation = {
+                data.position, glm::vec3(0), data.loadedResources.scale
+            };
+            world.transforms.emplace(id, transformation);
+            world.colliders.emplace(id, data.loadedCollider);
+            world.rigidbodies.emplace(id, data.loadedRigidbody);
+
+            world.addForce(id, glm::vec3(1000.0f, 0.0f, 1000.0f));
+
+            GpuLoadRequest request;
+            request.entityId = id;
+            request.path = data.loadedResources.meshname;
+
+            loader.requestGpuQueue_.push(request);
+        }
+        freshlyReady.clear();
+    }
 }
 
-void WorldBase::physik(float delta_time, Entity entity) {
-}
+
 
 
 Chunk *WorldBase::getChunk(int cx, int cz) {

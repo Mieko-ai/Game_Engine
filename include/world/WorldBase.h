@@ -7,9 +7,10 @@
 
 #include "core/Gameloop.h"
 #include "core/Shader.h"
+#include "../ecs/Entity_Loader.h"
 #include "core/Window.h"
 #include "ecs/Camera.h"
-#include "ecs/WorldEntitie.h"
+#include "ecs/World_Entities.h"
 #include "ecs/EntityManager.h"
 
 
@@ -21,7 +22,7 @@ class WorldBase {
 public:
 
 
-   WorldBase(WorldEntitie &world, EntityManager &entity_manager, Window *window);
+   WorldBase(World_Entities &world, Entity_Loader &loader, Window *window);
 
     virtual ~WorldBase();
 
@@ -48,9 +49,8 @@ public:
 protected:
     std::map<std::pair<int, int>, Chunk*> chunks;
 
-    WorldEntitie& world;
-    EntityManager& entity_manager;
-
+    World_Entities& world;
+    Entity_Loader& loader;
 
     Shader shader;
     Camera camera;

@@ -5,36 +5,31 @@
 #include "../../include/boxen/CreateEntity.h"
 
 #include "../../include/boxen/StyleParser.h"
-#include "ecs/WorldEntitie.h"
+#include "ecs/World_Entities.h"
 #include "ecs/EntityManager.h"
 #include "ecs/MeshLibrary.h"
 
 
 using namespace ecs;
-int CreateEntity::createEntityFromStyle(WorldEntitie& world, EntityManager& em, const std::string& stylePath, std::string name){
-    StyleMap st = StyleParser::parseFile(stylePath + name);
+StylesheetResourses CreateEntity::createEntityFromStyle( const std::string& stylePath){
+
+    StylesheetResourses res;
+    StyleMap st = StyleParser::parseFile(stylePath);
 
     // Entity anlegen
-    Entity id = em.createEntity();
-
 
     // Mesh wählen
     if(auto meshName = StyleParser::get<std::string>(st, "mesh")){
-        int meshID = MeshLibrary::getOrCreateID(meshName.value());
-     //   MeshKey key{*meshName, 0, 0};
-     //   Handle h = world.meshPool.acquire(key);
-     //   world.meshHandles.insert_or_assign(id, MeshHandle{h});
-        world.meshes.emplace(id, MeshId{meshID});
+        res.meshname = meshName.value();
     }
 
 
     // Größe/Scale
     // Größe/Scale
-    world.transforms.emplace(id, Transformation{});
     if (auto sizeF = StyleParser::get<float>(st, "size")) {
-        world.transforms.get(id).scale = glm::vec3(*sizeF);
+        res.scale = glm::vec3(*sizeF);
     } else if (auto sizeI = StyleParser::get<int>(st, "size")) {
-        world.transforms.get(id).scale = glm::vec3(static_cast<float>(*sizeI));
+        res.scale =  glm::vec3(static_cast<float>(*sizeI));
     }
 
 
@@ -42,16 +37,16 @@ int CreateEntity::createEntityFromStyle(WorldEntitie& world, EntityManager& em, 
     if(auto col = StyleParser::get<ColorRGBA8>(st, "color")){
         // Beispiel: in Material/Uniform ablegen
         glm::vec4 rgba = glm::vec4(col->r/255.0f, col->g/255.0f, col->b/255.0f, col->a/255.0f);
-        world.colors.emplace(id, Color{rgba});
+        res.color = rgba;
     }
 
     // Optional: Name/Flags
     if(auto n = StyleParser::get<std::string>(st, "name")){
-        world.names.emplace(id, Name{*n});
+        res.name = n.value();
     }
 
     if (auto texturUse = StyleParser::get<bool>(st, "useTexture")) {
-        world.useTextures.emplace(id, UseTexture{*texturUse});
+       res.useTexture = *texturUse;
     }
     /*
     if(auto dbl = StyleParser::get<bool>(st, "doubleSided")){
@@ -62,5 +57,5 @@ int CreateEntity::createEntityFromStyle(WorldEntitie& world, EntityManager& em, 
     }
     */
 
-    return id;
+    return res;
 }

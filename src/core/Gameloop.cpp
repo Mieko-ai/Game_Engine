@@ -47,7 +47,7 @@ void Gameloop::run() {
 
         // DeltaTime messen
         double ms = deltaTime * 1000.0;
-        printf("Upatezeit: %.3f ms (%.1f FPS)\n", ms, 1.0/deltaTime);
+    //    printf("Upatezeit: %.3f ms (%.1f FPS)\n", ms, 1.0/deltaTime);
 
         if (world) {
             world->update(deltaTime);

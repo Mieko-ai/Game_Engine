@@ -10,7 +10,6 @@
 
 namespace ecs {
     using Entity = uint32_t;
-    using DataID = uint16_t;
     static constexpr uint32_t kInvalidIndex = std::numeric_limits<uint32_t>::max();
 
     /**

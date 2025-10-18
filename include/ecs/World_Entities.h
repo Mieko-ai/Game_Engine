@@ -1,12 +1,15 @@
 
 #pragma once
 #include "Components.h"
+#include "EntityManager.h"
 #include "SparseSet.h"
 
 namespace ecs {
-    class WorldEntitie {
+    class World_Entities {
     public:
 
+        World_Entities() = default;
+        ~World_Entities() = default;
         // Pools/Komponenten:
         SparseSet<Name> names;
         SparseSet<Color> colors;
@@ -23,6 +26,8 @@ namespace ecs {
         SparseSet<Rigidbody>  rigidbodies;
         // SharedPool für Formen (mit Hasher)
         // optional kleine Helfer:
+        EntityManager entityManager = EntityManager();
+
         void addForce(Entity e, const glm::vec3& f);
 
     };

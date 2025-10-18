@@ -4,14 +4,23 @@
 
 #ifndef GAME_ENVIROMENT_CREATEENTITY_H
 #define GAME_ENVIROMENT_CREATEENTITY_H
-#include "ecs/WorldEntitie.h"
+#include "ecs/World_Entities.h"
 #include "ecs/EntityManager.h"
 
+
+struct StylesheetResourses {
+    std::string meshname = "quad";
+    glm::vec4 color = glm::vec4(1.0f);
+    std::string name = "player";
+    glm::vec3 scale = glm::vec3(1.0f);
+    bool useTexture = false;
+};
 
 class CreateEntity {
 
     public:
-    static int createEntityFromStyle(ecs::WorldEntitie &world, EntityManager &em, const std::string &stylePath, std::string name);
+
+    static StylesheetResourses createEntityFromStyle(const std::string &stylePath);
 };
 
 

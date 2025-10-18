@@ -1,7 +1,7 @@
-#include "ecs/WorldEntitie.h"
+#include "ecs/World_Entities.h"
 
 namespace ecs {
-    void WorldEntitie::addForce(Entity e, const glm::vec3 &f) {
+    void World_Entities::addForce(Entity e, const glm::vec3 &f) {
 
         if (auto* rb = rigidbodies.try_get(e, "1")) rb->forceAccum += f;
 

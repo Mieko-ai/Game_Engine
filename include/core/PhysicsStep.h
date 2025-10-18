@@ -17,7 +17,7 @@ namespace ecs {
         }
     }
 
-    inline void simulate(WorldEntitie& world, float deltaTime) {
+    inline void simulate(World_Entities& world, float deltaTime) {
         if (deltaTime <= 0.0f) return;
 
         const glm::vec3 gravity(0.0f, -9.81f, 0.0f);

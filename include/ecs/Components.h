@@ -9,6 +9,8 @@
 
 #include "MeshLibrary.h"
 #include "SparseSet.h"
+#include "boxen/CreateEntity.h"
+#include "boxen/CreateEntity.h"
 
 
 namespace ecs {
@@ -43,9 +45,7 @@ namespace ecs {
     struct ShaderId {
         int value;
     };
-    struct EntityDataID {
-        DataID value;
-    };
+
     struct ShapeKey {
         enum class Type { Box, Sphere, Capsule, Custom };
         Type type;

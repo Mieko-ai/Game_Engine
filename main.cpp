@@ -2,7 +2,7 @@
 #include <GLFW/glfw3.h>
 #include "core/Window.h"
 
-#include "ecs/WorldEntitie.h"
+#include "ecs/World_Entities.h"
 #include "ecs/EntityManager.h"
 #include "ecs/MeshLibrary.h"
 #include "world/Overworld.h"
@@ -23,15 +23,14 @@ int main() {
     // Deine ECS/Daten
     //
 
-    WorldEntitie world_entitie;
-
-    EntityManager entityManager;
+    World_Entities world_entities;
+    Entity_Loader loader;
 
 
 
     // Konkrete Welt erzeugen – muss die gesamte Render-Schleife überleben
             // Window brauchst du um die die Projektion zu bekommen
-    Overworld overworld(world_entitie, entityManager, &renderWindow);
+    Overworld overworld(world_entities, loader, &renderWindow);
 
 
     // Pointer setzen, bevor die Schleife startet
@@ -67,8 +66,14 @@ int main() {
         renderWindow.swapBuffers();
         glfwPollEvents();
         // TODO: Events, Timing, etc.
+
+        for (const auto& data : loader.requestGpuQueue_.drain()) {
+            int meshID = MeshLibrary::getOrCreateID(data.path);
+            world_entities.meshes.emplace(data.entityId, MeshId{meshID});
+        }
     }
 
+    loader.stop();
     renderWindow.terminate();
     return 0;
 }

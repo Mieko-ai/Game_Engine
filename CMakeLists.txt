@@ -67,17 +67,19 @@ src/ecs/EntityManager.cpp
 include/ecs/MeshLibrary.h
 include/ecs/SparseSet.h
 include/ecs/SheredPool.h
-        src/ecs/WorldEntitie.cpp
-        include/ecs/WorldEntitie.h
+        src/ecs/World_Entities.cpp
+        include/ecs/World_Entities.h
         src/world/Overworld.cpp
         include/world/Overworld.h
         include/ecs/Camera.h
-        include/core/Gameloop.cpp
+        src/core/Gameloop.cpp
         include/core/Gameloop.h
         include/boxen/StyleParser.h
         src/boxen/CreateEntity.cpp
         include/boxen/CreateEntity.h
         include/core/PhysicsStep.h
+        include/ecs/Entity_Loader.h
+        include/core/ThreadSafeQueue.h
 
 
 )
