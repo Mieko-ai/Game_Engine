@@ -13,6 +13,17 @@ namespace ecs {
 
         SparseSet<Transformation> transforms;
         SparseSet<UseTexture> useTextures;
-        SparseSet<EntityDataID> entityDataID;
+
+
+        SparseSet<MeshId> meshes;
+        SparseSet<ShaderId> shaders;
+
+
+        SparseSet<Collider>   colliders;
+        SparseSet<Rigidbody>  rigidbodies;
+        // SharedPool für Formen (mit Hasher)
+        // optional kleine Helfer:
+        void addForce(Entity e, const glm::vec3& f);
+
     };
 }

@@ -6,15 +6,14 @@
 #include <iostream>
 
 #include "core/Window.h"
-#include "ecs/EntityData.h"
 #include "glm/fwd.hpp"
 #include "ecs/MeshLibrary.h"
 #include "glm/ext/matrix_clip_space.hpp"
 
 
-WorldBase::WorldBase(WorldEntitie &world, EntityData& entity_data, EntityManager &entity_manager, Window *window) : world(world), shader(
+WorldBase::WorldBase(WorldEntitie &world, EntityManager &entity_manager, Window *window) : world(world), shader(
         "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/vertex_shader.glsl",
-        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), window(window), entity_data(entity_data), entity_manager(entity_manager) {
+        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), window(window), entity_manager(entity_manager) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
     camera = Camera(glm::vec3(0, 20, 80));
@@ -97,19 +96,17 @@ void WorldBase::renderAllEntities() {
      *
      */
     shader.setMat4("view", view);
-    const auto& drawEntities = world.useTextures.entities(); // dichte Liste
+    const auto& drawEntities = world.meshes.entities(); // dichte Liste
 
     for (Entity entity : drawEntities) {
         // wenn nicht wieder in Worldbase Enemie zu vector machen
-        DataID dataID = world.entityDataID.try_get(entity, "8")->value;
-        if (dataID == kInvalidIndex) continue;
 
-        if (!world.entityDataID.has(entity) && !entity_data.meshes.has(dataID)) {
+        if (!world.meshes.has(entity)) {
             continue; // nichts zu zeichnen
         }
 
 
-        int id = entity_data.meshes.try_get(dataID, "9")->value;
+        int id = world.meshes.try_get(entity, "9")->value;
         const Mesh *mesh = MeshLibrary::get(id);
 
 
@@ -143,7 +140,7 @@ void WorldBase::renderAllEntities() {
         }
 
         glBindVertexArray(mesh->vao);
-        glDisable(GL_CULL_FACE); // erstmal aus, um Flackern/Verschwinden zu vermeiden
+        glDisable(GL_CULL_FACE); // Erstmal aus, um Flackern/Verschwinden zu vermeiden
 
 
         glDrawElements(GL_TRIANGLES, mesh->indexCount, GL_UNSIGNED_INT, nullptr);

@@ -9,7 +9,6 @@
 #include "core/Shader.h"
 #include "core/Window.h"
 #include "ecs/Camera.h"
-#include "ecs/EntityData.h"
 #include "ecs/WorldEntitie.h"
 #include "ecs/EntityManager.h"
 
@@ -22,7 +21,7 @@ class WorldBase {
 public:
 
 
-   WorldBase(WorldEntitie &world, EntityData& entity_data, EntityManager &entity_manager, Window *window);
+   WorldBase(WorldEntitie &world, EntityManager &entity_manager, Window *window);
 
     virtual ~WorldBase();
 
@@ -50,11 +49,9 @@ protected:
     std::map<std::pair<int, int>, Chunk*> chunks;
 
     WorldEntitie& world;
-    EntityData& entity_data;
     EntityManager& entity_manager;
 
 
-    int entities; // unnötig nur um zu sehen wie viele entity es gib in der welt kann man aber auch mit entitymangager machen
     Shader shader;
     Camera camera;
     std::unique_ptr<Gameloop> updateLoop; // Update-Schleife für diese Welt

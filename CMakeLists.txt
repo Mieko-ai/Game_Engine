@@ -78,8 +78,6 @@ include/ecs/SheredPool.h
         src/boxen/CreateEntity.cpp
         include/boxen/CreateEntity.h
         include/core/PhysicsStep.h
-        include/ecs/EntityData.h
-        src/ecs/EntityData.cpp
 
 
 )

@@ -18,14 +18,12 @@
 
 using namespace ecs;
 
-Overworld::Overworld(WorldEntitie &world, EntityData &entity_data, EntityManager &entity_manager,
-                     Window *window) : WorldBase(world, entity_data, entity_manager,
+Overworld::Overworld(WorldEntitie &world, EntityManager &entity_manager,
+                     Window *window) : WorldBase(world, entity_manager,
                                                  window) {
 
     player = createEntityOverworld("player", glm::vec3(0, 30, 0));
-    EntityDataID *structPlayerData = world.entityDataID.try_get(player, "5");
-    DataID playerDataID = structPlayerData->value;
-    std::cout << "player: EntityID, " << player << ", DataID: " << playerDataID << std::endl;
+    std::cout << "player: EntityID, " << player << std::endl;
     world.colors.set(player).value = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
 
     // Form aus SharedPool holen (dedupliziert automatisch)
@@ -33,8 +31,8 @@ Overworld::Overworld(WorldEntitie &world, EntityData &entity_data, EntityManager
     box.type = ShapeKey::Type::Box;
     box.params = glm::vec3(0.5f); // halfExtents
 
-    entity_data.colliders.emplace(playerDataID, Collider{box, glm::vec3(0)});
-    entity_data.rigidbodies.emplace(playerDataID, Rigidbody::Dynamic(.0f));
+    world.colliders.emplace(player, Collider{box, glm::vec3(0)});
+    world.rigidbodies.emplace(player, Rigidbody::Static());
 
     //    entity_data.rigidbodies.insert_or_assign(playerDataID).mass = 0;
     // world.rigidbodies.set(player).mass = 1.0f;
@@ -48,7 +46,7 @@ Overworld::Overworld(WorldEntitie &world, EntityData &entity_data, EntityManager
 void Overworld::update(float deltaTime) {
     //   WorldBase::update(deltaTime); // Basislogik
     // … Overworld-spezifische Updates
-    simulate(world, entity_data, deltaTime);
+    simulate(world, deltaTime);
 
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     std::cout << "Aktuelle Anzahl erstellter Entities: " << entity_manager.entityCount()
@@ -61,17 +59,15 @@ void Overworld::update(float deltaTime) {
             glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
             glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
             Entity entity = createEntityOverworld("player", pos);
-            EntityDataID *structEntityData = world.entityDataID.try_get(entity, "6");
-            DataID entityDataID = structEntityData->value;
             // Form aus SharedPool holen (dedupliziert automatisch)
             ShapeKey box;
             box.type = ShapeKey::Type::Box;
             box.params = glm::vec3(0.5f); // halfExtents
 
-            entity_data.colliders.emplace(entityDataID, Collider{box, glm::vec3(0)});
-            entity_data.rigidbodies.emplace(entityDataID, Rigidbody::Dynamic(1.0f));
+            world.colliders.emplace(entity, Collider{box, glm::vec3(0)});
+            world.rigidbodies.emplace(entity, Rigidbody::Dynamic(1.0f));
 
-            entity_data.addForce(entityDataID, glm::vec3(1000.0f, 0.0f, 1000.0f));
+            world.addForce(entity, glm::vec3(1000.0f, 0.0f, 1000.0f));
         }
     }
 
@@ -104,7 +100,7 @@ int Overworld::createEntityOverworld(std::string name, glm::vec3 position) {
     int id = 0;
 
     try {
-        id = CreateEntity::createEntityFromStyle(world, entity_data, entity_manager, "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/", name);
+        id = CreateEntity::createEntityFromStyle(world, entity_manager, "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/", name);
     } catch (const std::exception &e) {
         std::cerr << "Fehler beim Erstellen der Entity: " << e.what() << '\n';
     }
@@ -117,9 +113,6 @@ int Overworld::createEntityOverworld(std::string name, glm::vec3 position) {
     } else {
         world.transforms.set(id).position = position;
     }
-
-    entities++; // entity einspeichern
-
     return id;
 }
 

@@ -7,13 +7,12 @@
 #include "WorldBase.h"
 #include "core/Shader.h"
 #include "ecs/Camera.h"
-#include "ecs/EntityData.h"
 #include "ecs/WorldEntitie.h"
 #include "ecs/EntityManager.h"
 
 class Overworld : public WorldBase {
     public:
-    Overworld(WorldEntitie &world, EntityData& entity_data, EntityManager &entity_manager, Window *window);
+    Overworld(WorldEntitie &world, EntityManager &entity_manager, Window *window);
 
     ~Overworld() override;
 
