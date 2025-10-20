@@ -3,8 +3,8 @@
 #include "core/Window.h"
 
 #include "ecs/World_Entities.h"
-#include "ecs/EntityManager.h"
-#include "ecs/MeshLibrary.h"
+#include "include/Resource Manager/EntityManager.h"
+#include "include/Resource Manager/MeshLibrary.h"
 #include "world/Overworld.h"
 
 
@@ -40,6 +40,8 @@ int main() {
     glEnable(GL_DEPTH_TEST);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); // Standard für nicht-premultiplied Alpha
     glEnable(GL_BLEND);
+
+
 
 
     double last = glfwGetTime();

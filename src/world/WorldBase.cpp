@@ -7,7 +7,7 @@
 
 #include "core/Window.h"
 #include "glm/fwd.hpp"
-#include "ecs/MeshLibrary.h"
+#include "../../include/Resource Manager/MeshLibrary.h"
 #include "glm/ext/matrix_clip_space.hpp"
 
 
@@ -16,7 +16,7 @@ WorldBase::WorldBase(World_Entities &world,Entity_Loader& loader, Window *window
         "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), loader(loader), window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
-    camera = Camera(glm::vec3(0, 20, 80));
+    camera = Camera(glm::vec3(0, 20, 30));
     updateLoop = std::make_unique<Gameloop>(this);
     updateLoop->start();
 }

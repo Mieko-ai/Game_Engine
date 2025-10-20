@@ -5,7 +5,7 @@
 #ifndef GAME_ENVIROMENT_CREATEENTITY_H
 #define GAME_ENVIROMENT_CREATEENTITY_H
 #include "ecs/World_Entities.h"
-#include "ecs/EntityManager.h"
+#include "EntityManager.h"
 
 
 struct StylesheetResourses {

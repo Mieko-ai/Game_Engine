@@ -32,8 +32,8 @@ namespace ecs {
             // --- Früh validieren, aber nicht return/continue ---
             Rigidbody *rigidbody = world.rigidbodies.try_get(entityId, "19");
             if (!rigidbody) continue;
+            if (!world.transforms.has(entityId)) continue;
             Transformation *transform = world.transforms.try_get(entityId, "3");
-            if (!transform) continue;
             if (rigidbody->invMass == 0.0f) {
                 rigidbody->forceAccum = glm::vec3(0);
                 continue;

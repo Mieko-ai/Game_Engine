@@ -6,9 +6,9 @@
 #define GAME_ENVIROMENT_OVERWORLD_H
 #include "WorldBase.h"
 #include "core/Shader.h"
-#include "ecs/Camera.h"
+#include "../core/Camera.h"
 #include "ecs/World_Entities.h"
-#include "ecs/EntityManager.h"
+#include "../Resource Manager/EntityManager.h"
 
 class Overworld : public WorldBase {
     public:

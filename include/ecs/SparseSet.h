@@ -53,7 +53,7 @@ namespace ecs {
             if (denseIndex == kInvalidIndex) {
                 if (logIfMissing) {
                     std::cerr << "SparseSet::try_get(): Entity " << entityId
-                              << " hat Komponente '" << componentName << "' nicht.\n";
+                              << " hat Komponente '" << componentName << "' nicht.\n(Anmerkung, mit !component.has(entity) testen)";
                 }
                 return nullptr;
             }

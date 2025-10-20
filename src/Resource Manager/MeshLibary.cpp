@@ -2,7 +2,7 @@
 #include <string>
 #include <unordered_map>
 
-#include "ecs/MeshLibrary.h"
+#include "../../include/Resource Manager/MeshLibrary.h"
 //std::unordered_map<std::string, Mesh> MeshLibrary::meshes;
 
 std::vector<Mesh> MeshLibrary::meshes;
@@ -17,7 +17,7 @@ int MeshLibrary::getOrCreateID(const std::string &mesh_name) {
     // 2) Mesh erzeugen (noch NICHT in names eintragen!)
     Mesh created_mesh;
     if (mesh_name == "quad") {
-        created_mesh = createQuadMesh();
+        created_mesh = create2DQuadMesh();
     } else if (mesh_name.rfind("obj,", 0) == 0) {
         // "obj,<pfad-zum-obj>"
         const std::string obj_path = mesh_name.substr(4);
@@ -48,7 +48,7 @@ const Mesh *MeshLibrary::get(const std::string &mesh_name) {
     return nullptr;
 }
 
-Mesh MeshLibrary::createQuadMesh() {
+Mesh MeshLibrary::create2DQuadMesh() {
     Mesh mesh;
 
     // Position + UV

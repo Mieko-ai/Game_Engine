@@ -1,7 +1,7 @@
 //
 // Created by Konstantin on 03.09.2025.
 //
-#include "ecs/EntityManager.h"
+#include "../../include/Resource Manager/EntityManager.h"
 
 Entity EntityManager::createEntity() {
     return nextEntityId++;

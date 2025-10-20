@@ -4,9 +4,9 @@
 #include <vector>
 
 #include "../core/ThreadSafeQueue.h"
-#include "boxen/CreateEntity.h"
+#include "Resource Manager/CreateEntity.h"
 #include "ecs/Components.h"
-#include "ecs/EntityManager.h"
+#include "../Resource Manager/EntityManager.h"
 // ---------------------------------------------
 // Simple Datentypen
 // ---------------------------------------------

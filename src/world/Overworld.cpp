@@ -8,49 +8,35 @@
 #include <iostream>
 #include <random>
 
-#include "boxen/CreateEntity.h"
-#include "boxen/StyleParser.h"
-#include "core/PhysicsStep.h"
-#include "ecs/Camera.h"
-#include "ecs/Camera.h"
-#include "ecs/MeshLibrary.h"
+#include "Resource Manager/CreateEntity.h"
+#include "../../include/core/StyleParser.h"
+#include "../../include/world/PhysicsStep.h"
+#include "../../include/core/Camera.h"
+#include "../../include/core/Camera.h"
+#include "../../include/Resource Manager/MeshLibrary.h"
 #include "glm/ext/matrix_clip_space.hpp"
 
 using namespace ecs;
 
-Overworld::Overworld(World_Entities &world, Entity_Loader& loader,
+Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
                      Window *window) : WorldBase(world, loader,
                                                  window) {
-
-    player = createEntityOverworld("player", glm::vec3(0, 30, 0));
-    std::cout << "player: EntityID, " << player << std::endl;
-    world.colors.set(player).value = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
-
-    // Form aus SharedPool holen (dedupliziert automatisch)
-    ShapeKey box;
-    box.type = ShapeKey::Type::Box;
-    box.params = glm::vec3(0.5f); // halfExtents
-
-    world.colliders.emplace(player, Collider{box, glm::vec3(0)});
+    glm::vec3 pos = glm::vec3(0, 30, 0);
+    player = world.entityManager.createEntity();
+    world.colors.emplace(player, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
     world.rigidbodies.emplace(player, Rigidbody::Static());
-
-    //    entity_data.rigidbodies.insert_or_assign(playerDataID).mass = 0;
-    // world.rigidbodies.set(player).mass = 1.0f;
-
-    //  std::cout << "masse: " << entity_data.rigidbodies.get(playerDataID).mass << std::endl;
- //   updateLoop = std::make_unique<Gameloop>(this);
- //   updateLoop->start();
-
-
-
-
+    LoadRequest req;
+    req.position = pos;
+    req.entityId = player;
+    req.path = "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/player";
+    loader.enqueue_request(req);
 }
 
 int Overworld::createEntityOverworld(std::string name, glm::vec3 position) {
     int id = 0;
 
     try {
-     //   id = CreateEntity::createEntityFromStyle(world, "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/", name);
+        //   id = CreateEntity::createEntityFromStyle(world, "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/", name);
     } catch (const std::exception &e) {
         std::cerr << "Fehler beim Erstellen der Entity: " << e.what() << '\n';
     }
@@ -71,46 +57,26 @@ void Overworld::update(float deltaTime) {
     simulate(world, deltaTime);
 
     // std::cout << "Entities Number: " << entitiesCount << '\n';
-  //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
+    //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
     if (false) {
-         glm::vec2 BigrandPos = randomPositionAround(world.transforms.try_get(player, "16")->position, 30.0f);
-    //    glm::vec2 BigrandPos = glm::vec2(0, 0);
         for (int i = 0; i < 10; ++i) {
-            //        std::cout << "1.0%" << std::endl;
+            //  std::cout << "[Update] Request gestellt" << std::endl;
+
+            if (!world.transforms.has(player)) { continue; }
+            glm::vec2 BigrandPos = randomPositionAround(world.transforms.try_get(player, "16")->position, 30.0f);
             glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
             glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
-            Entity entity = createEntityOverworld("player", pos);
-            // Form aus SharedPool holen (dedupliziert automatisch)
-            ShapeKey box;
-            box.type = ShapeKey::Type::Box;
-            box.params = glm::vec3(0.5f); // halfExtents
 
-            world.colliders.emplace(entity, Collider{box, glm::vec3(0)});
-            world.rigidbodies.emplace(entity, Rigidbody::Dynamic(1.0f));
-
-            world.addForce(entity, glm::vec3(1000.0f, 0.0f, 1000.0f));
+            LoadRequest req;
+            req.entityId = world.entityManager.createEntity();
+            world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
+            req.position = pos;
+            req.path = "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/player";
+            loader.enqueue_request(req);
         }
     }
-
-    for (int i = 0; i < 10; ++i) {
-
-  //  std::cout << "[Update] Request gestellt" << std::endl;
-    glm::vec2 BigrandPos = randomPositionAround(world.transforms.try_get(player, "16")->position, 30.0f);
-    glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
-    glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
-
-    LoadRequest req;
-    req.entityId = world.entityManager.createEntity();
-    req.position = pos;
-    req.path = "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/player";
-    loader.enqueue_request(req);
-    }
-
     WorldBase::update(deltaTime); // Basislogik a.k.a Entities einspeichern
-
-
-
 }
 
 
@@ -134,8 +100,6 @@ glm::vec2 Overworld::randomPositionAround(const glm::vec2 &center, float radius)
         center.y + std::sin(angle) * r
     };
 }
-
-
 
 
 // Beispiel: Objekt aus Style-Datei bauen

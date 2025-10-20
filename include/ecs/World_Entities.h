@@ -1,7 +1,7 @@
 
 #pragma once
 #include "Components.h"
-#include "EntityManager.h"
+#include "../Resource Manager/EntityManager.h"
 #include "SparseSet.h"
 
 namespace ecs {

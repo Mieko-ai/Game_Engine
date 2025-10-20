@@ -62,24 +62,26 @@ include/world/Chunk.h
 src/world/Chunk.cpp
 include/world/WorldBase.h
 src/world/WorldBase.cpp
-src/ecs/MeshLibary.cpp
-src/ecs/EntityManager.cpp
-include/ecs/MeshLibrary.h
-include/ecs/SparseSet.h
-include/ecs/SheredPool.h
+"src/Resource Manager/MeshLibary.cpp"
+        "src/Resource Manager/EntityManager.cpp"
+        "include/Resource Manager/MeshLibrary.h"
+        include/ecs/SparseSet.h
+        trash/SheredPool.h
         src/ecs/World_Entities.cpp
         include/ecs/World_Entities.h
         src/world/Overworld.cpp
         include/world/Overworld.h
-        include/ecs/Camera.h
+        include/core/Camera.h
         src/core/Gameloop.cpp
         include/core/Gameloop.h
-        include/boxen/StyleParser.h
-        src/boxen/CreateEntity.cpp
-        include/boxen/CreateEntity.h
-        include/core/PhysicsStep.h
+        "include/core/StyleParser.h"
+        "src/Resource Manager/CreateEntity.cpp"
+        "include/Resource Manager/CreateEntity.h"
+        include/world/PhysicsStep.h
         include/ecs/Entity_Loader.h
         include/core/ThreadSafeQueue.h
+        src/core/Texture2D.cpp
+        include/core/Texture2D.h
 
 
 )

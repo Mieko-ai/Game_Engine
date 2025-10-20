@@ -5,7 +5,7 @@
 #include <string>
 #include <unordered_map>
 
-#include "SparseSet.h"
+#include "../ecs/SparseSet.h"
 
 using Entity = uint32_t;
 using DataID = uint16_t;

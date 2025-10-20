@@ -1,16 +1,16 @@
 #pragma once
 #include <string>
 #include <glm/vec3.hpp>
-#include "SheredPool.h"
+#include "../../trash/SheredPool.h"
 #include "glm/fwd.hpp"
 #include "glm/vec4.hpp"
 #include "glm/vector_relational.hpp"
 #include <glm/gtc/epsilon.hpp>
 
-#include "MeshLibrary.h"
+#include "../Resource Manager/MeshLibrary.h"
 #include "SparseSet.h"
-#include "boxen/CreateEntity.h"
-#include "boxen/CreateEntity.h"
+#include "Resource Manager/CreateEntity.h"
+#include "Resource Manager/CreateEntity.h"
 
 
 namespace ecs {

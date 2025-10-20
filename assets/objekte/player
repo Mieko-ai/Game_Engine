@@ -1,5 +1,5 @@
 name: player;
-size: 2.0f;
+size: 5.0f;
 mesh: quad;
 useTexture: false;
 color: #00FF00FF;

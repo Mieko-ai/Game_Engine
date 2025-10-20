@@ -31,5 +31,5 @@ private:
     static std::vector<Mesh> meshes;
     static std::unordered_map<std::string, int> names;
 
-    static Mesh createQuadMesh();  // interner Helfer
+    static Mesh create2DQuadMesh();  // interner Helfer
 };

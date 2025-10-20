@@ -2,12 +2,12 @@
 // Created by Konstantin on 14.09.2025.
 //
 
-#include "../../include/boxen/CreateEntity.h"
+#include "../../include/Resource Manager/CreateEntity.h"
 
-#include "../../include/boxen/StyleParser.h"
+#include "../../include/core/StyleParser.h"
 #include "ecs/World_Entities.h"
-#include "ecs/EntityManager.h"
-#include "ecs/MeshLibrary.h"
+#include "../../include/Resource Manager/EntityManager.h"
+#include "../../include/Resource Manager/MeshLibrary.h"
 
 
 using namespace ecs;
