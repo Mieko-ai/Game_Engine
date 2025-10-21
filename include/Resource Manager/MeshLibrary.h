@@ -11,11 +11,12 @@ struct Mesh {
     int indexCount = 0;
 };
 
+using MeshID = uint32_t;
 class MeshLibrary {
 public:
 
     // Holt ein Mesh; erstellt bei Bedarf
-    static int getOrCreateID(const std::string &meshName);
+    static MeshID getOrCreateID(const std::string &meshName);
 
 
     static const Mesh* get(const std::string& meshName);
@@ -24,6 +25,8 @@ public:
     static void createQuad(int);
 
     Mesh texture();
+
+    static std::vector<Mesh>& getMeshes();
 
 private:
   //  static std::unordered_map<std::string, Mesh> meshes;

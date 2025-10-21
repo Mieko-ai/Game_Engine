@@ -60,7 +60,7 @@ int main() {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
 
-        // Sicherheitscheck gegen Null-Pointer
+        //Rendering der Welt die gerade aktive ist
         if (currentUserWorld) {
             currentUserWorld->renderAllEntities();
         }
@@ -69,9 +69,10 @@ int main() {
         glfwPollEvents();
         // TODO: Events, Timing, etc.
 
+        // Mesh-Loading
         for (const auto& data : loader.requestGpuQueue_.drain()) {
-            int meshID = MeshLibrary::getOrCreateID(data.path);
-            world_entities.meshes.emplace(data.entityId, MeshId{meshID});
+            MeshID meshID = MeshLibrary::getOrCreateID(data.path);
+            world_entities.mesh_key.emplace(data.entityId, Mesh_key{meshID});
         }
     }
 

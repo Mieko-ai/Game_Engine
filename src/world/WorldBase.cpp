@@ -16,7 +16,7 @@ WorldBase::WorldBase(World_Entities &world,Entity_Loader& loader, Window *window
         "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), loader(loader), window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
-    camera = Camera(glm::vec3(0, 20, 30));
+    camera = Camera(glm::vec3(0, 20, 80));
     updateLoop = std::make_unique<Gameloop>(this);
     updateLoop->start();
 }
@@ -94,18 +94,14 @@ void WorldBase::renderAllEntities() {
     shader.use();
 
 
-    const glm::mat4 projection = window->getProjektion();
+    glm::mat4 projection = window->getProjektion();
 
-
-    shader.setMat4("projection", projection);
     // pass projection matrix to shader (note that in this case it could change every frame)
-
-    //   projection =glm::ortho(0.0f, 600.0f, 0.0f, 600.0f, 0.1f, 100.0f);
-
     shader.setMat4("projection", projection); //Todo projektion anpassen an fenster größe
 
     // camera/view transformation
     glm::mat4 view = camera.GetViewMatrix();
+    shader.setMat4("view", view);
 
     /*Todo
      *
@@ -119,57 +115,65 @@ void WorldBase::renderAllEntities() {
      *
      *
      */
-    shader.setMat4("view", view);
-    const auto& drawEntities = world.meshes.entities(); // dichte Liste
+//    const auto& drawEntities = world.mesh_key.entities(); // dichte Liste
 
-    for (Entity entity : drawEntities) {
-        // wenn nicht wieder in Worldbase Enemie zu vector machen
+    // Besser: API von MeshLibrary liefert const-Referenz auf internen Container
+    const std::vector<Mesh>& allMeshes = MeshLibrary::getMeshes(); // getMeshes statt getMesh()
 
-        if (!world.meshes.has(entity)) {
-            continue; // nichts zu zeichnen
+    for (MeshID meshID = 0; meshID < static_cast<uint32_t>(allMeshes.size()); ++meshID) {
+        const Mesh& meshRef = allMeshes[meshID]; // keine Kopie von VAO/VBO/EBO
+        const Mesh_key needle{ meshID };
+
+        // Erwartet uint32_t → passt jetzt exakt
+        std::vector<Entity> entities = world.mesh_key.getAllEntitiesEqualTo(needle);
+
+        for (ecs::Entity entity : entities) {
+            // wenn nicht wieder in Worldbase Enemie zu vector machen
+
+            if (!world.mesh_key.has(entity)) {
+                continue; // nichts zu zeichnen
+            }
+
+
+            int id = world.mesh_key.try_get(entity, "9")->value;
+            const Mesh *mesh = MeshLibrary::get(id);
+
+
+            glm::mat4 model = glm::mat4(1.0f); // make sure to initialize matrix to identity matrix first
+
+            //       glm::vec3 scale = world.transforms.get(entity).scale;
+
+            //       glm::vec3 position = glm::vec3(0.0f);
+            //       glm::vec3 rotation = glm::vec3(0.0f);
+            //       glm::vec3 scale = glm::vec3(1.0f);
+            Transformation *transform = nullptr;
+            if (world.transforms.has(entity)) {
+                transform = world.transforms.try_get(entity, "3");
+            }
+            if (!transform) continue;
+
+            model = glm::translate(model, transform->position );
+            model = glm::scale(model, transform->scale);
+
+
+            //model = glm::rotate(model, glm::radians(60.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+            shader.setMat4("model", model);
+
+            if (world.colors.has(entity)) {
+                shader.setVec4("baseColor", world.colors.try_get(entity, "13")->value);
+                // Angenommen: world.colors.get(entity).value ist ein const char*
+                //    printf("hi %d\n", world.colors.get(entity).value);
+            }
+            if (world.useTextures.has(entity)) {
+                shader.setInt("useTexture", world.useTextures.try_get(entity, "14")->value);
+            }
+
+            glBindVertexArray(mesh->vao);
+            glDisable(GL_CULL_FACE); // Erstmal aus, um Flackern/Verschwinden zu vermeiden
+
+
+            glDrawElements(GL_TRIANGLES, mesh->indexCount, GL_UNSIGNED_INT, nullptr);
+
         }
-
-
-        int id = world.meshes.try_get(entity, "9")->value;
-        const Mesh *mesh = MeshLibrary::get(id);
-
-
-        glm::mat4 model = glm::mat4(1.0f); // make sure to initialize matrix to identity matrix first
-
-        //       glm::vec3 scale = world.transforms.get(entity).scale;
-
- //       glm::vec3 position = glm::vec3(0.0f);
- //       glm::vec3 rotation = glm::vec3(0.0f);
- //       glm::vec3 scale = glm::vec3(1.0f);
-        Transformation *transform = nullptr;
-        if (world.transforms.has(entity)) {
-            transform = world.transforms.try_get(entity, "3");
-        }
-        if (!transform) continue;
-
-        model = glm::translate(model, transform->position );
-        model = glm::scale(model, transform->scale);
-
-
-        //model = glm::rotate(model, glm::radians(60.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-        shader.setMat4("model", model);
-
-        if (world.colors.has(entity)) {
-            shader.setVec4("baseColor", world.colors.try_get(entity, "13")->value);
-            // Angenommen: world.colors.get(entity).value ist ein const char*
-            //    printf("hi %d\n", world.colors.get(entity).value);
-        }
-        if (world.useTextures.has(entity)) {
-            shader.setInt("useTexture", world.useTextures.try_get(entity, "14")->value);
-        }
-
-        glBindVertexArray(mesh->vao);
-        glDisable(GL_CULL_FACE); // Erstmal aus, um Flackern/Verschwinden zu vermeiden
-
-
-        glDrawElements(GL_TRIANGLES, mesh->indexCount, GL_UNSIGNED_INT, nullptr);
-
     }
-
-
 }

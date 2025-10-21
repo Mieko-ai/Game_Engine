@@ -38,8 +38,10 @@ namespace ecs {
         bool value;
     };
 
-    struct MeshId {
-        int value;
+    struct Mesh_key {
+        MeshID value;
+        bool operator==(const Mesh_key& other) const noexcept { return value == other.value; }
+
     };
 
     struct ShaderId {
@@ -90,7 +92,7 @@ namespace ecs {
         }
     };
 
-
+/*
     // --- Beispiel-Key für Mesh-Deduplikation ---
     struct MeshKey {
         std::string filePath;
@@ -120,5 +122,5 @@ namespace std {
             return seed;
         }
     };
-
+*/
 }

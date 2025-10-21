@@ -59,7 +59,7 @@ void Overworld::update(float deltaTime) {
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
-    if (false) {
+    if (true) {
         for (int i = 0; i < 10; ++i) {
             //  std::cout << "[Update] Request gestellt" << std::endl;
 

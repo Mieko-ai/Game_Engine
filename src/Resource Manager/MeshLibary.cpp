@@ -8,7 +8,7 @@
 std::vector<Mesh> MeshLibrary::meshes;
 std::unordered_map<std::string, int> MeshLibrary::names;
 
-int MeshLibrary::getOrCreateID(const std::string &mesh_name) {
+MeshID MeshLibrary::getOrCreateID(const std::string &mesh_name) {
 
     // 1) Schon vorhanden? -> direkt ID zurückgeben
     if (auto it = names.find(mesh_name); it != names.end())
@@ -47,6 +47,12 @@ const Mesh *MeshLibrary::get(const std::string &mesh_name) {
         return &meshes[it->second];
     return nullptr;
 }
+
+std::vector<Mesh>& MeshLibrary::getMeshes() {
+    return meshes;
+}
+
+
 
 Mesh MeshLibrary::create2DQuadMesh() {
     Mesh mesh;
