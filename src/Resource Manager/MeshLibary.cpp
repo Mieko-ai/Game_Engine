@@ -85,7 +85,7 @@ Mesh MeshLibrary::create2DQuadMesh() {
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(QuadVertex), (void*)offsetof(QuadVertex, localPositionX));
     // UV
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(float), (void*)offsetof(QuadVertex, localUVx));
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE,     sizeof(QuadVertex), (void*)offsetof(QuadVertex, localUVx));
 
     // --- Instance-VBO (dynamisch): pro Sprite unterschiedliche Werte ---
     glGenBuffers(1, &mesh.vboInstances);
@@ -123,4 +123,15 @@ Mesh MeshLibrary::create2DQuadMesh() {
 
     mesh.indexCount = 6;
     return mesh;
+}
+
+void MeshLibrary::changeCapcity(int newCapacity) {
+    /*
+    // einmalig oder wenn Kapazität geändert:
+    glBindBuffer(GL_ARRAY_BUFFER, meshRef.vboInstances);
+    glBufferData(GL_ARRAY_BUFFER, capacityInBytes, nullptr, GL_STREAM_DRAW); // orphan
+
+    // pro Frame, solange byteSize <= capacityInBytes:
+    glBufferSubData(GL_ARRAY_BUFFER, 0, byteSize, instanceStagingBuffer.data());
+*/
 }

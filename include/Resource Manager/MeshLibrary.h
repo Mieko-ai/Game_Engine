@@ -64,4 +64,5 @@ private:
     static std::unordered_map<std::string, int> names;
 
     static Mesh create2DQuadMesh();  // interner Helfer
+    void changeCapcity(int newCapacity);
 };

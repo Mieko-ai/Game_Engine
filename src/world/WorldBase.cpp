@@ -36,6 +36,8 @@ WorldBase::~WorldBase() {
 
 
 void WorldBase::update(float deltaTime) {
+
+    // daten im ecs richtig einbinden
     auto freshlyReady = loader.take_ready_cpu();
     if (!freshlyReady.empty()) {
         for (const auto &data: freshlyReady) {
@@ -128,6 +130,9 @@ void WorldBase::renderAllEntities() {
         std::vector<Instance3D> instanceStagingBuffer;
 
         instanceStagingBuffer.clear();
+        if (entities.size() >= 10 ) {
+            continue;
+        }
         for (ecs::Entity entity: entities) {
             Instance3D s{};
             if (world.transforms.has(entity)) {
@@ -158,6 +163,10 @@ void WorldBase::renderAllEntities() {
             instanceStagingBuffer.push_back(s);
         }
 
+        assert(meshRef.vao != 0 && meshRef.vbo != 0 && meshRef.ebo != 0);
+
+        assert(instanceStagingBuffer.size() > 0);
+
         const GLsizeiptr byteSize = static_cast<GLsizeiptr>(instanceStagingBuffer.size() * sizeof(Instance3D));
 
         glBindBuffer(GL_ARRAY_BUFFER, meshRef.vboInstances);
@@ -166,9 +175,8 @@ void WorldBase::renderAllEntities() {
 
     //    glActiveTexture(GL_TEXTURE0);
     //    glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayHandle);
-
         glBindVertexArray(meshRef.vao);
-        glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 0, (GLsizei)instanceStagingBuffer.size());
+        glDrawElementsInstanced(GL_TRIANGLES, meshRef.indexCount, GL_UNSIGNED_SHORT,0 , (GLsizei)instanceStagingBuffer.size());
         glBindVertexArray(0);
     }
 }
