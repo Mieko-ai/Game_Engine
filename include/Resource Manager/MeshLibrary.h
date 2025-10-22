@@ -8,8 +8,38 @@ struct Mesh {
     unsigned int vao = 0;
     unsigned int vbo = 0;
     unsigned int ebo = 0;
+    unsigned int vboInstances=0;
     int indexCount = 0;
 };
+// Ein Vertex deines Basis-Quads (wird geteilt von allen Instanzen)
+struct QuadVertex {
+    float localPositionX;   // -0.5 .. +0.5
+    float localPositionY;
+    float localPositionZ; // bei Quad bleibt 0
+    float localUVx;         // 0..1
+    float localUVy;
+};
+struct Instance3D {
+    float worldPosX;
+    float worldPosY;
+    float worldPosZ;
+    float scaleX;
+    float scaleY;
+    float scaleZ;
+    float quatX;
+    float quatY;
+    float quatZ;
+    float quatW;       // Quaternion rotation
+    float tintR;
+    float tintG;
+    float tintB;
+    float tintA;
+    int   textureLayer;
+    float _padding0;   // alignment to 16 bytes
+    float _padding1;    //  vl. noch animation ect.
+    float _padding2;
+};
+
 
 using MeshID = uint32_t;
 class MeshLibrary {
@@ -22,7 +52,6 @@ public:
     static const Mesh* get(const std::string& meshName);
     static const Mesh* get(int id);
     // Beispiel: vordefiniertes Quad
-    static void createQuad(int);
 
     Mesh texture();
 

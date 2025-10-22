@@ -62,6 +62,7 @@ int main() {
 
         //Rendering der Welt die gerade aktive ist
         if (currentUserWorld) {
+
             currentUserWorld->renderAllEntities();
         }
 

@@ -45,6 +45,9 @@ public:
     virtual void renderChunks();
 
     virtual void renderAllEntities();   // oder ohne virtual
+   void addExampleSprites();
+
+   void uploadInstancesAndDraw(GLuint shaderProgram, GLuint textureArrayHandle);
 
 protected:
     std::map<std::pair<int, int>, Chunk*> chunks;

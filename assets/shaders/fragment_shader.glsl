@@ -1,27 +1,29 @@
 #version 330 core
 
-uniform sampler2D texture1;   // Textur-Sampler
-uniform bool useTexture;      // Wird vom Host gesetzt, wenn Textur gebunden
-uniform vec4 baseColor;       // Eingefärbter Wert; kann auch vom Vertex kommen
+uniform sampler2DArray uTexArray; // Texture-Array an TEXTURE0 binden
+uniform bool uUseTexture;         // Host schaltet Texturpfad an/aus
+uniform vec4 uBaseColor;          // Grundfarbe (global, pro Draw)
 
-in vec2 texCoords;            // Texturkoordinaten vom Vertex-Shader
+in vec2 vUV;
+in vec4 vTint;                    // per-Instance Tint (RGBA)
+flat in int vLayer;               // Layer-Index für uTexArray
 
 out vec4 FragColor;
 
 void main()
 {
-    vec4 finalColor = baseColor;
+    // Start: Base * Tint (beides kann 1,1,1,1 sein – dann neutral)
+    vec4 finalColor = uBaseColor * vTint;
 
-    // Prüfen, ob eine Textur aktiv ist
-    if (useTexture) {
-        vec4 texColor = texture(texture1, texCoords);
-        finalColor *= texColor;
+    if (uUseTexture) {
+        // WICHTIG: Für Array immer vec3(vUV, vLayer)!
+        vec4 texColor = texture(uTexArray, vec3(vUV, vLayer));
+        finalColor *= texColor; // Multipliziert Textur ein (Tint wirkt weiter)
     }
 
-    // Optional: Wenn Farbe transparent ist, nichts ausgeben
-    if (finalColor.a <= 0.0) {
-        discard;   // Pixel wird verworfen
-    }
+    // Optional: frühes Verwerfen
+    if (finalColor.a <= 0.0)
+    discard;
 
     FragColor = finalColor;
 }

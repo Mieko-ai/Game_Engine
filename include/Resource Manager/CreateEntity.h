@@ -13,6 +13,7 @@ struct StylesheetResourses {
     glm::vec4 color = glm::vec4(1.0f);
     std::string name = "player";
     glm::vec3 scale = glm::vec3(1.0f);
+    glm::vec4 rotation = glm::vec4(0.0f);
     bool useTexture = false;
 };
 

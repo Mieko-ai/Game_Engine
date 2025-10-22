@@ -11,9 +11,10 @@
 #include "glm/ext/matrix_clip_space.hpp"
 
 
-WorldBase::WorldBase(World_Entities &world,Entity_Loader& loader, Window *window) : world(world), shader(
+WorldBase::WorldBase(World_Entities &world, Entity_Loader &loader, Window *window) : world(world), shader(
         "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/vertex_shader.glsl",
-        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), loader(loader), window(window) {
+        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), loader(loader),
+    window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
     camera = Camera(glm::vec3(0, 20, 80));
@@ -37,14 +38,14 @@ WorldBase::~WorldBase() {
 void WorldBase::update(float deltaTime) {
     auto freshlyReady = loader.take_ready_cpu();
     if (!freshlyReady.empty()) {
-        for (const auto& data : freshlyReady) {
+        for (const auto &data: freshlyReady) {
             Entity id = data.entityId;
             std::cout << "ID: " << data.entityId << std::endl;
             world.names.emplace(id, Name{data.loadedResources.name});
             world.colors.emplace(id, Color{data.loadedResources.color});
             world.useTextures.emplace(id, UseTexture{data.loadedResources.useTexture});
             Transformation transformation = {
-                data.position, glm::vec3(0), data.loadedResources.scale
+                data.position, data.loadedResources.rotation, data.loadedResources.scale
             };
             world.transforms.emplace(id, transformation);
             world.colliders.emplace(id, data.loadedCollider);
@@ -61,8 +62,6 @@ void WorldBase::update(float deltaTime) {
         freshlyReady.clear();
     }
 }
-
-
 
 
 Chunk *WorldBase::getChunk(int cx, int cz) {
@@ -89,19 +88,19 @@ void WorldBase::renderChunks() {
 }
 
 void WorldBase::renderAllEntities() {
-
-
     shader.use();
+    // noch ist das ein frame aber view und proj muss 1 pro frame berechnet werden und zum passenden shader zugewiesen werden
 
 
     glm::mat4 projection = window->getProjektion();
 
     // pass projection matrix to shader (note that in this case it could change every frame)
-    shader.setMat4("projection", projection); //Todo projektion anpassen an fenster größe
 
     // camera/view transformation
     glm::mat4 view = camera.GetViewMatrix();
-    shader.setMat4("view", view);
+    glm::mat4 viewProj = projection * view;
+
+    shader.setMat4("uViewProj", viewProj);
 
     /*Todo
      *
@@ -115,65 +114,64 @@ void WorldBase::renderAllEntities() {
      *
      *
      */
-//    const auto& drawEntities = world.mesh_key.entities(); // dichte Liste
+    //    const auto& drawEntities = world.mesh_key.entities(); // dichte Liste
 
     // Besser: API von MeshLibrary liefert const-Referenz auf internen Container
-    const std::vector<Mesh>& allMeshes = MeshLibrary::getMeshes(); // getMeshes statt getMesh()
+    const std::vector<Mesh> &allMeshes = MeshLibrary::getMeshes(); // getMeshes statt getMesh()
 
     for (MeshID meshID = 0; meshID < static_cast<uint32_t>(allMeshes.size()); ++meshID) {
-        const Mesh& meshRef = allMeshes[meshID]; // keine Kopie von VAO/VBO/EBO
-        const Mesh_key needle{ meshID };
+        const Mesh &meshRef = allMeshes[meshID]; // keine Kopie von VAO/VBO/EBO
+        const Mesh_key needle{meshID};
 
         // Erwartet uint32_t → passt jetzt exakt
         std::vector<Entity> entities = world.mesh_key.getAllEntitiesEqualTo(needle);
+        std::vector<Instance3D> instanceStagingBuffer;
 
-        for (ecs::Entity entity : entities) {
-            // wenn nicht wieder in Worldbase Enemie zu vector machen
-
-            if (!world.mesh_key.has(entity)) {
-                continue; // nichts zu zeichnen
-            }
-
-
-            int id = world.mesh_key.try_get(entity, "9")->value;
-            const Mesh *mesh = MeshLibrary::get(id);
-
-
-            glm::mat4 model = glm::mat4(1.0f); // make sure to initialize matrix to identity matrix first
-
-            //       glm::vec3 scale = world.transforms.get(entity).scale;
-
-            //       glm::vec3 position = glm::vec3(0.0f);
-            //       glm::vec3 rotation = glm::vec3(0.0f);
-            //       glm::vec3 scale = glm::vec3(1.0f);
-            Transformation *transform = nullptr;
+        instanceStagingBuffer.clear();
+        for (ecs::Entity entity: entities) {
+            Instance3D s{};
             if (world.transforms.has(entity)) {
-                transform = world.transforms.try_get(entity, "3");
+                s.worldPosX = world.transforms.get(entity).position.x;
+                s.worldPosY = world.transforms.get(entity).position.y;
+                s.worldPosZ = world.transforms.get(entity).position.z;
+
+                s.scaleX = world.transforms.get(entity).scale.x;
+                s.scaleY = world.transforms.get(entity).scale.y;
+                s.scaleZ = world.transforms.get(entity).scale.z;
+
+                s.quatX = world.transforms.get(entity).rotation.x;
+                s.quatY = world.transforms.get(entity).rotation.y;
+                s.quatZ = world.transforms.get(entity).rotation.z;
+                s.quatW = world.transforms.get(entity).rotation.w;
+            }else {
+                continue;
             }
-            if (!transform) continue;
-
-            model = glm::translate(model, transform->position );
-            model = glm::scale(model, transform->scale);
-
-
-            //model = glm::rotate(model, glm::radians(60.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-            shader.setMat4("model", model);
 
             if (world.colors.has(entity)) {
-                shader.setVec4("baseColor", world.colors.try_get(entity, "13")->value);
-                // Angenommen: world.colors.get(entity).value ist ein const char*
-                //    printf("hi %d\n", world.colors.get(entity).value);
-            }
-            if (world.useTextures.has(entity)) {
-                shader.setInt("useTexture", world.useTextures.try_get(entity, "14")->value);
+                s.tintR = world.colors.get(entity).value.x;
+                s.tintG = world.colors.get(entity).value.y;
+                s.tintB = world.colors.get(entity).value.z;
+                s.tintA = world.colors.get(entity).value.w;
             }
 
-            glBindVertexArray(mesh->vao);
-            glDisable(GL_CULL_FACE); // Erstmal aus, um Flackern/Verschwinden zu vermeiden
-
-
-            glDrawElements(GL_TRIANGLES, mesh->indexCount, GL_UNSIGNED_INT, nullptr);
-
+            s.textureLayer = 0;
+            instanceStagingBuffer.push_back(s);
         }
+
+        const GLsizeiptr byteSize = static_cast<GLsizeiptr>(instanceStagingBuffer.size() * sizeof(Instance3D));
+
+        glBindBuffer(GL_ARRAY_BUFFER, meshRef.vboInstances);
+        // einfacher, robuster Weg (für sehr große Last: persistent mapping/Ringbuffer nutzen)
+        glBufferSubData(GL_ARRAY_BUFFER, 0, byteSize, instanceStagingBuffer.data());
+
+    //    glActiveTexture(GL_TEXTURE0);
+    //    glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayHandle);
+
+        glBindVertexArray(meshRef.vao);
+        glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 0, (GLsizei)instanceStagingBuffer.size());
+        glBindVertexArray(0);
     }
 }
+
+// Deine CPU-Sammelliste pro Frame
+
