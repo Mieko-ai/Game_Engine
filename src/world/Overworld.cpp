@@ -34,9 +34,7 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
 
     for (int i = 0; i < 10; ++i) {
         //  std::cout << "[Update] Request gestellt" << std::endl;
-
-        if (!world.transforms.has(player)) { continue; }
-        glm::vec2 BigrandPos = randomPositionAround(world.transforms.try_get(1, "16")->position, 30.0f);
+        glm::vec2 BigrandPos = randomPositionAround(glm::vec3(0,30,0), 30.0f);
         glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
         glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
 

@@ -17,7 +17,7 @@ WorldBase::WorldBase(World_Entities &world, Entity_Loader &loader, Window *windo
     window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
-    camera = Camera(glm::vec3(0, 20, 80));
+    camera = Camera(glm::vec3(0, 20, 100));
     updateLoop = std::make_unique<Gameloop>(this);
     updateLoop->start();
 }
@@ -103,6 +103,7 @@ void WorldBase::renderAllEntities() {
     glm::mat4 viewProj = projection * view;
 
     shader.setMat4("uViewProj", viewProj);
+    shader.setBool("uUseTexture", false);
 
     /*Todo
      *
@@ -130,42 +131,34 @@ void WorldBase::renderAllEntities() {
         std::vector<Instance3D> instanceStagingBuffer;
 
         instanceStagingBuffer.clear();
-        if (entities.size() >= 10 ) {
-            continue;
-        }
-        for (ecs::Entity entity: entities) {
-            Instance3D s{};
+
+        for (ecs::Entity entity: entities) {Instance3D s{};
+            s.worldPosX = s.worldPosY = s.worldPosZ = 0.0f;
+
+            // **sichere Defaults**
+            s.scaleX = s.scaleY = s.scaleZ = 1.0f;          // Einheitsskalierung
+            s.quatX = 0.0f; s.quatY = 0.0f; s.quatZ = 0.0f;  // Einheits-Quaternion
+            s.quatW = 1.0f;
+            s.tintR = 1.0f; s.tintG = 1.0f; s.tintB = 1.0f;  // Weiß
+            s.tintA = 1.0f;                                   // **sichtbar**
+            s.textureLayer = 0;
+
+            // jetzt überschreiben, falls Komponenten vorhanden:
             if (world.transforms.has(entity)) {
-                s.worldPosX = world.transforms.get(entity).position.x;
-                s.worldPosY = world.transforms.get(entity).position.y;
-                s.worldPosZ = world.transforms.get(entity).position.z;
-
-                s.scaleX = world.transforms.get(entity).scale.x;
-                s.scaleY = world.transforms.get(entity).scale.y;
-                s.scaleZ = world.transforms.get(entity).scale.z;
-
-                s.quatX = world.transforms.get(entity).rotation.x;
-                s.quatY = world.transforms.get(entity).rotation.y;
-                s.quatZ = world.transforms.get(entity).rotation.z;
-                s.quatW = world.transforms.get(entity).rotation.w;
-            }else {
-                continue;
+                const auto &t = world.transforms.get(entity);
+                s.worldPosX = t.position.x; s.worldPosY = t.position.y; s.worldPosZ = t.position.z;
+                s.scaleX    = t.scale.x;    s.scaleY    = t.scale.y;    s.scaleZ    = t.scale.z;
+                s.quatX     = t.rotation.x; s.quatY     = t.rotation.y; s.quatZ     = t.rotation.z; s.quatW = t.rotation.w;
+            } else {
+                continue; // ohne Transform nicht zeichnen
             }
 
             if (world.colors.has(entity)) {
-                s.tintR = world.colors.get(entity).value.x;
-                s.tintG = world.colors.get(entity).value.y;
-                s.tintB = world.colors.get(entity).value.z;
-                s.tintA = world.colors.get(entity).value.w;
+                const auto &c = world.colors.get(entity).value;
+                s.tintR = c.x; s.tintG = c.y; s.tintB = c.z; s.tintA = c.w;
             }
-
-            s.textureLayer = 0;
-            instanceStagingBuffer.push_back(s);
         }
 
-        assert(meshRef.vao != 0 && meshRef.vbo != 0 && meshRef.ebo != 0);
-
-        assert(instanceStagingBuffer.size() > 0);
 
         const GLsizeiptr byteSize = static_cast<GLsizeiptr>(instanceStagingBuffer.size() * sizeof(Instance3D));
 
@@ -176,6 +169,7 @@ void WorldBase::renderAllEntities() {
     //    glActiveTexture(GL_TEXTURE0);
     //    glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayHandle);
         glBindVertexArray(meshRef.vao);
+        if (instanceStagingBuffer.empty()) continue;
         glDrawElementsInstanced(GL_TRIANGLES, meshRef.indexCount, GL_UNSIGNED_SHORT,0 , (GLsizei)instanceStagingBuffer.size());
         glBindVertexArray(0);
     }

@@ -43,6 +43,9 @@ int main() {
 
 
 
+    glDepthFunc(GL_LESS);
+    glDisable(GL_CULL_FACE);
+
 
     double last = glfwGetTime();
 

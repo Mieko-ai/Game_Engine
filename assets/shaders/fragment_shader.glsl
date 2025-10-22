@@ -2,7 +2,6 @@
 
 uniform sampler2DArray uTexArray; // Texture-Array an TEXTURE0 binden
 uniform bool uUseTexture;         // Host schaltet Texturpfad an/aus
-uniform vec4 uBaseColor;          // Grundfarbe (global, pro Draw)
 
 in vec2 vUV;
 in vec4 vTint;                    // per-Instance Tint (RGBA)
