@@ -12,8 +12,8 @@
 
 
 WorldBase::WorldBase(World_Entities &world, Entity_Loader &loader, Window *window) : world(world), shader(
-        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/vertex_shader.glsl",
-        "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/shaders/fragment_shader.glsl"), loader(loader),
+        "assets/shaders/vertex_shader.glsl",
+        "assets/shaders/fragment_shader.glsl"), loader(loader),
     window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
@@ -36,7 +36,6 @@ WorldBase::~WorldBase() {
 
 
 void WorldBase::update(float deltaTime) {
-
     // daten im ecs richtig einbinden
     auto freshlyReady = loader.take_ready_cpu();
     if (!freshlyReady.empty()) {
@@ -129,51 +128,129 @@ void WorldBase::renderAllEntities() {
         // Erwartet uint32_t → passt jetzt exakt
         std::vector<Entity> entities = world.mesh_key.getAllEntitiesEqualTo(needle);
         std::vector<Instance3D> instanceStagingBuffer;
+        // todo für viele instancen (entities) attribute einzeln senden bei chunks und welten mat4 vorbereiten
 
         instanceStagingBuffer.clear();
 
-        for (ecs::Entity entity: entities) {Instance3D s{};
+        for (ecs::Entity entity: entities) {
+            //     glm::vec2 screenPos = getEntityScreenPosition(entity);
+            //     std::cout << "Entity " << entity << " auf Bildschirm bei: "
+            //             << screenPos.x << ", " << screenPos.y << std::endl;
+            Instance3D s{};
             s.worldPosX = s.worldPosY = s.worldPosZ = 0.0f;
 
             // **sichere Defaults**
-            s.scaleX = s.scaleY = s.scaleZ = 1.0f;          // Einheitsskalierung
-            s.quatX = 0.0f; s.quatY = 0.0f; s.quatZ = 0.0f;  // Einheits-Quaternion
+            s.scaleX = s.scaleY = s.scaleZ = 1.0f; // Einheitsskalierung
+            s.quatX = 0.0f;
+            s.quatY = 0.0f;
+            s.quatZ = 0.0f; // Einheits-Quaternion
             s.quatW = 1.0f;
-            s.tintR = 1.0f; s.tintG = 1.0f; s.tintB = 1.0f;  // Weiß
-            s.tintA = 1.0f;                                   // **sichtbar**
+            s.tintR = 1.0f;
+            s.tintG = 1.0f;
+            s.tintB = 1.0f; // Weiß
+            s.tintA = 1.0f; // **sichtbar**
             s.textureLayer = 0;
 
             // jetzt überschreiben, falls Komponenten vorhanden:
             if (world.transforms.has(entity)) {
                 const auto &t = world.transforms.get(entity);
-                s.worldPosX = t.position.x; s.worldPosY = t.position.y; s.worldPosZ = t.position.z;
-                s.scaleX    = t.scale.x;    s.scaleY    = t.scale.y;    s.scaleZ    = t.scale.z;
-                s.quatX     = t.rotation.x; s.quatY     = t.rotation.y; s.quatZ     = t.rotation.z; s.quatW = t.rotation.w;
+                s.worldPosX = t.position.x;
+                s.worldPosY = t.position.y;
+                s.worldPosZ = t.position.z;
+                s.scaleX = t.scale.x;
+                s.scaleY = t.scale.y;
+                s.scaleZ = t.scale.z;
+                s.quatX = t.rotation.x;
+                s.quatY = t.rotation.y;
+                s.quatZ = t.rotation.z;
+                s.quatW = t.rotation.w;
             } else {
                 continue; // ohne Transform nicht zeichnen
             }
 
             if (world.colors.has(entity)) {
                 const auto &c = world.colors.get(entity).value;
-                s.tintR = c.x; s.tintG = c.y; s.tintB = c.z; s.tintA = c.w;
+                s.tintR = c.x;
+                s.tintG = c.y;
+                s.tintB = c.z;
+                s.tintA = c.w;
             }
+            instanceStagingBuffer.push_back(s);
         }
 
 
-        const GLsizeiptr byteSize = static_cast<GLsizeiptr>(instanceStagingBuffer.size() * sizeof(Instance3D));
-
-        glBindBuffer(GL_ARRAY_BUFFER, meshRef.vboInstances);
-        // einfacher, robuster Weg (für sehr große Last: persistent mapping/Ringbuffer nutzen)
-        glBufferSubData(GL_ARRAY_BUFFER, 0, byteSize, instanceStagingBuffer.data());
-
-    //    glActiveTexture(GL_TEXTURE0);
-    //    glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayHandle);
         glBindVertexArray(meshRef.vao);
-        if (instanceStagingBuffer.empty()) continue;
-        glDrawElementsInstanced(GL_TRIANGLES, meshRef.indexCount, GL_UNSIGNED_SHORT,0 , (GLsizei)instanceStagingBuffer.size());
+
+        uploadInstances(meshRef.vboInstances,
+                        instanceStagingBuffer.data(),
+                        instanceStagingBuffer.size());
+
+        if (!instanceStagingBuffer.empty()) {
+            glDrawElementsInstanced(
+                GL_TRIANGLES,
+                meshRef.indexCount, // 6
+                    GL_UNSIGNED_SHORT,
+                nullptr,
+                static_cast<GLsizei>(instanceStagingBuffer.size())
+            );
+        }
+
         glBindVertexArray(0);
     }
 }
 
-// Deine CPU-Sammelliste pro Frame
+glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
+    // Prüfen ob Entity existiert und Transform-Komponente hat
+    if (!world.transforms.has(entity))
+        return glm::vec2(-1.0f); // ungültig = unsichtbar
 
+    const auto &transform = world.transforms.get(entity);
+
+    // --- Schritt 1: viewProj vorbereiten ---
+    glm::mat4 projection = window->getProjektion();
+    glm::mat4 view = camera.GetViewMatrix();
+    glm::mat4 viewProj = projection * view;
+
+    // --- Schritt 2: Weltposition in Clip-Space umrechnen ---
+    glm::vec4 clipPos = viewProj * glm::vec4(transform.position, 1.0f);
+
+    // hinter der Kamera?
+    if (clipPos.w <= 0.0f)
+        return glm::vec2(-1.0f); // nicht sichtbar
+
+    // --- Schritt 3: Perspektivische Division (Clip -> NDC) ---
+    glm::vec3 ndc = glm::vec3(clipPos) / clipPos.w; // Bereich [-1..1]
+
+    // --- Schritt 4: NDC -> Pixelkoordinaten ---
+    int w = window->getWidth();
+    int h = window->getHeight();
+
+    float screenX = (ndc.x * 0.5f + 0.5f) * static_cast<float>(w);
+    float screenY = (1.0f - (ndc.y * 0.5f + 0.5f)) * static_cast<float>(h); // Y flip
+
+    // --- Schritt 5: Sichtbarkeitscheck ---
+    if (ndc.x < -1.0f || ndc.x > 1.0f || ndc.y < -1.0f || ndc.y > 1.0f)
+        return glm::vec2(-1.0f); // außerhalb des Bildschirms
+
+    return glm::vec2(screenX, screenY);
+}
+
+void WorldBase::uploadInstances(GLuint vboInstances,
+                                const Instance3D *instanceData,
+                                size_t instanceCount) {
+    const GLsizeiptr bytesNeeded = static_cast<GLsizeiptr>(instanceCount * sizeof(Instance3D));
+    glBindBuffer(GL_ARRAY_BUFFER, vboInstances);
+
+    GLint currentSize = 0;
+    glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &currentSize);
+
+    if (bytesNeeded > currentSize) {
+        // wachse mit Reserve (1.5x), verhindert häufiges Realloc
+        GLsizeiptr newSize = bytesNeeded + bytesNeeded / 2;
+        glBufferData(GL_ARRAY_BUFFER, newSize, nullptr, GL_STREAM_DRAW); // orphan/neu
+    }
+
+    if (bytesNeeded > 0) {
+        glBufferSubData(GL_ARRAY_BUFFER, 0, bytesNeeded, instanceData);
+    }
+}

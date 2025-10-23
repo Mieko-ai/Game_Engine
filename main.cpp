@@ -76,6 +76,7 @@ int main() {
         // Mesh-Loading
         for (const auto& data : loader.requestGpuQueue_.drain()) {
             MeshID meshID = MeshLibrary::getOrCreateID(data.path);
+      //      std::cout << "meshes werden geladen: " << data.entityId << "\n";
             world_entities.mesh_key.emplace(data.entityId, Mesh_key{meshID});
         }
     }

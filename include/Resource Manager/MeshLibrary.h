@@ -4,11 +4,13 @@
 #include <unordered_map>
 #include <string>
 
+enum class IndexType : uint8_t { U16, U32 };
 struct Mesh {
     unsigned int vao = 0;
     unsigned int vbo = 0;
     unsigned int ebo = 0;
     unsigned int vboInstances=0;
+    IndexType indexType = IndexType::U16; // Standard
     int indexCount = 0;
 };
 // Ein Vertex deines Basis-Quads (wird geteilt von allen Instanzen)
@@ -35,9 +37,7 @@ struct Instance3D {
     float tintB;
     float tintA;
     int   textureLayer;
-    float _padding0;   // alignment to 16 bytes
-    float _padding1;    //  vl. noch animation ect.
-    float _padding2;
+    float _padding0;   // alignment to 16 bytes //  vl. noch animation ect.
 };
 
 

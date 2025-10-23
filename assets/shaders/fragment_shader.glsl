@@ -12,7 +12,7 @@ out vec4 FragColor;
 void main()
 {
     // Start: Base * Tint (beides kann 1,1,1,1 sein – dann neutral)
-    vec4 finalColor = uBaseColor * vTint;
+    vec4 finalColor = vTint;
 
     if (uUseTexture) {
         // WICHTIG: Für Array immer vec3(vUV, vLayer)!
