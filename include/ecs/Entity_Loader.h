@@ -68,7 +68,7 @@ private:
 
             LoadResult result;
             StylesheetResourses resourses;
-            result.loadedResources = resourses;
+            result.loadedResources = CreateEntity::createEntityFromStyle(req.path);
     /*        try {
                 result.loadedResources = CreateEntity::createEntityFromStyle(req.path);
             } catch (const std::exception &e) {

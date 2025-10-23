@@ -193,6 +193,27 @@ namespace ecs {
         std::vector<T> &components() noexcept { return denseComponents; }
         const std::vector<T> &components() const noexcept { return denseComponents; }
 
+        std::vector<Entity> getAllEntitiesEqualTo(const T& needle) const {
+            std::vector<Entity> entitiesWithSameComponent;
+
+            const auto& localDenseEntities   = denseEntities;
+            const auto& localDenseComponents = denseComponents;
+
+            const size_t count = localDenseComponents.size();
+            if (count == 0) return entitiesWithSameComponent;
+
+            // Heuristik: wir erwarten nur einen Bruchteil Matches
+            entitiesWithSameComponent.reserve(count / 8 + 1);
+
+            for (size_t denseIndex = 0; denseIndex < count; ++denseIndex) {
+                const T& componentRef = localDenseComponents[denseIndex];
+                if (componentRef == needle) {
+                    entitiesWithSameComponent.push_back(localDenseEntities[denseIndex]);
+                }
+            }
+            return entitiesWithSameComponent;
+        }
+
     private:
         // Liefert dichten Index oder kInvalidIndex – ohne Seiteneffekte
         uint32_t index_for(Entity entityId) const noexcept {

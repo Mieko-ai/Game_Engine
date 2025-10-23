@@ -45,6 +45,13 @@ public:
     virtual void renderChunks();
 
     virtual void renderAllEntities();   // oder ohne virtual
+   void addExampleSprites();
+
+    glm::vec2 getEntityScreenPosition(Entity);
+
+   void uploadInstances(unsigned int vboInstances, const Instance3D *instanceData, size_t instanceCount);
+
+
 
 protected:
     std::map<std::pair<int, int>, Chunk*> chunks;

@@ -25,7 +25,7 @@ namespace ecs {
         // Snapshot NUR der Entity-IDs (klein, stabil)
         std::vector<Entity> entityHasData = world.rigidbodies.entities(); // by value (Kopie der IDs)
         if (!entityHasData.size()) return;
-        std::cout << "hi: " << entityHasData.size() << std::endl;
+       // std::cout << "hi: " << entityHasData.size() << std::endl;
 
         // Wichtig: Ab hier darf niemand ecsWorld.rigidbodies mutieren!
         for (Entity entityId: entityHasData) {
