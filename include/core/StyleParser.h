@@ -49,20 +49,42 @@ namespace detail {
         }
         return digit && dot;
     }
-    inline std::optional<ColorRGBA8> parseHexColor(const std::string& s){
-        std::string hex = s;
-        if(hex.rfind("0x",0)==0 || hex.rfind("0X",0)==0) hex = hex.substr(2);
-        else if(hex.size()==9 && hex[0]=='#') hex = hex.substr(1);
+    inline std::optional<ColorRGBA8> parseHexColor(std::string hex) {
+        // Entferne optionales '#' oder '0x'
+        if (hex.rfind("0x", 0) == 0 || hex.rfind("0X", 0) == 0)
+            hex = hex.substr(2);
+        else if (!hex.empty() && hex[0] == '#')
+            hex = hex.substr(1);
 
-        if(hex.size()!=6 && hex.size()!=8) return std::nullopt;
+        // Prüfe Länge
+        if (hex.size() != 6 && hex.size() != 8)
+            return std::nullopt;
 
-        auto hx=[&](const std::string& two)->uint8_t{
-            return static_cast<uint8_t>(std::stoul(two, nullptr, 16));
+        auto hx = [&](const std::string& two) -> uint8_t {
+            try {
+                return static_cast<uint8_t>(std::stoul(two, nullptr, 16));
+            } catch (...) {
+                return 0; // Rückfall, falls was komisch ist
+            }
         };
-        if(hex.size()==6)
-            return ColorRGBA8{hx(hex.substr(0,2)),hx(hex.substr(2,2)),hx(hex.substr(4,2)),255};
-        return ColorRGBA8{hx(hex.substr(0,2)),hx(hex.substr(2,2)),hx(hex.substr(4,2)),hx(hex.substr(6,2))};
+
+        if (hex.size() == 6) {
+            return ColorRGBA8{
+                hx(hex.substr(0, 2)),
+                hx(hex.substr(2, 2)),
+                hx(hex.substr(4, 2)),
+                255
+            };
+        }
+
+        return ColorRGBA8{
+            hx(hex.substr(0, 2)),
+            hx(hex.substr(2, 2)),
+            hx(hex.substr(4, 2)),
+            hx(hex.substr(6, 2))
+        };
     }
+
 
 } // namespace detail
 

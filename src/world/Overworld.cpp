@@ -28,8 +28,23 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
     LoadRequest req;
     req.position = pos;
     req.entityId = player;
-    req.path = "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/player";
+    req.path = "assets/objekte/player";
     loader.enqueue_request(req);
+
+
+    for (int i = 0; i < 1; ++i) {
+        //  std::cout << "[Update] Request gestellt" << std::endl;
+        glm::vec2 BigrandPos = randomPositionAround(glm::vec3(0,30,0), 30.0f);
+        glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
+        glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
+
+        LoadRequest req;
+        req.entityId = world.entityManager.createEntity();
+        world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
+        req.position = pos;
+        req.path = "assets/objekte/player";
+        loader.enqueue_request(req);
+    }
 }
 
 int Overworld::createEntityOverworld(std::string name, glm::vec3 position) {
@@ -59,8 +74,8 @@ void Overworld::update(float deltaTime) {
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
-    if (false) {
-        for (int i = 0; i < 10; ++i) {
+    if (true) {
+        for (int i = 0; i < 1; ++i) {
             //  std::cout << "[Update] Request gestellt" << std::endl;
 
             if (!world.transforms.has(player)) { continue; }
@@ -72,7 +87,7 @@ void Overworld::update(float deltaTime) {
             req.entityId = world.entityManager.createEntity();
             world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
             req.position = pos;
-            req.path = "C:/Users/Konstantin/Documents/CLion/Game_Enviroment/assets/objekte/player";
+            req.path = "assets/objekte/player";
             loader.enqueue_request(req);
         }
     }
