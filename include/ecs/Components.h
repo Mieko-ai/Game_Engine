@@ -17,7 +17,7 @@ namespace ecs {
     // --- klassische Komponenten ---
     struct Transformation {
         glm::vec3 position{0.0f};
-        glm::vec3 rotation{0.0f};
+        glm::vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f}; // keine Rotation
         glm::vec3 scale{1.0f};
     };
 
@@ -38,8 +38,10 @@ namespace ecs {
         bool value;
     };
 
-    struct MeshId {
-        int value;
+    struct Mesh_key {
+        MeshID value;
+        bool operator==(const Mesh_key& other) const noexcept { return value == other.value; }
+
     };
 
     struct ShaderId {
@@ -90,7 +92,7 @@ namespace ecs {
         }
     };
 
-
+/*
     // --- Beispiel-Key für Mesh-Deduplikation ---
     struct MeshKey {
         std::string filePath;
@@ -120,5 +122,5 @@ namespace std {
             return seed;
         }
     };
-
+*/
 }
