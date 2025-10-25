@@ -1,5 +1,7 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
+
+#include "core/TextureManager.h"
 #include "core/Window.h"
 
 #include "ecs/World_Entities.h"
@@ -90,4 +92,37 @@ int main() {
 // WICHTIG: Die referenzierte Welt (overworld) muss länger leben als die Nutzung.
 void setCurrentWorld(WorldBase& world_reference) {
     currentUserWorld = &world_reference;
+}
+
+void temporär() {
+    // 1. Nach OpenGL Context:
+    TextureManager::init();
+
+    // 2. Irgendwo im Asset-Load Code:
+    int runCycleTexID = TextureManager::registerTexture(
+        "assets/player/run.png",
+        64,   // frameWidth
+        64,   // frameHeight
+        6     // frameCount (6 Frames nebeneinander)
+    );
+
+    // Nochmal das gleiche registrieren -> gleiche ID zurück, kein Doppel-Upload
+    int againSame = TextureManager::registerTexture(
+        "assets/player/run.png",
+        64,
+        64,
+        6
+    ); // againSame == runCycleTexID
+
+    // Mesh binden (z. B. quad mesh)
+    TextureManager::setMeshForTexture(runCycleTexID, meshID_playerQuad);
+
+    // 3. Beim Rendern eines Entities:
+    TextureManager::bindTextureArray(runCycleTexID, 0);   // bind auf Texture Unit 0
+    shader.setInt("uTextureArray", 0);
+
+    // Für dieses Entity z. B. Frame 3:
+    int baseLayer      = TextureManager::getBaseLayer(runCycleTexID);
+    int instanceLayer  = baseLayer + 3; // kommt in deine Instance3D.textureLayer
+
 }
