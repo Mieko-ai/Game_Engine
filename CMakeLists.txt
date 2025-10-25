@@ -82,6 +82,8 @@ src/world/WorldBase.cpp
         include/core/ThreadSafeQueue.h
         src/core/Texture2D.cpp
         include/core/Texture2D.h
+        src/core/TextureManager.cpp
+        include/core/TextureManager.h
 
 
 )
