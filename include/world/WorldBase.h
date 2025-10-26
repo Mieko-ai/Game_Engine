@@ -44,6 +44,10 @@ public:
     virtual void loadChunk(int cx, int cz);
     virtual void renderChunks();
 
+   bool buildInstanceForEntity(ecs::Entity entity, Instance3D &outInstance, const World_Entities &world);
+
+   void drawBatch(const Mesh &meshRef, const std::vector<Instance3D> &instanceBuffer);
+
     virtual void renderAllEntities();   // oder ohne virtual
    void addExampleSprites();
 

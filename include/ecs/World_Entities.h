@@ -16,7 +16,8 @@ namespace ecs {
 
         SparseSet<Transformation> transforms;
         SparseSet<UseTexture> useTextures;
-
+        SparseSet<TextureComponent> textures;
+        SparseSet<Texture_Handle> texture_handle;
 
         SparseSet<Mesh_key> mesh_key;
         SparseSet<ShaderId> shader_key;

@@ -7,6 +7,8 @@
 #include <condition_variable>
 #include <mutex>
 #include <queue>
+#include <atomic>               // <- DAS FEHLT
+
 // ---------------------------------------------
 // Einfache thread-sichere Queue (für Requests/Results)
 // ---------------------------------------------
@@ -22,14 +24,32 @@ public:
     }
 
     // blockierender Pop (für Worker)
-    bool wait_and_pop(T& out, std::atomic_bool& cancelFlag) {
+    bool wait_and_pop(T& out, const std::atomic_bool& cancelFlag) {
         std::unique_lock<std::mutex> lock(mutex_);
-        cv_.wait(lock, [&]{ return cancelFlag || !queue_.empty(); });
-        if (cancelFlag) return false;
-        out = std::move(queue_.front());
-        queue_.pop();
-        return true;
+        cv_.wait(lock, [&]{
+            return cancelFlag.load(std::memory_order_acquire) || !queue_.empty();
+        });
+
+        // Bevorzugt Items entnehmen, auch wenn Abbruch angefordert wurde
+        if (!queue_.empty()) {
+            out = std::move(queue_.front());
+            queue_.pop();
+            return true;
+        }
+
+        // Keine Items, aber Abbruch -> beenden
+        if (cancelFlag.load(std::memory_order_relaxed))
+            return false;
+
+        // Fallback (sollte durch das Prädikat praktisch nicht auftreten)
+        return false;
     }
+
+    // Möglichkeit, wartende Threads beim Setzen von cancel_ zu wecken
+    void notify_all() {
+        cv_.notify_all();
+    }
+
 
     // non-blocking Drain (für Frame-Enden)
     std::vector<T> drain() {

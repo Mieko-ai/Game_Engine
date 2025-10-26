@@ -26,10 +26,6 @@ namespace ecs {
         glm::vec4 value;
     };
 
-    struct Texture {
-        int value;
-    };
-
     struct Name {
         std::string value;
     };
@@ -46,6 +42,16 @@ namespace ecs {
 
     struct ShaderId {
         int value;
+    };
+
+    struct TextureComponent {
+        int textureID;    // = managerTextureID (nicht GL handle)
+        int baseLayer;
+        int frameCount;
+    };
+
+    struct Texture_Handle {
+        int handle;
     };
 
     struct ShapeKey {
