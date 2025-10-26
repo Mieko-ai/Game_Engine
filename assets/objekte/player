@@ -1,5 +1,9 @@
 name: player;
-size: 5.0f;
+size: 10;
 mesh: quad;
-useTexture: false;
-color: #00FF00FF;
+useTexture: true;
+color: #FFFFFFFF;
+texturePath: assets/resources/img_3.png;
+textureWidth: 96;
+textureHeight: 64;
+textureFrameCount: 8;

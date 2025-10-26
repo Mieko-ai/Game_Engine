@@ -36,7 +36,8 @@ struct LoadResult {
 
 struct GpuLoadRequest{
     Entity entityId;
-    std::string path;
+    std::string mesh_path;
+    TextureHandle texture_handle;
 };
 
 // ---------------------------------------------
@@ -64,6 +65,7 @@ private:
         while (!cancel_) {
             LoadRequest req{};
             if (!requestQueue_.wait_and_pop(req, cancel_)) break;
+            if (cancel_) break;
 
 
             LoadResult result;

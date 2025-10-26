@@ -31,13 +31,15 @@ struct Instance3D {
     float quatX;
     float quatY;
     float quatZ;
-    float quatW;       // Quaternion rotation
+    float quatW;
     float tintR;
     float tintG;
     float tintB;
     float tintA;
     int   textureLayer;
-    float _padding0;   // alignment to 16 bytes //  vl. noch animation ect.
+    int   useTexture; // statt bool – 4 Byte
+    float _padding0;
+    float _padding1;
 };
 
 

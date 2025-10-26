@@ -25,6 +25,8 @@ int main() {
     // Deine ECS/Daten
     //
 
+    TextureManager::init();
+
     World_Entities world_entities;
     Entity_Loader loader;
 
@@ -75,13 +77,45 @@ int main() {
         glfwPollEvents();
         // TODO: Events, Timing, etc.
 
+    auto newTexIDs = TextureManager::processPendingUploads();
         // Mesh-Loading
         for (const auto& data : loader.requestGpuQueue_.drain()) {
-            MeshID meshID = MeshLibrary::getOrCreateID(data.path);
+            MeshID meshID = MeshLibrary::getOrCreateID(data.mesh_path);
       //      std::cout << "meshes werden geladen: " << data.entityId << "\n";
             world_entities.mesh_key.emplace(data.entityId, Mesh_key{meshID});
+            // 1. Prüfen ob die Textur wirklich fertig auf der GPU liegt
+
+            // Check ob Textur-Handle schon ready ist
+            if (!TextureManager::isTextureReady(data.texture_handle)) {
+                // Textur noch nicht auf GPU -> wir können diesem Entity
+                // noch KEINE finale textureID geben.
+                // Option: wir merken uns erstmal nur den Handle, zur späteren Übergabe.
+                world_entities.texture_handle.emplace(data.entityId, Texture_Handle{data.texture_handle});
+        //        std::cout << "data handle: " << data.texture_handle << "\n";
+
+                continue;
+            }
+      //      std::cout << "data handle: " << data.texture_handle << "\n";
+
+            // Textur ist jetzt fertig -> finale IDs in ECS reinschreiben
+            int finalTexID   = TextureManager::getTextureIDFromHandle(data.texture_handle);
+            int baseLayer    = TextureManager::getBaseLayerFromHandle(data.texture_handle);
+            int frameCount   = TextureManager::getFrameCountFromHandle(data.texture_handle);
+
+            world_entities.textures.emplace(
+                data.entityId,
+                TextureComponent{
+                    finalTexID,
+                    baseLayer,
+                    frameCount
+                }
+            );
+            TextureManager::setMeshForTexture(finalTexID, meshID);
         }
     }
+
+    //Textur übergeben
+
 
     loader.stop();
     renderWindow.terminate();
@@ -93,7 +127,7 @@ int main() {
 void setCurrentWorld(WorldBase& world_reference) {
     currentUserWorld = &world_reference;
 }
-
+/*
 void temporär() {
     // 1. Nach OpenGL Context:
     TextureManager::init();
@@ -126,3 +160,4 @@ void temporär() {
     int instanceLayer  = baseLayer + 3; // kommt in deine Instance3D.textureLayer
 
 }
+*/

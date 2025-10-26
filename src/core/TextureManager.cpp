@@ -1,15 +1,13 @@
-
-#define STB_IMAGE_IMPLEMENTATION
 #include "core/TextureManager.h"
 
 #include "stb_image.h"
 
 #include <iostream>
 #include <cassert>
-#include <cstring> // memcpy
+#include <cstring>
 #include <algorithm>
 
-// -------- static storage -------
+// -------- static storage (Definitionen) -------
 bool TextureManager::s_initialized = false;
 int  TextureManager::s_nextTextureID = 0;
 
@@ -20,6 +18,12 @@ std::vector<TextureArrayGPU> TextureManager::s_arrays;
 std::vector<TextureEntry>    TextureManager::s_entries;
 
 std::unordered_map<TextureRequestKey, int, TextureRequestKeyHash> TextureManager::s_requestCache;
+
+std::vector<TextureRuntimeInfo> TextureManager::s_runtimeInfo;
+ThreadSafeQueue<TextureUploadJob> TextureManager::s_pendingUploads;
+std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> TextureManager::s_pendingHandles;
+std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> TextureManager::s_finalHandles;
+
 
 
 // -------------------------------------------------
@@ -37,19 +41,199 @@ void TextureManager::init() {
     s_arrays.clear();
     s_entries.clear();
     s_requestCache.clear();
+    s_runtimeInfo.clear();
+    s_pendingHandles.clear();
+    // s_pendingUploads ist unsere Queue, muss nicht gecleart werden hier
 }
 
 
 // -------------------------------------------------
+// enqueueLoadRequest (Loader-Thread)
+// -------------------------------------------------
+TextureHandle TextureManager::enqueueLoadRequest(const std::string& path,
+                                                 int frameWidth,
+                                                 int frameHeight,
+                                                 int frameCount,
+                                                 int meshID)
+{
+    assert(s_initialized);
+
+    // Baue den eindeutigen Key für diese Textur-Anfrage (Spritesheet + Aufteilung)
+    TextureRequestKey requestKey{
+        path,
+        frameWidth,
+        frameHeight,
+        frameCount
+    };
+
+    // ------------------------------------------------------------
+    // 0) FINALER HANDLE SCHON BEKANNT?
+    //    Heißt: Diese Kombi (path,w,h,frames) ist fertig auf der GPU
+    //    und wir haben bereits einen stabilen Handle dafür erzeugt.
+    //
+    //    -> Dann geben wir IMMER den gleichen Handle zurück.
+    //       Kein neuer Handle, kein neuer UploadJob.
+    // ------------------------------------------------------------
+    {
+        auto itFinal = s_finalHandles.find(requestKey);
+        if (itFinal != s_finalHandles.end()) {
+            TextureHandle existingHandle = itFinal->second;
+
+            // meshID ggf. nachtragen (falls wir sie jetzt kennen)
+            if (meshID >= 0 &&
+                existingHandle >= 0 &&
+                existingHandle < (int)s_runtimeInfo.size())
+            {
+                s_runtimeInfo[existingHandle].meshID = meshID;
+            }
+
+            return existingHandle;
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 1) TEXTUR SCHON FINAL AUF GPU, ABER NOCH KEIN HANDLE ANGELEGT?
+    //
+    //    Kann passieren wenn:
+    //    - Die Textur z.B. über registerTexture() synchron geladen wurde,
+    //      bevor je ein Handle angefordert wurde.
+    //
+    //    Dann existiert zwar schon eine TextureID (GPU fertig),
+    //    aber wir haben noch keinen Runtime-Handle in s_runtimeInfo
+    //    und keinen Eintrag in s_finalHandles.
+    //
+    //    Lösung: wir erstellen EINMAL den Handle und cachen ihn
+    //    in s_finalHandles[requestKey].
+    // ------------------------------------------------------------
+    if (auto existingTexID = findExistingTextureID(requestKey)) {
+        TextureHandle newHandle = (TextureHandle)s_runtimeInfo.size();
+
+        TextureRuntimeInfo runtimeInfo;
+        runtimeInfo.textureID  = *existingTexID;                 // schon auf GPU
+        runtimeInfo.baseLayer  = getBaseLayer(*existingTexID);   // Startlayer im Array
+        runtimeInfo.frameCount = getFrameCount(*existingTexID);  // Anim-Länge
+        runtimeInfo.meshID     = meshID;                         // kann -1 sein
+
+        s_runtimeInfo.push_back(runtimeInfo);
+
+        // Mesh zuordnen (optional)
+        if (meshID >= 0) {
+            setMeshForTexture(*existingTexID, meshID);
+        }
+
+        // Ab jetzt ist dieser Handle der offizielle Handle für requestKey
+        s_finalHandles[requestKey] = newHandle;
+
+        return newHandle;
+    }
+
+    // ------------------------------------------------------------
+    // 2) LÄDT SCHON JEMAND DIESE TEXTUR?
+    //
+    //    Das heißt: es gibt noch keinen fertigen Upload,
+    //    aber ein anderer Thread/Entity hat die gleiche Anfrage gestellt
+    //    und ein UploadJob liegt bereits in der Queue.
+    //
+    //    Dann nutzen wir denselben Handle (kein neuer UploadJob,
+    //    kein neuer Handle, nichts).
+    // ------------------------------------------------------------
+    {
+        auto itPending = s_pendingHandles.find(requestKey);
+        if (itPending != s_pendingHandles.end()) {
+            TextureHandle pendingHandle = itPending->second;
+
+            // meshID ggf. nachtragen
+            if (meshID >= 0 &&
+                pendingHandle >= 0 &&
+                pendingHandle < (int)s_runtimeInfo.size())
+            {
+                s_runtimeInfo[pendingHandle].meshID = meshID;
+            }
+
+            return pendingHandle;
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 3) GARNICHTS EXISTIERT -> WIR MÜSSEN LADEN (CPU) UND JOB BAUEN
+    //
+    //    Das hier erzeugt den allerersten Handle für diese Textur.
+    //    Dieser Handle wird später (in processPendingUploads)
+    //    finalisiert und dann in s_finalHandles gemappt.
+    // ------------------------------------------------------------
+
+    int sheetPixelWidth  = 0;
+    int sheetPixelHeight = 0;
+
+    // Bilddaten (RGBA8) vom SpriteSheet laden (blocking, CPU)
+    std::vector<unsigned char> decodedPixelsRGBA =
+        loadImageRGBA8(path, sheetPixelWidth, sheetPixelHeight);
+
+    if (decodedPixelsRGBA.empty()) {
+        // Laden ist fehlgeschlagen.
+        // Wir geben trotzdem einen "invalid handle" zurück,
+        // damit das aufruferseitig erkennbar ist.
+        TextureHandle invalidHandle = (TextureHandle)s_runtimeInfo.size();
+
+        TextureRuntimeInfo failedInfo;
+        failedInfo.textureID  = -1;  // niemals gültig
+        failedInfo.baseLayer  = -1;
+        failedInfo.frameCount = 0;
+        failedInfo.meshID     = -1;
+
+        s_runtimeInfo.push_back(failedInfo);
+
+        // NICHT in pendingHandles oder finalHandles eintragen,
+        // weil das Asset nicht valide ist.
+        return invalidHandle;
+    }
+
+    // Neuen Handle anlegen. Der ist ab jetzt stabil für diese Anfrage.
+    TextureHandle newHandle = (TextureHandle)s_runtimeInfo.size();
+
+    TextureRuntimeInfo runtimeInfo;
+    runtimeInfo.textureID  = -1;                 // noch nicht hochgeladen
+    runtimeInfo.baseLayer  = -1;
+    runtimeInfo.frameCount = frameCount;         // Animation-Länge kennen wir schon
+    runtimeInfo.meshID     = meshID;             // kann -1 sein
+    s_runtimeInfo.push_back(runtimeInfo);
+
+    // UploadJob für den Render-Thread vorbereiten
+    TextureUploadJob uploadJob;
+    uploadJob.handle          = newHandle;
+    uploadJob.sourcePath      = path;
+    uploadJob.frameWidth      = frameWidth;
+    uploadJob.frameHeight     = frameHeight;
+    uploadJob.frameCount      = frameCount;
+    uploadJob.fullSheetPixels = std::move(decodedPixelsRGBA);
+    uploadJob.sheetWidth      = sheetPixelWidth;
+    uploadJob.sheetHeight     = sheetPixelHeight;
+    uploadJob.meshID          = meshID;
+
+    // Job in die thread-sichere Queue schieben.
+    // Der Render-Thread holt das später via processPendingUploads()
+    s_pendingUploads.push(std::move(uploadJob));
+
+    // Merken: diese Anfrage ist jetzt "pending".
+    // Bis zum Upload kriegt jeder weitere gleiche Request diesen Handle.
+    s_pendingHandles[requestKey] = newHandle;
+
+    std::cout << "Handle: " << newHandle << " " << path << "\n";
+
+    return newHandle;
+}
+
+
+
+// -------------------------------------------------
 // loadImageRGBA8
-// Liest ein Bild (z.B. PNG) in RGBA8 in einen std::vector
 // -------------------------------------------------
 std::vector<unsigned char> TextureManager::loadImageRGBA8(
         const std::string& path,
         int& outWidth,
         int& outHeight)
 {
-    stbi_set_flip_vertically_on_load(false); // oder true wenn du willst
+    stbi_set_flip_vertically_on_load(true);
     int comp = 0;
     unsigned char* data = stbi_load(path.c_str(), &outWidth, &outHeight, &comp, STBI_rgb_alpha);
     if (!data) {
@@ -70,12 +254,11 @@ std::vector<unsigned char> TextureManager::loadImageRGBA8(
 
 // -------------------------------------------------
 // findExistingTextureID
-// Guckt, ob das SpriteSheet unter denselben Parametern schon geladen wurde
 // -------------------------------------------------
 std::optional<int> TextureManager::findExistingTextureID(const TextureRequestKey& key) {
     auto it = s_requestCache.find(key);
     if (it != s_requestCache.end()) {
-        return it->second; // TextureID
+        return it->second;
     }
     return std::nullopt;
 }
@@ -83,8 +266,6 @@ std::optional<int> TextureManager::findExistingTextureID(const TextureRequestKey
 
 // -------------------------------------------------
 // findOrCreateArray
-// Sucht ein Texture2DArray mit passender Auflösung und genug freien Layern.
-// Sonst erstellt es ein neues Array und reserviert Layer.
 // -------------------------------------------------
 int TextureManager::findOrCreateArray(int frameWidth,
                                       int frameHeight,
@@ -92,7 +273,6 @@ int TextureManager::findOrCreateArray(int frameWidth,
 {
     assert(s_initialized && "TextureManager::init() muss vorher laufen");
 
-    // GPU Limits checken
     if (frameWidth  > s_maxTextureSize ||
         frameHeight > s_maxTextureSize) {
         std::cerr << "[TextureManager] Frame (" << frameWidth << "x" << frameHeight
@@ -105,7 +285,6 @@ int TextureManager::findOrCreateArray(int frameWidth,
         return -1;
     }
 
-    // Versuchen, vorhandenes Array mit gleicher Auflösung zu nehmen
     for (int i = 0; i < (int)s_arrays.size(); i++) {
         TextureArrayGPU &arr = s_arrays[i];
         if (arr.pixelWidth  == frameWidth &&
@@ -118,7 +297,6 @@ int TextureManager::findOrCreateArray(int frameWidth,
         }
     }
 
-    // Neues Array bauen
     TextureArrayGPU newArr{};
     glGenTextures(1, &newArr.glHandle);
     glBindTexture(GL_TEXTURE_2D_ARRAY, newArr.glHandle);
@@ -126,7 +304,6 @@ int TextureManager::findOrCreateArray(int frameWidth,
     newArr.pixelWidth  = frameWidth;
     newArr.pixelHeight = frameHeight;
 
-    // Strategie: reserviere einen Block Layer.
     int reserveLayers = std::min(s_maxArrayLayers, 256);
     if (reserveLayers < framesNeeded) {
         reserveLayers = framesNeeded;
@@ -135,21 +312,19 @@ int TextureManager::findOrCreateArray(int frameWidth,
     newArr.maxLayers  = reserveLayers;
     newArr.usedLayers = 0;
 
-    // Speicher auf GPU allokieren
     glTexImage3D(
         GL_TEXTURE_2D_ARRAY,
         0,
-        GL_RGBA8,           // GPU-intern
+        GL_RGBA8,
         frameWidth,
         frameHeight,
-        reserveLayers,      // Tiefe = Anzahl Layer
+        reserveLayers,
         0,
-        GL_RGBA,            // Format der Quelldaten
+        GL_RGBA,
         GL_UNSIGNED_BYTE,
-        nullptr             // erstmal leer
+        nullptr
     );
 
-    // Default Sampling / Wrapping
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -161,13 +336,38 @@ int TextureManager::findOrCreateArray(int frameWidth,
 
 
 // -------------------------------------------------
+// isTextureReady / getters via Handle
+// -------------------------------------------------
+bool TextureManager::isTextureReady(TextureHandle handle) {
+    if (handle < 0 || handle >= (int)s_runtimeInfo.size()) return false;
+    return s_runtimeInfo[handle].textureID >= 0;
+}
+
+int TextureManager::getTextureIDFromHandle(TextureHandle handle) {
+    if (!isTextureReady(handle)) return -1;
+    return s_runtimeInfo[handle].textureID;
+}
+
+int TextureManager::getBaseLayerFromHandle(TextureHandle handle) {
+    if (!isTextureReady(handle)) return -1;
+    return s_runtimeInfo[handle].baseLayer;
+}
+
+int TextureManager::getFrameCountFromHandle(TextureHandle handle) {
+    if (!isTextureReady(handle)) return 0;
+    return s_runtimeInfo[handle].frameCount;
+}
+
+void TextureManager::bindFromHandle(TextureHandle handle, GLuint textureUnit) {
+    if (!isTextureReady(handle)) return;
+
+    int texID = s_runtimeInfo[handle].textureID;
+    bindTextureArray(texID, textureUnit);
+}
+
+
+// -------------------------------------------------
 // uploadFramesToArray
-// Schneidet einzelne Frames raus und lädt sie als einzelne Layer ins Array
-// Annahme: das SpriteSheet hat frameCount Frames nebeneinander in EINER Reihe
-// sheetWidth muss >= frameWidth * frameCount sein
-// sheetHeight muss >= frameHeight sein
-//
-// Achtung: Wir kopieren Frame i -> Layer (dstStartLayer + i)
 // -------------------------------------------------
 void TextureManager::uploadFramesToArray(TextureArrayGPU& array,
                                          const unsigned char* fullSheetPixels,
@@ -180,7 +380,7 @@ void TextureManager::uploadFramesToArray(TextureArrayGPU& array,
 {
     glBindTexture(GL_TEXTURE_2D_ARRAY, array.glHandle);
 
-    const int bytesPerPixel = 4; // RGBA8
+    const int bytesPerPixel = 4;
     const int sheetStride   = sheetWidth * bytesPerPixel;
 
     for (int i = 0; i < frameCount; i++) {
@@ -194,52 +394,41 @@ void TextureManager::uploadFramesToArray(TextureArrayGPU& array,
             continue;
         }
 
-        // Wir bauen für diesen Frame einen zusammenhängenden Block (width*height*4 Byte)
-        // weil glTexSubImage3D einen Pointer auf contiguous Memory erwartet.
         std::vector<unsigned char> oneFramePixels;
         oneFramePixels.resize((size_t)frameWidth * (size_t)frameHeight * bytesPerPixel);
 
         for (int row = 0; row < frameHeight; row++) {
             const unsigned char* srcRow = fullSheetPixels
-                                          + ( (frameY + row) * sheetStride )
-                                          + ( frameX * bytesPerPixel );
+                                        + ((frameY + row) * sheetStride)
+                                        + ( frameX * bytesPerPixel );
 
             unsigned char* dstRow = oneFramePixels.data()
-                                          + ( row * frameWidth * bytesPerPixel );
+                                        + ( row * frameWidth * bytesPerPixel );
 
             std::memcpy(dstRow, srcRow, (size_t)frameWidth * bytesPerPixel);
         }
 
-        // Diesen Frame als einzelnes Layer hochladen
         glTexSubImage3D(
             GL_TEXTURE_2D_ARRAY,
-            0, // mip level
-            0, // xoffset
-            0, // yoffset
-            dstStartLayer + i, // layer offset
+            0,
+            0,
+            0,
+            dstStartLayer + i,
             frameWidth,
             frameHeight,
-            1, // depth (1 Layer)
+            1,
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             oneFramePixels.data()
         );
     }
 
-    // Mipmaps neu generieren für das ganze Array
     glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
 }
 
 
 // -------------------------------------------------
-// registerTexture
-// 1. Schauen ob schon vorhanden (duplikat-check s_requestCache)
-// 2. Wenn nein:
-//    - Bild laden
-//    - Array finden/erstellen
-//    - Frames reinladen
-//    - Entry erzeugen
-//    - Cache aktualisieren
+// registerTexture (Sync Pfad)
 // -------------------------------------------------
 int TextureManager::registerTexture(const std::string& path,
                                     int frameWidth,
@@ -248,14 +437,11 @@ int TextureManager::registerTexture(const std::string& path,
 {
     assert(s_initialized && "TextureManager::init() wurde nicht aufgerufen");
 
-    // Dup-Check zuerst
     TextureRequestKey reqKey{path, frameWidth, frameHeight, frameCount};
     if (auto existing = findExistingTextureID(reqKey)) {
-        // Bereits registriert -> gleiche ID zurück
         return *existing;
     }
 
-    // Bild laden
     int sheetW = 0;
     int sheetH = 0;
     std::vector<unsigned char> pixels = loadImageRGBA8(path, sheetW, sheetH);
@@ -263,18 +449,13 @@ int TextureManager::registerTexture(const std::string& path,
         return -1;
     }
 
-    // Basic Validate:
-    // Wir erwarten klassisch: Frames horizontal nebeneinander.
-    // Das heißt sheetW >= frameWidth * frameCount und sheetH >= frameHeight
     if (sheetW < frameWidth * frameCount || sheetH < frameHeight) {
         std::cerr << "[TextureManager] WARN: Sheet-Auflösung kleiner als erwartet. "
-                     "Sheet(" << sheetW << "x" << sheetH << ") "
-                     "Frames(" << frameWidth << "x" << frameHeight
+                  << "Sheet(" << sheetW << "x" << sheetH << ") "
+                  << "Frames(" << frameWidth << "x" << frameHeight
                   << " * " << frameCount << ")\n";
-        // Wir machen weiter, weil wir robust sein wollen, aber Hinweis ist da.
     }
 
-    // Array holen oder machen
     int arrayIdx = findOrCreateArray(frameWidth, frameHeight, frameCount);
     if (arrayIdx < 0) {
         std::cerr << "[TextureManager] Konnte kein TextureArray bekommen\n";
@@ -282,11 +463,8 @@ int TextureManager::registerTexture(const std::string& path,
     }
 
     TextureArrayGPU& arr = s_arrays[arrayIdx];
-
-    // Wo fangen wir an zu schreiben?
     int baseLayer = arr.usedLayers;
 
-    // Frames hochladen (SpriteSheet -> einzelne Layer)
     uploadFramesToArray(
         arr,
         pixels.data(),
@@ -298,10 +476,8 @@ int TextureManager::registerTexture(const std::string& path,
         baseLayer
     );
 
-    // Layer-Verbrauch erhöhen
     arr.usedLayers += frameCount;
 
-    // Entry erzeugen
     TextureEntry entry;
     entry.managerTextureID = s_nextTextureID;
     entry.arrayIndex       = arrayIdx;
@@ -317,10 +493,131 @@ int TextureManager::registerTexture(const std::string& path,
     int outID = s_nextTextureID;
     s_nextTextureID++;
 
-    // Cache updaten, damit gleicher Request wieder dieselbe ID kriegt
     s_requestCache[reqKey] = outID;
 
     return outID;
+}
+
+
+// -------------------------------------------------
+// finalizeTextureOnGPU (RENDER THREAD ONLY)
+// -------------------------------------------------
+int TextureManager::finalizeTextureOnGPU(const std::string& path,
+                                         int frameWidth,
+                                         int frameHeight,
+                                         int frameCount,
+                                         const std::vector<unsigned char>& fullSheetPixels,
+                                         int sheetWidth,
+                                         int sheetHeight,
+                                         int meshID)
+{
+    TextureRequestKey reqKey{path, frameWidth, frameHeight, frameCount};
+    if (auto existing = findExistingTextureID(reqKey)) {
+        if (meshID >= 0) {
+            setMeshForTexture(*existing, meshID);
+        }
+        return *existing;
+    }
+
+    int arrayIdx = findOrCreateArray(frameWidth, frameHeight, frameCount);
+    if (arrayIdx < 0) {
+        std::cerr << "[TextureManager] finalizeTextureOnGPU: kein gültiges Array\n";
+        return -1;
+    }
+
+    TextureArrayGPU& arr = s_arrays[arrayIdx];
+    int baseLayer = arr.usedLayers;
+
+    uploadFramesToArray(
+        arr,
+        fullSheetPixels.data(),
+        sheetWidth,
+        sheetHeight,
+        frameWidth,
+        frameHeight,
+        frameCount,
+        baseLayer
+    );
+
+    arr.usedLayers += frameCount;
+
+    TextureEntry entry;
+    entry.managerTextureID = s_nextTextureID;
+    entry.arrayIndex       = arrayIdx;
+    entry.baseLayer        = baseLayer;
+    entry.frameCount       = frameCount;
+    entry.frameWidth       = frameWidth;
+    entry.frameHeight      = frameHeight;
+    entry.sourcePath       = path;
+    entry.meshID           = meshID;
+
+    s_entries.push_back(entry);
+
+    int outID = s_nextTextureID;
+    s_nextTextureID++;
+
+    s_requestCache[reqKey] = outID;
+
+    return outID;
+}
+
+
+// -------------------------------------------------
+// processPendingUploads (RENDER THREAD)
+// -------------------------------------------------
+std::vector<int> TextureManager::processPendingUploads() {
+    std::vector<int> createdTextureIDs;
+
+    std::vector<TextureUploadJob> jobs = s_pendingUploads.drain();
+    createdTextureIDs.reserve(jobs.size());
+
+    for (TextureUploadJob& job : jobs) {
+        int texID = finalizeTextureOnGPU(
+            job.sourcePath,
+            job.frameWidth,
+            job.frameHeight,
+            job.frameCount,
+            job.fullSheetPixels,
+            job.sheetWidth,
+            job.sheetHeight,
+            job.meshID
+        );
+
+        if (texID >= 0) {
+            createdTextureIDs.push_back(texID);
+
+            TextureRuntimeInfo &info = s_runtimeInfo[job.handle];
+            info.textureID  = texID;
+            info.baseLayer  = getBaseLayer(texID);
+            info.frameCount = getFrameCount(texID);
+            info.meshID     = job.meshID;
+
+            TextureRequestKey finishedKey{
+                job.sourcePath,
+                job.frameWidth,
+                job.frameHeight,
+                job.frameCount
+            };
+
+            // jetzt ist diese Kombi final -> merken
+            s_finalHandles[finishedKey] = job.handle;
+
+            TextureRequestKey reqKey{
+                job.sourcePath,
+                job.frameWidth,
+                job.frameHeight,
+                job.frameCount
+            };
+            auto it = s_pendingHandles.find(reqKey);
+            if (it != s_pendingHandles.end()) {
+                if (it->second == job.handle) {
+                    s_pendingHandles.erase(it);
+                }
+            }
+        }
+    }
+
+    return createdTextureIDs;
 }
 
 
@@ -330,10 +627,23 @@ int TextureManager::registerTexture(const std::string& path,
 void TextureManager::setMeshForTexture(int textureID, int meshID) {
     for (auto &t : s_entries) {
         if (t.managerTextureID == textureID) {
+            if (t.meshID == meshID) {
+                return;
+            }
+            if (t.meshID != -1 && t.meshID != meshID) {
+                std::cerr << "[TextureManager] WARN: TextureID "
+                          << textureID << " war schon Mesh "
+                          << t.meshID << " zugeordnet, jetzt "
+                          << meshID << "\n";
+            }
+
             t.meshID = meshID;
             return;
         }
     }
+
+    std::cerr << "[TextureManager] WARN: setMeshForTexture: TextureID "
+              << textureID << " nicht gefunden!\n";
 }
 
 int TextureManager::getMeshForTexture(int textureID) {
@@ -386,10 +696,8 @@ int TextureManager::getFrameCount(int textureID) {
 
 // -------------------------------------------------
 // reset
-// killt alle GL Texturen, räumt alles auf
 // -------------------------------------------------
 void TextureManager::reset() {
-    // GPU Texturen löschen
     for (auto &arr : s_arrays) {
         if (arr.glHandle != 0) {
             glDeleteTextures(1, &arr.glHandle);
@@ -400,8 +708,10 @@ void TextureManager::reset() {
     s_arrays.clear();
     s_entries.clear();
     s_requestCache.clear();
+    s_runtimeInfo.clear();
+    s_pendingHandles.clear();
+    // pendingUploads Queue lassen wir stehen (oder du drainst sie)
 
     s_nextTextureID = 0;
-    // s_initialized lassen wir true,
-    // weil das GL-Limit sich nicht geändert hat.
+    // s_initialized lassen wir true
 }

@@ -23,7 +23,7 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
                                                  window) {
     glm::vec3 pos = glm::vec3(0, 30, 0);
     player = world.entityManager.createEntity();
-    world.colors.emplace(player, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
+ //   world.colors.emplace(player, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
     world.rigidbodies.emplace(player, Rigidbody::Static());
     LoadRequest req;
     req.position = pos;
@@ -50,7 +50,7 @@ void Overworld::update(float deltaTime) {
 
             LoadRequest req;
             req.entityId = world.entityManager.createEntity();
-            world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
+     //       world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
             req.position = pos;
             req.path = "assets/objekte/player";
             loader.enqueue_request(req);
