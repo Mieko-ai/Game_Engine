@@ -7,6 +7,8 @@
 #include <optional>
 
 #include "ThreadSafeQueue.h"
+#include "ecs/Components.h"
+#include "Resource Manager/EntityManager.h"
 
 // -----------------------------------------------------------------------------
 // GPU Texture Array: Ein echtes GL_TEXTURE_2D_ARRAY auf der GPU
@@ -196,5 +198,4 @@ private:
     // verhindert doppelte Loads während die erste noch lädt
     static std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> s_pendingHandles;
     static std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> s_finalHandles;
-
 };

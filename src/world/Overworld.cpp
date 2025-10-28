@@ -23,14 +23,14 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
                                                  window) {
     glm::vec3 pos = glm::vec3(0, 30, 0);
     player = world.entityManager.createEntity();
- //   world.colors.emplace(player, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
+    //   world.colors.emplace(player, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
     world.rigidbodies.emplace(player, Rigidbody::Static());
     world.animation_states.emplace(player, AnimationStateComponent{"idle", 0});
     LoadRequest req;
     req.position = pos;
     req.entityId = player;
     req.path = "assets/objekte/player";
-    loader.enqueue_request(req);
+    bool accepted = loader.enqueue_request(req);
 }
 
 void Overworld::update(float deltaTime) {
@@ -40,8 +40,8 @@ void Overworld::update(float deltaTime) {
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
-    if (false) {
-        for (int i = 0; i < 10; ++i){
+    if (true) {
+        for (int i = 0; i < 10; ++i) {
             //  std::cout << "[Update] Request gestellt" << std::endl;
 
             if (!world.transforms.has(player)) { continue; }
@@ -49,12 +49,17 @@ void Overworld::update(float deltaTime) {
             glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
             glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
 
+
             LoadRequest req;
             req.entityId = world.entityManager.createEntity();
-     //       world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
+            //     world.addForce(req.entityId, glm::vec3(1000.0f, 0.0f, 1000.0f));
+
+
+            //       world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
             req.position = pos;
             req.path = "assets/objekte/player";
-            loader.enqueue_request(req);
+            bool accepted = loader.enqueue_request(req);
+            if (!accepted) std::cout << "nicht geladen" << std::endl;
         }
     }
     WorldBase::update(deltaTime); // Basislogik a.k.a Entities einspeichern

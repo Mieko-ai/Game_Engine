@@ -6,6 +6,7 @@
 #include <glm/gtc/epsilon.hpp>
 
 #include "../Resource Manager/MeshLibrary.h"
+#include "Resource Manager/EntityManager.h"
 
 
 namespace ecs {
@@ -42,10 +43,15 @@ namespace ecs {
     struct TextureComponent {
         int textureID;         // managerTextureID -> womit du bindest
         int baseLayer;         // Layer-Offset im Array
+        int layerFromBase;
         int frameCountTotal;   // wie viele Frames im ganzen Sheet
     };
 
 
+    struct Animation_to_GPU {
+        Entity entity;
+        int layerFromBase;
+    };
 
 
     struct Texture_Handle {
@@ -101,7 +107,7 @@ namespace ecs {
     struct AnimationClip {
         int startFrameIndex = 0;       // erster Frame im SpriteSheet
         int frameCount = 0;            // wie viele Frames gehören zu der Animation
-        float framesPerSecond = 0.0f;  // Abspielgeschwindigkeit
+        float framesPerSecond = 10.0f;  // Abspielgeschwindigkeit
     };
 
 
