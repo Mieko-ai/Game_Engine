@@ -26,6 +26,8 @@ bool createAnimationStyle::splitOnce(const std::string &text,
     return true;
 }
 
+
+
 // Dynamische Variante
 ecs::AnimationSet createAnimationStyle::extractAnimationSetFromStyle(const StyleMap &styleMap) {
     ecs::AnimationSet animationSetResult;
@@ -46,7 +48,7 @@ ecs::AnimationSet createAnimationStyle::extractAnimationSetFromStyle(const Style
 
         int startFrame = 0;
         int frameCount = 0;
-        float fps = 0.0f;
+        float fps = 10.0f;
     };
 
     // clipName -> TempClipData

@@ -4,6 +4,7 @@
 
 #include "../../include/Resource Manager/CreateEntity.h"
 
+#include "createScaleStyle.h"
 #include "../../include/core/StyleParser.h"
 #include "ecs/World_Entities.h"
 #include "../../include/Resource Manager/EntityManager.h"
@@ -59,10 +60,12 @@ StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &style
     // Größe/Scale
     // Größe/Scale
     if (auto sizeF = StyleParser::get<float>(st, "size")) {
-        res.scale = glm::vec3(*sizeF);
+        res.scale= createScaleStyle::extractScaleFromStyle(st, sizeF.value());
     } else if (auto sizeI = StyleParser::get<int>(st, "size")) {
-        res.scale = glm::vec3(static_cast<float>(*sizeI));
+        res.scale = createScaleStyle::extractScaleFromStyle(st, (static_cast<float>(*sizeI)));
+
     }
+
 
 
     // Material/Farbe

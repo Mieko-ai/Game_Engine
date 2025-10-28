@@ -88,6 +88,8 @@ src/world/WorldBase.cpp
         src/core/stb_image_impl.cpp
         "src/Resource Manager/createAnimationStyle.cpp"
         "include/Resource Manager/createAnimationStyle.h"
+        "src/Resource Manager/createScaleStyle.cpp"
+        "src/Resource Manager/createScaleStyle.h"
 
 
 )
