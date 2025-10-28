@@ -1,9 +1,13 @@
 name: player;
-size: 10;
+size: 8;
 mesh: quad;
 useTexture: true;
-color: #FFFFFFFF;
+color: #00FF00FF;
 texturePath: assets/resources/img_3.png;
 textureWidth: 96;
 textureHeight: 64;
 textureFrameCount: 8;
+
+animation.idle.startFrame: 3;
+animation.idle.frameCount: 8;
+animation.idle.fps: 6;

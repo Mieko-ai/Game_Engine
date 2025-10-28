@@ -25,6 +25,7 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
     player = world.entityManager.createEntity();
  //   world.colors.emplace(player, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
     world.rigidbodies.emplace(player, Rigidbody::Static());
+    world.animation_states.emplace(player, AnimationStateComponent{"idle", 0});
     LoadRequest req;
     req.position = pos;
     req.entityId = player;
@@ -39,8 +40,8 @@ void Overworld::update(float deltaTime) {
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
-    if (true) {
-        for (int i = 0; i < 10; ++i) {
+    if (false) {
+        for (int i = 0; i < 10; ++i){
             //  std::cout << "[Update] Request gestellt" << std::endl;
 
             if (!world.transforms.has(player)) { continue; }

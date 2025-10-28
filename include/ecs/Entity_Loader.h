@@ -38,6 +38,7 @@ struct GpuLoadRequest{
     Entity entityId;
     std::string mesh_path;
     TextureHandle texture_handle;
+    AnimationSet animation_set;
 };
 
 // ---------------------------------------------

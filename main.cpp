@@ -5,7 +5,6 @@
 #include "core/Window.h"
 
 #include "ecs/World_Entities.h"
-#include "include/Resource Manager/EntityManager.h"
 #include "include/Resource Manager/MeshLibrary.h"
 #include "world/Overworld.h"
 
@@ -70,7 +69,7 @@ int main() {
         //Rendering der Welt die gerade aktive ist
         if (currentUserWorld) {
 
-            currentUserWorld->renderAllEntities();
+            currentUserWorld->renderAllEntities(deltaTime);
         }
 
         renderWindow.swapBuffers();
@@ -110,6 +109,12 @@ int main() {
                     frameCount
                 }
             );
+
+            world_entities.animations.emplace(
+                data.entityId,
+                data.animation_set
+            );
+            world_entities.animations.remove(data.entityId); //Noch nicht fertig animation wird direkt removed //TODO
             TextureManager::setMeshForTexture(finalTexID, meshID);
         }
     }
@@ -121,6 +126,9 @@ int main() {
     renderWindow.terminate();
     return 0;
 }
+
+
+
 
 // Definition – setzt den globalen Pointer auf eine existierende Welt.
 // WICHTIG: Die referenzierte Welt (overworld) muss länger leben als die Nutzung.

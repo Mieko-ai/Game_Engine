@@ -48,7 +48,11 @@ public:
 
    void drawBatch(const Mesh &meshRef, const std::vector<Instance3D> &instanceBuffer);
 
-    virtual void renderAllEntities();   // oder ohne virtual
+   void updateAllAnimations(double deltaTime);
+
+   // void updateAnimation(AnimationComponent &anim, float deltaTime);
+
+   virtual void renderAllEntities(double deltaTime);   // oder ohne virtual
    void addExampleSprites();
 
     glm::vec2 getEntityScreenPosition(Entity);

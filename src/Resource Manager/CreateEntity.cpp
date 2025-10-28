@@ -9,6 +9,7 @@
 #include "../../include/Resource Manager/EntityManager.h"
 #include "../../include/Resource Manager/MeshLibrary.h"
 #include "core/TextureManager.h"
+#include "Resource Manager/createAnimationStyle.h"
 
 
 using namespace ecs;
@@ -87,6 +88,9 @@ StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &style
         world.materials.emplace(id, Material{ .opacity = *opF });
     }
     */
+
+
+    res.animationSet = createAnimationStyle::extractAnimationSetFromStyle(st);
 
     return res;
 }

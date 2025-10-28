@@ -86,6 +86,8 @@ src/world/WorldBase.cpp
         src/core/TextureManager.cpp
         include/core/TextureManager.h
         src/core/stb_image_impl.cpp
+        "src/Resource Manager/createAnimationStyle.cpp"
+        "include/Resource Manager/createAnimationStyle.h"
 
 
 )

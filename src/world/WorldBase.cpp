@@ -59,6 +59,7 @@ void WorldBase::update(float deltaTime) {
             request.entityId = id;
             request.texture_handle = data.loadedResources.texture_handle;
             request.mesh_path = data.loadedResources.meshname;
+            request.animation_set = data.loadedResources.animationSet;
 
             loader.requestGpuQueue_.push(request);
         }
@@ -97,6 +98,9 @@ bool WorldBase::buildInstanceForEntity(
     Instance3D &outInstance,
     const World_Entities &world
 ) {
+
+
+
     // Default-Werte setzen, damit nichts uninitialisiert ist
     Instance3D instanceData{};
     instanceData.worldPosX = 0.0f;
@@ -189,8 +193,31 @@ void WorldBase::drawBatch(
 }
 
 
+
+void WorldBase::updateAllAnimations(double deltaTime) {
+
+    const auto animation_entities =  world.animation_states.entities();
+
+    for (Entity entity : animation_entities) {
+        if (world.animations.has(entity)) {
+            auto &animationSet = world.animations.get(entity);
+            auto &currentCLip = animationSet.clips[world.animation_states.get(entity).currentClipName];
+         //   double currentTime = world.animation_states.get(entity).currentTime;
+            double fps = currentCLip.framesPerSecond;
+            int frameCount = currentCLip.frameCount;
+            int startFrameIndex = currentCLip.startFrameIndex;
+            int localFrameIndex = int(glfwGetTime() * fps) % frameCount;
+            int layerfromBase =startFrameIndex + localFrameIndex;
+        }
+    }
+
+}
+
+
 // Haupt-Render-Funktion
-void WorldBase::renderAllEntities() {
+void WorldBase::renderAllEntities(double deltaTime) {
+
+
     shader.use();
 
     // ViewProj vorbereiten
@@ -275,6 +302,19 @@ void WorldBase::renderAllEntities() {
             texturedInstanceBuffer.reserve(entitiesWithThatTexture.size());
 
             for (ecs::Entity entity : entitiesWithThatTexture) {
+
+                //Animation:
+                if (world.animations.has(entity) && world.animation_states.has(entity)) {
+
+                    AnimationSet set = world.animations.get(entity);
+                    const AnimationStateComponent &state = world.animation_states.get(entity); //TODO ANIMATIONSTATE SETZTE ICH I UPDATE AUFPASSEN
+                    const AnimationClip clip = set.clips[state.currentClipName];
+
+                    int absoluteLayer = world.textures.get(entity).baseLayer
+                              + clip.startFrameIndex
+                              + 0;
+                }
+
                 Instance3D instanceData;
                 if (!buildInstanceForEntity(entity, instanceData, world)) {
                     continue; // kein Transform -> skip

@@ -17,6 +17,8 @@ struct StylesheetResourses {
     glm::vec4 rotation = glm::vec4(0.0f,0.0f,0.0f,1.0f);
     bool useTexture = false;
     TextureHandle texture_handle;
+    ecs::AnimationSet animationSet;
+
 };
 
 class CreateEntity {
