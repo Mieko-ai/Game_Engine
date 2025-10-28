@@ -1,16 +1,11 @@
 #pragma once
 #include <string>
 #include <glm/vec3.hpp>
-#include "../../trash/SheredPool.h"
 #include "glm/fwd.hpp"
 #include "glm/vec4.hpp"
-#include "glm/vector_relational.hpp"
 #include <glm/gtc/epsilon.hpp>
 
 #include "../Resource Manager/MeshLibrary.h"
-#include "SparseSet.h"
-#include "Resource Manager/CreateEntity.h"
-#include "Resource Manager/CreateEntity.h"
 
 
 namespace ecs {
@@ -45,10 +40,13 @@ namespace ecs {
     };
 
     struct TextureComponent {
-        int textureID;    // = managerTextureID (nicht GL handle)
-        int baseLayer;
-        int frameCount;
+        int textureID;         // managerTextureID -> womit du bindest
+        int baseLayer;         // Layer-Offset im Array
+        int frameCountTotal;   // wie viele Frames im ganzen Sheet
     };
+
+
+
 
     struct Texture_Handle {
         int handle;
@@ -97,6 +95,32 @@ namespace ecs {
             invMass = (m > 0.0f ? 1.0f / m : 0.0f);
         }
     };
+
+
+    // Beschreibt eine einzelne Animation, z.B. "walk".
+    struct AnimationClip {
+        int startFrameIndex = 0;       // erster Frame im SpriteSheet
+        int frameCount = 0;            // wie viele Frames gehören zu der Animation
+        float framesPerSecond = 0.0f;  // Abspielgeschwindigkeit
+    };
+
+
+    struct AnimationStateComponent {
+        std::string currentClipName; // "walk"
+        float       currentTime = 0;     // Sekunden seit Start der Animation
+    };
+
+
+    // Das hier hängt dann an der Entity (als Component oder als Teil von StylesheetResourses):
+    struct AnimationSet {
+        // Key = "idle", "walk", ...
+        std::unordered_map<std::string, AnimationClip> clips;
+
+        // Optional: welche Animation läuft standardmäßig
+        std::string defaultClipName;
+    };
+
+
 
 /*
     // --- Beispiel-Key für Mesh-Deduplikation ---

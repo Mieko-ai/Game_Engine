@@ -8,6 +8,8 @@
 #include <sstream>
 #include <cctype>
 #include <stdexcept>
+#include <cstdint>   // für uint8_t
+
 
 struct ColorRGBA8 { uint8_t r=255, g=255, b=255, a=255; };
 
