@@ -58,7 +58,10 @@ public:
     {}
 
     ~Entity_Loader() {
-        cancel_ = true;
+        cancel_.store(true, std::memory_order_release);
+        requestQueue_.notify_all();
+        readyCpuQueue_.notify_all();
+        requestGpuQueue_.notify_all();
         // ThreadSafeQueue::wait_and_pop() muss cancel_ respektieren -> bricht raus
         if (worker_.joinable()) worker_.join();
     }
@@ -68,8 +71,7 @@ public:
     // return false = abgelehnt, weil wir am Limit sind
     bool enqueue_request(const LoadRequest& newRequest) {
         // erst prüfen ob wir unter Limit sind
-        std::size_t currentPending = pendingRequestCount_.load(std::memory_order_relaxed);
-        if (currentPending >= maxRequestsInFlight_) {
+        if (!can_accept_request()) {
             // zu viele gleichzeitig -> Caller muss später nochmal probieren
             return false;
         }
@@ -82,9 +84,13 @@ public:
         return true;
     }
 
+    bool can_accept_request() const {
+        return pendingRequestCount_.load(std::memory_order_relaxed) < maxRequestsInFlight_;
+    }
+
     // CPU-Ergebnisse vom Loader einsammeln (im Update-Thread aufrufen)
-    std::vector<LoadResult> take_ready_cpu() {
-        return readyCpuQueue_.drain();
+    void take_ready_cpu(std::vector<LoadResult>& out) {
+        readyCpuQueue_.drain_into(out);
     }
 
     void stop() { cancel_ = true; }
