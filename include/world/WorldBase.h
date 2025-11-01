@@ -20,9 +20,9 @@ class Chunk;
 
 class WorldBase {
 public:
+    WorldBase(World_Entities &world, Entity_Loader &loader, Window *window);
 
-
-   WorldBase(World_Entities &world, Entity_Loader &loader, Window *window);
+    void stop();
 
     virtual ~WorldBase();
 
@@ -30,38 +30,51 @@ public:
     virtual void loadWorld() = 0;
 
 
-   void physik(float delta_time, Entity entity);
+    void physik(float delta_time, Entity entity);
 
     // Update wird jede Tick vom UpdateLoop aufgerufen
     virtual void update(float deltaTime);
 
     // GameObject-Verwaltung
     void addObject(std::shared_ptr<BoxenBase> obj);
-    const std::vector<std::shared_ptr<BoxenBase>>& getObjects() const;
+
+    const std::vector<std::shared_ptr<BoxenBase> > &getObjects() const;
 
     // Chunk-Handling (optional, aber als Standard vorhanden)
-    virtual Chunk* getChunk(int cx, int cz);
+    virtual Chunk *getChunk(int cx, int cz);
+
     virtual void loadChunk(int cx, int cz);
+
     virtual void renderChunks();
 
-    virtual void renderAllEntities();   // oder ohne virtual
-   void addExampleSprites();
+    bool buildInstanceForEntity(ecs::Entity entity, Instance3D &outInstance, const World_Entities &world);
+
+    void drawBatch(const Mesh &meshRef, const std::vector<Instance3D> &instanceBuffer);
+
+    void updateAllAnimations(double deltaTime);
+
+    void getllAnimationLayer();
+
+    // void updateAnimation(AnimationComponent &anim, float deltaTime);
+
+    virtual void renderAllEntities(double deltaTime); // oder ohne virtual
+    void addExampleSprites();
 
     glm::vec2 getEntityScreenPosition(Entity);
 
-   void uploadInstances(unsigned int vboInstances, const Instance3D *instanceData, size_t instanceCount);
-
-
+    void uploadInstances(unsigned int vboInstances, const Instance3D *instanceData, size_t instanceCount);
 
 protected:
-    std::map<std::pair<int, int>, Chunk*> chunks;
+    std::map<std::pair<int, int>, Chunk *> chunks;
 
-    World_Entities& world;
-    Entity_Loader& loader;
+    World_Entities &world;
+    Entity_Loader &loader;
 
     Shader shader;
     Camera camera;
     std::unique_ptr<Gameloop> updateLoop; // Update-Schleife für diese Welt
 
-    Window* window = nullptr;  // neu
+    Window *window = nullptr; // neu
+
+    ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
 };

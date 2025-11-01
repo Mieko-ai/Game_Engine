@@ -1,0 +1,201 @@
+#pragma once
+
+#include <glad/glad.h>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <optional>
+
+#include "ThreadSafeQueue.h"
+#include "ecs/Components.h"
+#include "Resource Manager/EntityManager.h"
+
+// -----------------------------------------------------------------------------
+// GPU Texture Array: Ein echtes GL_TEXTURE_2D_ARRAY auf der GPU
+// -----------------------------------------------------------------------------
+struct TextureArrayGPU {
+    GLuint glHandle = 0;        // OpenGL Handle
+    int pixelWidth = 0;
+    int pixelHeight = 0;
+
+    int maxLayers = 0;          // reservierte Layer
+    int usedLayers = 0;         // schon belegte Layer
+};
+
+// Stabiler Handle, den der Loader sofort zurückbekommt
+using TextureHandle = int;
+
+// RuntimeInfo pro Handle (wird fertig befüllt, wenn Upload passiert ist)
+struct TextureRuntimeInfo {
+    int textureID   = -1;   // managerTextureID, -1 = nicht fertig
+    int baseLayer   = -1;   // Startlayer im Array
+    int frameCount  = 0;    // Animationslänge
+    int meshID      = -1;   // zugewiesenes Mesh (optional)
+};
+
+// Ein Eintrag für eine fertige (GPU-seitige) Textur-Animation
+struct TextureEntry {
+    int managerTextureID = -1;  // interne ID für diese Texturgruppe
+    int arrayIndex       = -1;  // Index in s_arrays
+    int baseLayer        = -1;  // erster Layer dieser Animation
+    int frameCount       = 0;
+    int frameWidth       = 0;
+    int frameHeight      = 0;
+
+    std::string sourcePath;
+    int meshID          = -1;
+};
+
+// Job vom Loader-Thread zum Render-Thread
+struct TextureUploadJob {
+    int handle = -1;            // zu welchem Handle gehört das
+    std::string sourcePath;
+    int frameWidth  = 0;
+    int frameHeight = 0;
+    int frameCount  = 0;
+
+    std::vector<unsigned char> fullSheetPixels;
+    int sheetWidth  = 0;
+    int sheetHeight = 0;
+
+    int meshID = -1;
+};
+
+// Key um Texturen eindeutig zu identifizieren
+struct TextureRequestKey {
+    std::string path;
+    int frameWidth;
+    int frameHeight;
+    int frameCount;
+
+    bool operator==(const TextureRequestKey& other) const noexcept {
+        return frameWidth  == other.frameWidth  &&
+               frameHeight == other.frameHeight &&
+               frameCount  == other.frameCount  &&
+               path        == other.path;
+    }
+};
+
+// Hash für TextureRequestKey (für unordered_map)
+struct TextureRequestKeyHash {
+    std::size_t operator()(const TextureRequestKey& k) const noexcept {
+        std::hash<std::string> strHash;
+        std::hash<int> intHash;
+        size_t h = strHash(k.path);
+        h ^= (intHash(k.frameWidth)  + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        h ^= (intHash(k.frameHeight) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        h ^= (intHash(k.frameCount)  + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        return h;
+    }
+};
+
+
+class TextureManager {
+public:
+    // Muss nach GL-Context einmal aufgerufen werden
+    static void init();
+
+    // Loader-Thread: SpriteSheet anfragen (CPU-dekodieren, Job enqueuen)
+    // Gibt sofort einen stabilen Handle zurück, den du am Entity speichern kannst
+    static TextureHandle enqueueLoadRequest(const std::string& path,
+                                            int frameWidth,
+                                            int frameHeight,
+                                            int frameCount,
+                                            int meshID = -1);
+
+    // Render-Thread: am Frame-Ende aufrufen.
+    // Nimmt alle pending UploadJobs, macht den echten GL-Upload.
+    // Liefert Liste der neu (bzw. final) erstellten textureIDs.
+    static std::vector<int> processPendingUploads();
+
+    // Blocking / sync load für Bootstrapping (nur im Renderthread benutzen!)
+    static int registerTexture(const std::string& path,
+                               int frameWidth,
+                               int frameHeight,
+                               int frameCount);
+
+    // Mesh-Verknüpfung
+    static void setMeshForTexture(int textureID, int meshID);
+    static int  getMeshForTexture(int textureID);
+
+    // Zum Rendern
+    static void bindTextureArray(int textureID, GLuint textureUnit);
+
+    // Infos über fertige TextureIDs
+    static int getBaseLayer(int textureID);
+    static int getFrameCount(int textureID);
+
+    // Handle-Zugriff für Renderer/ECS
+    static bool isTextureReady(TextureHandle handle);
+    static int  getTextureIDFromHandle(TextureHandle handle);
+    static int  getBaseLayerFromHandle(TextureHandle handle);
+    static int  getFrameCountFromHandle(TextureHandle handle);
+    static void bindFromHandle(TextureHandle handle, GLuint textureUnit);
+
+    static void reset();
+
+private:
+    // CPU-seitiges Laden (stb_image)
+    static std::vector<unsigned char> loadImageRGBA8(const std::string& path,
+                                                     int& outWidth,
+                                                     int& outHeight);
+
+    // Prüft ob Request schon final existiert
+    static std::optional<int> findExistingTextureID(const TextureRequestKey& key);
+
+    // Holt/erstellt ein passendes GL_TEXTURE_2D_ARRAY
+    static int findOrCreateArray(int frameWidth,
+                                 int frameHeight,
+                                 int framesNeeded);
+
+    // Schneidet SpriteSheet in einzelne Frames und lädt sie Schicht für Schicht in Array
+    static void uploadFramesToArray(TextureArrayGPU& array,
+                                    const unsigned char* fullSheetPixels,
+                                    int sheetWidth,
+                                    int sheetHeight,
+                                    int frameWidth,
+                                    int frameHeight,
+                                    int frameCount,
+                                    int dstStartLayer);
+
+    // Finalisiert eine Texturgruppe auf der GPU (Render-Thread)
+    static int finalizeTextureOnGPU(const std::string& path,
+                                    int frameWidth,
+                                    int frameHeight,
+                                    int frameCount,
+                                    const std::vector<unsigned char>& fullSheetPixels,
+                                    int sheetWidth,
+                                    int sheetHeight,
+                                    int meshID);
+
+private:
+    // globaler Zustand
+
+    static bool s_initialized;
+    static int  s_nextTextureID;
+
+    static int  s_maxTextureSize;
+    static int  s_maxArrayLayers;
+
+    // alle Texture2DArray-Objekte auf der GPU
+    static std::vector<TextureArrayGPU> s_arrays;
+
+    // alle fertigen Textur-Einträge (jedes entspricht einer Animation)
+    static std::vector<TextureEntry>    s_entries;
+
+    // fertige (finalisierte) Texturen:
+    // map (path, frameW, frameH, frameCount) -> managerTextureID
+    static std::unordered_map<TextureRequestKey, int, TextureRequestKeyHash> s_requestCache;
+
+    // RuntimeInfo zu jedem Handle (Handle = Index in diesem Vektor)
+    static std::vector<TextureRuntimeInfo> s_runtimeInfo;
+
+    // UploadJobs vom Loader, die der Renderthread am Frameende hochlädt
+    static ThreadSafeQueue<TextureUploadJob> s_pendingUploads;
+
+    // Noch-nicht-fertige Texturen:
+    // map (path, frameW, frameH, frameCount) -> Handle
+    // verhindert doppelte Loads während die erste noch lädt
+    static std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> s_pendingHandles;
+    static std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> s_finalHandles;
+};

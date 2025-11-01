@@ -17,6 +17,7 @@ add_library(glad ${CMAKE_SOURCE_DIR}/lib/glad/src/glad.c)
 # ----------------------------
 include_directories(${CMAKE_SOURCE_DIR}/lib/glm)
 
+
 # ----------------------------
 # GLFW
 # ----------------------------
@@ -82,6 +83,13 @@ src/world/WorldBase.cpp
         include/core/ThreadSafeQueue.h
         src/core/Texture2D.cpp
         include/core/Texture2D.h
+        src/core/TextureManager.cpp
+        include/core/TextureManager.h
+        src/core/stb_image_impl.cpp
+        "src/Resource Manager/createAnimationStyle.cpp"
+        "include/Resource Manager/createAnimationStyle.h"
+        "src/Resource Manager/createScaleStyle.cpp"
+        "src/Resource Manager/createScaleStyle.h"
 
 
 )

@@ -11,17 +11,24 @@
 #include "glm/ext/matrix_clip_space.hpp"
 
 
+ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
+
+
 WorldBase::WorldBase(World_Entities &world, Entity_Loader &loader, Window *window) : world(world), shader(
         "assets/shaders/vertex_shader.glsl",
         "assets/shaders/fragment_shader.glsl"), loader(loader),
     window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
-    camera = Camera(glm::vec3(0, 20, 100));
+    camera = Camera(glm::vec3(0, 20, 80));
     updateLoop = std::make_unique<Gameloop>(this);
     updateLoop->start();
+
 }
 
+void WorldBase::stop() {
+    updateLoop->stop();
+}
 WorldBase::~WorldBase() {
     // Update-Loop sicher stoppen, bevor Daten zerstört werden
     if (updateLoop) {
@@ -41,7 +48,7 @@ void WorldBase::update(float deltaTime) {
     if (!freshlyReady.empty()) {
         for (const auto &data: freshlyReady) {
             Entity id = data.entityId;
-            std::cout << "ID: " << data.entityId << std::endl;
+            //         std::cout << "ID: " << data.entityId << std::endl;
             world.names.emplace(id, Name{data.loadedResources.name});
             world.colors.emplace(id, Color{data.loadedResources.color});
             world.useTextures.emplace(id, UseTexture{data.loadedResources.useTexture});
@@ -52,16 +59,21 @@ void WorldBase::update(float deltaTime) {
             world.colliders.emplace(id, data.loadedCollider);
             world.rigidbodies.emplace(id, data.loadedRigidbody);
 
-            world.addForce(id, glm::vec3(1000.0f, 0.0f, 1000.0f));
+         //   world.addForce(id, glm::vec3(1000.0f, 0.0f, 1000.0f));
 
+            //         std::cout << "Texture Handle: " << data.loadedResources.texture_handle << "\n";
             GpuLoadRequest request;
             request.entityId = id;
-            request.path = data.loadedResources.meshname;
+            request.texture_handle = data.loadedResources.texture_handle;
+            request.mesh_path = data.loadedResources.meshname;
+            request.animation_set = data.loadedResources.animationSet;
 
             loader.requestGpuQueue_.push(request);
         }
         freshlyReady.clear();
     }
+
+    updateAllAnimations(deltaTime);
 }
 
 
@@ -88,114 +100,259 @@ void WorldBase::renderChunks() {
     }
 }
 
-void WorldBase::renderAllEntities() {
+// Helfer: baut aus einer Entity ein Instance3D und hängt es an instanceBuffer an.
+// Gibt false zurück, wenn Entity nicht zeichnen soll (z.B. keine Transform)
+bool WorldBase::buildInstanceForEntity(
+    ecs::Entity entity,
+    Instance3D &outInstance,
+    const World_Entities &world
+) {
+    // Default-Werte setzen, damit nichts uninitialisiert ist
+    Instance3D instanceData{};
+    instanceData.worldPosX = 0.0f;
+    instanceData.worldPosY = 0.0f;
+    instanceData.worldPosZ = 0.0f;
+
+    instanceData.scaleX = 1.0f;
+    instanceData.scaleY = 1.0f;
+    instanceData.scaleZ = 1.0f;
+
+    // Einheitsrotation als Quaternion
+    instanceData.quatX = 0.0f;
+    instanceData.quatY = 0.0f;
+    instanceData.quatZ = 0.0f;
+    instanceData.quatW = 1.0f;
+
+    // Standardfarbe: Weiß, voll sichtbar
+    instanceData.tintR = 1.0f;
+    instanceData.tintG = 1.0f;
+    instanceData.tintB = 1.0f;
+    instanceData.tintA = 1.0f;
+
+    instanceData.textureLayer = 0;
+    instanceData.useTexture = 0;
+
+    instanceData._padding0 = 0.0f;
+    instanceData._padding1 = 0.0f;
+    // ggf. _padding2 falls du hast
+
+    // Transform ist Pflicht. Ohne Transform wird nicht gezeichnet.
+    if (!world.transforms.has(entity)) {
+        return false;
+    }
+
+    const auto &transformComponent = world.transforms.get(entity);
+    instanceData.worldPosX = transformComponent.position.x;
+    instanceData.worldPosY = transformComponent.position.y;
+    instanceData.worldPosZ = transformComponent.position.z;
+
+
+    instanceData.scaleX = transformComponent.scale.x;
+    instanceData.scaleY = transformComponent.scale.y;
+    instanceData.scaleZ = transformComponent.scale.z;
+    //    std::cout << "ScaleX: " << instanceData.scaleX << " ScaleY: " << instanceData.scaleY << " ScaleZ: " << instanceData.scaleZ << "\n";
+    instanceData.quatX = transformComponent.rotation.x;
+    instanceData.quatY = transformComponent.rotation.y;
+    instanceData.quatZ = transformComponent.rotation.z;
+    instanceData.quatW = transformComponent.rotation.w;
+
+    // Farbe ist optional
+    if (world.colors.has(entity)) {
+        const auto &colorComponent = world.colors.get(entity).value;
+        instanceData.tintR = colorComponent.x;
+        instanceData.tintG = colorComponent.y;
+        instanceData.tintB = colorComponent.z;
+        instanceData.tintA = colorComponent.w;
+    }
+
+    if (world.textures.has(entity)) {
+        instanceData.textureLayer = world.textures.get(entity).layerFromBase + world.textures.get(entity).baseLayer;
+    }
+    // useTexture Flag + textureLayer werden später gesetzt (außen),
+    // weil das von der aktuellen Render-Pass-Logik abhängt.
+    outInstance = instanceData;
+    return true;
+}
+
+
+// Helfer: macht Upload + Draw für eine fertige Liste Instanzen
+void WorldBase::drawBatch(
+    const Mesh &meshRef,
+    const std::vector<Instance3D> &instanceBuffer
+) {
+    if (instanceBuffer.empty()) return;
+
+    glBindVertexArray(meshRef.vao);
+
+    uploadInstances(
+        meshRef.vboInstances,
+        instanceBuffer.data(),
+        instanceBuffer.size()
+    );
+
+    glDrawElementsInstanced(
+        GL_TRIANGLES,
+        meshRef.indexCount,
+        GL_UNSIGNED_SHORT,
+        nullptr,
+        static_cast<GLsizei>(instanceBuffer.size())
+    );
+
+    glBindVertexArray(0);
+}
+
+
+void WorldBase::updateAllAnimations(double deltaTime) {
+    const auto animation_entities = world.animation_states.entities();
+
+    int layerfromBase;
+    for (Entity entity: animation_entities) {
+        if (world.animations.has(entity)) {
+            auto &animationSet = world.animations.get(entity);
+            auto &currentCLip = animationSet.clips[world.animation_states.get(entity).currentClipName];
+            //   double currentTime = world.animation_states.get(entity).currentTime;
+            double fps = currentCLip.framesPerSecond;
+            int frameCount = currentCLip.frameCount;
+            int startFrameIndex = currentCLip.startFrameIndex;
+            int localFrameIndex = int(glfwGetTime() * fps) % frameCount;
+            layerfromBase = startFrameIndex + localFrameIndex;
+
+            animationLayer_to_GPU_Entity.push(Animation_to_GPU{entity, layerfromBase});
+
+
+        }
+    }
+}
+
+void WorldBase::getllAnimationLayer() {
+    auto updates = animationLayer_to_GPU_Entity.drain();
+    for (auto &u: updates) {
+        TextureComponent newTexComp{};
+
+        if (world.textures.has(u.entity)) {
+            newTexComp = world.textures.get(u.entity); // copy
+        } else {
+            // Entity hatte bisher keine TextureComponent -> dann kriegt sie jetzt eine
+            // (sonst wird sie später eh nicht gerendert mit Textur)
+            continue; // oder Component neu anlegen, je nach Design
+        }
+
+        newTexComp.layerFromBase = u.layerFromBase;
+
+        world.textures.insert_or_assign(u.entity, newTexComp);
+    }
+}
+// Haupt-Render-Funktion
+void WorldBase::renderAllEntities(double deltaTime) {
+    getllAnimationLayer();
+
     shader.use();
-    // noch ist das ein frame aber view und proj muss 1 pro frame berechnet werden und zum passenden shader zugewiesen werden
 
-
+    // ViewProj vorbereiten
     glm::mat4 projection = window->getProjektion();
-
-    // pass projection matrix to shader (note that in this case it could change every frame)
-
-    // camera/view transformation
     glm::mat4 view = camera.GetViewMatrix();
     glm::mat4 viewProj = projection * view;
 
     shader.setMat4("uViewProj", viewProj);
-    shader.setBool("uUseTexture", false);
 
-    /*Todo
-     *
-     *shader.setMat4("projection", projection); rufst du doppelt auf – nicht kritisch, nur redundant.
-
-    Logging im Hotpath (std::cout << "ture") bremst massiv, ist aber kein Crashgrund.
-
-    Wenn du anderswo per new Chunk aggressiv allokierst und Meshes pro Chunk/Frame neu
-    baust, kann dir VRAM/Host-RAM ausgehen
-      – eher Freeze als sofortiger Crash, aber im Auge behalten.
-     *
-     *
-     */
-    //    const auto& drawEntities = world.mesh_key.entities(); // dichte Liste
-
-    // Besser: API von MeshLibrary liefert const-Referenz auf internen Container
-    const std::vector<Mesh> &allMeshes = MeshLibrary::getMeshes(); // getMeshes statt getMesh()
+    // Alle Meshes durchgehen
+    const std::vector<Mesh> &allMeshes = MeshLibrary::getMeshes();
 
     for (MeshID meshID = 0; meshID < static_cast<uint32_t>(allMeshes.size()); ++meshID) {
-        const Mesh &meshRef = allMeshes[meshID]; // keine Kopie von VAO/VBO/EBO
-        const Mesh_key needle{meshID};
+        const Mesh &meshRef = allMeshes[meshID];
+        const Mesh_key meshKey{meshID};
 
-        // Erwartet uint32_t → passt jetzt exakt
-        std::vector<Entity> entities = world.mesh_key.getAllEntitiesEqualTo(needle);
-        std::vector<Instance3D> instanceStagingBuffer;
-        // todo für viele instancen (entities) attribute einzeln senden bei chunks und welten mat4 vorbereiten
+        // Alle Entities mit genau diesem Mesh sammeln
+        std::vector<ecs::Entity> entitiesForThisMesh =
+                world.mesh_key.getAllEntitiesEqualTo(meshKey);
 
-        instanceStagingBuffer.clear();
+        // 1. Split in zwei Kategorien:
+        //    A) untexturedEntities: entweder keine TextureComponent oder useTexture == false
+        //    B) texturedEntitiesByID[textureID] = Liste Entities
+        std::vector<ecs::Entity> untexturedEntities;
+        std::unordered_map<int, std::vector<ecs::Entity> > texturedEntitiesByID;
 
-        for (ecs::Entity entity: entities) {
-            //     glm::vec2 screenPos = getEntityScreenPosition(entity);
-            //     std::cout << "Entity " << entity << " auf Bildschirm bei: "
-            //             << screenPos.x << ", " << screenPos.y << std::endl;
-            Instance3D s{};
-            s.worldPosX = s.worldPosY = s.worldPosZ = 0.0f;
+        untexturedEntities.reserve(entitiesForThisMesh.size());
 
-            // **sichere Defaults**
-            s.scaleX = s.scaleY = s.scaleZ = 1.0f; // Einheitsskalierung
-            s.quatX = 0.0f;
-            s.quatY = 0.0f;
-            s.quatZ = 0.0f; // Einheits-Quaternion
-            s.quatW = 1.0f;
-            s.tintR = 1.0f;
-            s.tintG = 1.0f;
-            s.tintB = 1.0f; // Weiß
-            s.tintA = 1.0f; // **sichtbar**
-            s.textureLayer = 0;
+        for (ecs::Entity entity: entitiesForThisMesh) {
+            bool hasTextureComp = world.textures.has(entity);
+            bool hasUseTextureFlag = world.useTextures.has(entity);
+            bool wantsTexture = hasUseTextureFlag && world.useTextures.get(entity).value;
 
-            // jetzt überschreiben, falls Komponenten vorhanden:
-            if (world.transforms.has(entity)) {
-                const auto &t = world.transforms.get(entity);
-                s.worldPosX = t.position.x;
-                s.worldPosY = t.position.y;
-                s.worldPosZ = t.position.z;
-                s.scaleX = t.scale.x;
-                s.scaleY = t.scale.y;
-                s.scaleZ = t.scale.z;
-                s.quatX = t.rotation.x;
-                s.quatY = t.rotation.y;
-                s.quatZ = t.rotation.z;
-                s.quatW = t.rotation.w;
-            } else {
-                continue; // ohne Transform nicht zeichnen
+
+            if (!hasTextureComp || !wantsTexture) {
+                // → nur Farbe
+                untexturedEntities.push_back(entity);
+                continue;
             }
 
-            if (world.colors.has(entity)) {
-                const auto &c = world.colors.get(entity).value;
-                s.tintR = c.x;
-                s.tintG = c.y;
-                s.tintB = c.z;
-                s.tintA = c.w;
+            // ab hier: darf Textur nutzen
+            int textureID = world.textures.get(entity).textureID;
+            texturedEntitiesByID[textureID].push_back(entity);
+        }
+
+        // 2. Zuerst die untexturierten einmal zeichnen (reine Farbe)
+        {
+            std::vector<Instance3D> untexturedInstanceBuffer;
+            untexturedInstanceBuffer.reserve(untexturedEntities.size());
+
+            for (ecs::Entity entity: untexturedEntities) {
+                Instance3D instanceData;
+                if (!buildInstanceForEntity(entity, instanceData, world)) {
+                    continue; // kein Transform -> skip
+                }
+
+                // Wichtig: hier explizit sagen "keine Textur benutzen"
+                instanceData.useTexture = 0;
+                instanceData.textureLayer = 0; // egal / dummy
+
+                untexturedInstanceBuffer.push_back(instanceData);
             }
-            instanceStagingBuffer.push_back(s);
+
+            shader.setBool("uUseTexture", false);
+            //   std::cout << "Gezeichnet werder Anzahl entities: " << untexturedInstanceBuffer.size() << "\n";
+            drawBatch(meshRef, untexturedInstanceBuffer);
         }
 
+        // 3. Dann texturierte Entities gruppiert pro textureID
+        shader.setBool("uUseTexture", true);
 
-        glBindVertexArray(meshRef.vao);
+        for (auto &pairTextureList: texturedEntitiesByID) {
+            int textureID = pairTextureList.first;
+            std::vector<ecs::Entity> &entitiesWithThatTexture = pairTextureList.second;
 
-        uploadInstances(meshRef.vboInstances,
-                        instanceStagingBuffer.data(),
-                        instanceStagingBuffer.size());
+            // GPU-Textur binden
+            TextureManager::bindTextureArray(textureID, 0);
 
-        if (!instanceStagingBuffer.empty()) {
-            glDrawElementsInstanced(
-                GL_TRIANGLES,
-                meshRef.indexCount, // 6
-                    GL_UNSIGNED_SHORT,
-                nullptr,
-                static_cast<GLsizei>(instanceStagingBuffer.size())
-            );
+            // Instancing-Puffer für genau diese Textur
+            std::vector<Instance3D> texturedInstanceBuffer;
+            texturedInstanceBuffer.reserve(entitiesWithThatTexture.size());
+
+            for (ecs::Entity entity: entitiesWithThatTexture) {
+
+
+                Instance3D instanceData;
+                if (!buildInstanceForEntity(entity, instanceData, world)) {
+                    continue; // kein Transform -> skip
+                }
+
+                // Hier Textur aktivieren
+                instanceData.useTexture = 1;
+                const TextureComponent &texComp = world.textures.get(entity);
+
+                // Wir haben zwei Fälle:
+                // 1. Du hast getllAnimationLayer() schon aufgerufen (machst du am Frame-Anfang),
+                //    dann steht texComp.layerFromBase bereits auf dem aktuellen Frame-Offset.
+                // 2. texComp.baseLayer ist der Startlayer des Spritesheets.
+
+                instanceData.textureLayer = texComp.baseLayer + texComp.layerFromBase;                // Falls textureLayer != textureID bei dir unterschiedlich gedacht ist,
+                // passe das an. Im simpelsten Fall ist es das gleiche.
+
+                texturedInstanceBuffer.push_back(instanceData);
+            }
+
+            drawBatch(meshRef, texturedInstanceBuffer);
         }
-
-        glBindVertexArray(0);
     }
 }
 
