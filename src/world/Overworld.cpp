@@ -4,6 +4,8 @@
 
 #include "../../include/world/Overworld.h"
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <random>
@@ -11,7 +13,6 @@
 #include "Resource Manager/CreateEntity.h"
 #include "../../include/core/StyleParser.h"
 #include "../../include/world/PhysicsStep.h"
-#include "../../include/core/Camera.h"
 #include "../../include/core/Camera.h"
 #include "../../include/Resource Manager/MeshLibrary.h"
 #include "glm/ext/matrix_clip_space.hpp"
@@ -22,44 +23,81 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
                      Window *window) : WorldBase(world, loader,
                                                  window) {
     glm::vec3 pos = glm::vec3(0, 30, 0);
-    player = world.entityManager.createEntity();
-    //   world.colors.emplace(player.style, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
-    world.rigidbodies.emplace(player, Rigidbody::Static());
-    world.animation_states.emplace(player, AnimationStateComponent{"idle", 0});
-    LoadRequest req;
-    req.position = pos;
-    req.entityId = player;
-    req.path = "assets/objekte/player.style";
-    bool accepted = loader.enqueue_request(req);
+
+    if (loader.can_accept_request()) {
+        auto newPlayer = world.entityManager.createEntity();
+        LoadRequest req;
+        req.position = pos;
+        req.entityId = newPlayer;
+        req.path = "assets/objekte/player.style";
+
+        if (loader.enqueue_request(req)) {
+            player = newPlayer;
+            world.rigidbodies.emplace(newPlayer, Rigidbody::Static());
+            world.animation_states.emplace(newPlayer, AnimationStateComponent{"idle", 0});
+        } else {
+            world.entityManager.destroyEntity(newPlayer);
+            std::cerr << "Spieler konnte nicht geladen werden: Anfrage abgelehnt." << std::endl;
+        }
+    } else {
+        std::cerr << "Spieler konnte nicht geladen werden: Loader ausgelastet." << std::endl;
+    }
 }
 
 void Overworld::update(float deltaTime) {
     // … Overworld-spezifische Updates
     simulate(world, deltaTime);
 
+    if (player == kInvalidEntity && loader.can_accept_request()) {
+        auto newPlayer = world.entityManager.createEntity();
+        LoadRequest req;
+        req.position = glm::vec3(0, 30, 0);
+        req.entityId = newPlayer;
+        req.path = "assets/objekte/player.style";
+
+        if (loader.enqueue_request(req)) {
+            player = newPlayer;
+            world.rigidbodies.emplace(newPlayer, Rigidbody::Static());
+            world.animation_states.emplace(newPlayer, AnimationStateComponent{"idle", 0});
+        } else {
+            world.entityManager.destroyEntity(newPlayer);
+        }
+    }
+
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
-    if (true) {
-        for (int i = 0; i < 10; ++i) {
-            //  std::cout << "[Update] Request gestellt" << std::endl;
+    spawnAccumulator += deltaTime;
+    spawnAccumulator = std::min(spawnAccumulator, spawnIntervalSeconds * static_cast<float>(maxSpawnsPerUpdate));
 
-            if (!world.transforms.has(player)) { continue; }
-            glm::vec2 BigrandPos = randomPositionAround(world.transforms.try_get(player, "16")->position, 30.0f);
-            glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
-            glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
+    int spawnedThisFrame = 0;
+    while (spawnAccumulator >= spawnIntervalSeconds &&
+           spawnedThisFrame < maxSpawnsPerUpdate) {
+        if (player == kInvalidEntity) {
+            break;
+        }
+        if (!loader.can_accept_request()) {
+            break;
+        }
+        if (!world.transforms.has(player)) {
+            break;
+        }
 
+        glm::vec2 bigRandPos = randomPositionAround(world.transforms.get(player).position, 30.0f);
+        glm::vec2 localRandPos = randomPositionAround(bigRandPos, 30.0f);
+        glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
 
-            LoadRequest req;
-            req.entityId = world.entityManager.createEntity();
-            //     world.addForce(req.entityId, glm::vec3(1000.0f, 0.0f, 1000.0f));
+        LoadRequest req;
+        req.entityId = world.entityManager.createEntity();
+        req.position = pos;
+        req.path = "assets/objekte/player.style";
 
-
-            //       world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
-            req.position = pos;
-            req.path = "assets/objekte/player.style";
-            bool accepted = loader.enqueue_request(req);
-            if (!accepted) std::cout << "nicht geladen" << std::endl;
+        if (loader.enqueue_request(req)) {
+            ++spawnedThisFrame;
+            spawnAccumulator -= spawnIntervalSeconds;
+        } else {
+            world.entityManager.destroyEntity(req.entityId);
+            break;
         }
     }
     WorldBase::update(deltaTime); // Basislogik a.k.a Entities einspeichern

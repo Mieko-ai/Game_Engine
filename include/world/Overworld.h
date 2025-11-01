@@ -10,6 +10,8 @@
 #include "ecs/World_Entities.h"
 #include "../Resource Manager/EntityManager.h"
 
+#include <limits>
+
 class Overworld : public WorldBase {
     public:
 
@@ -27,9 +29,12 @@ class Overworld : public WorldBase {
 
 
 private:
+    static constexpr ecs::Entity kInvalidEntity = std::numeric_limits<ecs::Entity>::max();
 
-    int player;
-    int entitiesCount = 0;
+    ecs::Entity player = kInvalidEntity;
+    float spawnAccumulator = 0.0f;
+    static constexpr float spawnIntervalSeconds = 0.25f;
+    int maxSpawnsPerUpdate = 2;
 };
 
 
