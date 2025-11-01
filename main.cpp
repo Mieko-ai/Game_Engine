@@ -8,6 +8,8 @@
 #include "include/Resource Manager/MeshLibrary.h"
 #include "world/Overworld.h"
 
+#include <vector>
+
 
 // Besser: explizit nullptr initialisieren
 WorldBase *currentUserWorld = nullptr;
@@ -50,6 +52,8 @@ int main() {
 
     double last = glfwGetTime();
 
+    std::vector<GpuLoadRequest> gpuRequests;
+
     while (!renderWindow.shouldClose()) {
         renderWindow.processInput();
 
@@ -75,7 +79,8 @@ int main() {
 
         auto newTexIDs = TextureManager::processPendingUploads();
         // Mesh-Loading
-        for (const auto &data: loader.requestGpuQueue_.drain()) {
+        loader.requestGpuQueue_.drain_into(gpuRequests);
+        for (const auto &data: gpuRequests) {
             MeshID meshID = MeshLibrary::getOrCreateID(data.mesh_path);
             //      std::cout << "meshes werden geladen: " << data.entityId << "\n";
             world_entities.mesh_key.emplace(data.entityId, Mesh_key{meshID});
@@ -121,6 +126,8 @@ int main() {
             //Todo Animationstant
             TextureManager::setMeshForTexture(finalTexID, meshID);
         }
+
+        gpuRequests.clear();
     }
 
     //Textur übergeben
