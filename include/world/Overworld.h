@@ -36,8 +36,8 @@ private:
     ecs::Entity player = kInvalidEntity;
     float spawnAccumulator = 0.0f;
     static constexpr float spawnIntervalSeconds = 0.25f;
-    int maxSpawnsPerUpdate = 2;
-    bool forceMaxSpawnEnabled = false;
+    int maxSpawnsPerUpdate = 1;
+    bool forceMaxSpawnEnabled = true;
 };
 
 
