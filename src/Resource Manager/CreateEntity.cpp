@@ -34,13 +34,13 @@ StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &style
         texturePath = texPath.value();
     }
     if (auto texHeight = StyleParser::get<int>(st, "textureHeight")) {
-        height = *texHeight;
+        height = texHeight.value();
     }
     if (auto texWidth = StyleParser::get<int>(st, "textureWidth")) {
-        width = *texWidth;
+        width = texWidth.value();
     }
     if (auto texFrameCount = StyleParser::get<int>(st, "textureFrameCount")) {
-        frameCount = *texFrameCount;
+        frameCount = texFrameCount.value();
     }
     if (!texturePath.empty() && width > 0 && height > 0 && frameCount > 0) {
         // Alles okay → Methode ausführen
@@ -81,7 +81,7 @@ StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &style
     }
 
     if (auto texturUse = StyleParser::get<bool>(st, "useTexture")) {
-        res.useTexture = *texturUse;
+        res.useTexture = texturUse.value();
     }
     /*
     if(auto dbl = StyleParser::get<bool>(st, "doubleSided")){

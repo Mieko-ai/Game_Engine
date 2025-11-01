@@ -90,7 +90,7 @@ Mesh MeshLibrary::create2DQuadMesh() {
     // --- Instance-VBO (dynamisch): pro Sprite unterschiedliche Werte ---
     glGenBuffers(1, &mesh.vboInstances);
     glBindBuffer(GL_ARRAY_BUFFER, mesh.vboInstances);
-    glBufferData(GL_ARRAY_BUFFER, 100000 * sizeof(Instance3D), nullptr, GL_STREAM_DRAW); //Todo maxInstanceCount
+    glBufferData(GL_ARRAY_BUFFER, 40000 * sizeof(Instance3D), nullptr, GL_STREAM_DRAW); //Todo maxInstanceCount
 
     // Per-Instance Attribute an das VAO binden:
     // location 2: worldPos (vec3)

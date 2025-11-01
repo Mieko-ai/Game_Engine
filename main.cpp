@@ -146,7 +146,7 @@ void temporär() {
 
     // 2. Irgendwo im Asset-Load Code:
     int runCycleTexID = TextureManager::registerTexture(
-        "assets/player/run.png",
+        "assets/player.style/run.png",
         64,   // frameWidth
         64,   // frameHeight
         6     // frameCount (6 Frames nebeneinander)
@@ -154,7 +154,7 @@ void temporär() {
 
     // Nochmal das gleiche registrieren -> gleiche ID zurück, kein Doppel-Upload
     int againSame = TextureManager::registerTexture(
-        "assets/player/run.png",
+        "assets/player.style/run.png",
         64,
         64,
         6

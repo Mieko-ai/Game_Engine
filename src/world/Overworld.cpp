@@ -23,13 +23,13 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
                                                  window) {
     glm::vec3 pos = glm::vec3(0, 30, 0);
     player = world.entityManager.createEntity();
-    //   world.colors.emplace(player, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
+    //   world.colors.emplace(player.style, Color{glm::vec4(1.0f, 0.0f, 0.0f, 1.0f)});
     world.rigidbodies.emplace(player, Rigidbody::Static());
     world.animation_states.emplace(player, AnimationStateComponent{"idle", 0});
     LoadRequest req;
     req.position = pos;
     req.entityId = player;
-    req.path = "assets/objekte/player";
+    req.path = "assets/objekte/player.style";
     bool accepted = loader.enqueue_request(req);
 }
 
@@ -57,7 +57,7 @@ void Overworld::update(float deltaTime) {
 
             //       world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
             req.position = pos;
-            req.path = "assets/objekte/player";
+            req.path = "assets/objekte/player.style";
             bool accepted = loader.enqueue_request(req);
             if (!accepted) std::cout << "nicht geladen" << std::endl;
         }
