@@ -12,10 +12,15 @@ namespace ecs {
         ~World_Entities() = default;
 
         SparseSet<Name> names;
-        SparseSet<Color> colors;
 
         SparseSet<Transformation> transforms;
+
         SparseSet<UseTexture> useTextures;
+        SparseSet<TextureComponent> textures;
+        SparseSet<Texture_Handle> texture_handle;
+        SparseSet<AnimationSet> animations;
+        SparseSet<AnimationStateComponent> animation_states;
+        SparseSet<Color> colors;
 
 
         SparseSet<Mesh_key> mesh_key;
