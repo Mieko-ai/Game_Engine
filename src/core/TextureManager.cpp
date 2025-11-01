@@ -387,8 +387,7 @@ int TextureManager::registerTexture(const std::string& path,
         std::cerr << "[TextureManager] WARN: Sheet-Auflösung kleiner als erwartet. "
                   << "Sheet(" << sheetW << "x" << sheetH << ") "
                   << "Frames(" << frameWidth << "x" << frameHeight
-                  << " * " << frameCount << ")
-";
+                  << " * " << frameCount << ") ";
     }
 
     std::unique_lock<std::mutex> lock(s_mutex);
@@ -398,8 +397,7 @@ int TextureManager::registerTexture(const std::string& path,
 
     int arrayIdx = findOrCreateArray(frameWidth, frameHeight, frameCount);
     if (arrayIdx < 0) {
-        std::cerr << "[TextureManager] Konnte kein TextureArray bekommen
-";
+        std::cerr << "[TextureManager] Konnte kein TextureArray bekommen";
         return -1;
     }
 
