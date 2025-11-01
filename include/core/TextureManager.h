@@ -5,6 +5,7 @@
 #include <vector>
 #include <unordered_map>
 #include <optional>
+#include <mutex>
 
 #include "ThreadSafeQueue.h"
 #include "ecs/Components.h"
@@ -198,4 +199,12 @@ private:
     // verhindert doppelte Loads während die erste noch lädt
     static std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> s_pendingHandles;
     static std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> s_finalHandles;
+
+    static std::mutex s_mutex;
+
+    static void setMeshForTextureUnlocked(int textureID, int meshID);
+    static int  getMeshForTextureUnlocked(int textureID);
+    static int  getBaseLayerUnlocked(int textureID);
+    static int  getFrameCountUnlocked(int textureID);
+    static void bindTextureArrayUnlocked(int textureID, GLuint textureUnit);
 };
