@@ -77,4 +77,6 @@ protected:
     Window *window = nullptr; // neu
 
     ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
+    std::vector<ecs::Animation_to_GPU> animationUpdates_;
+    std::vector<LoadResult> readyCpuResults_;
 };
