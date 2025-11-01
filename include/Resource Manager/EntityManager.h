@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "../ecs/SparseSet.h"
 
@@ -13,7 +14,7 @@ using DataID = uint16_t;
 class EntityManager {
 public:
     Entity createEntity();
-    DataID createORGetDataEntity(std::string &name);
+    DataID createORGetDataEntity(const std::string &name);
     Entity distroyDataEntity(Entity entitDy);
 
     void destroyEntity(Entity entity);
@@ -25,6 +26,9 @@ private:
     Entity nextEntityId = 0;
     std::unordered_map<std::string, DataID> names;
     DataID nextEntityDataId = 0;
+    std::vector<Entity> freeEntities;
+    std::vector<bool> aliveEntities;
+    Entity activeEntityCount = 0;
 };
 
 #endif // ENTITYMANAGER_H

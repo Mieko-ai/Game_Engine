@@ -567,8 +567,9 @@ int TextureManager::finalizeTextureOnGPU(const std::string& path,
 // -------------------------------------------------
 std::vector<int> TextureManager::processPendingUploads() {
     std::vector<int> createdTextureIDs;
+    static thread_local std::vector<TextureUploadJob> jobs;
 
-    std::vector<TextureUploadJob> jobs = s_pendingUploads.drain();
+    s_pendingUploads.drain_into(jobs);
     createdTextureIDs.reserve(jobs.size());
 
     for (TextureUploadJob& job : jobs) {
@@ -616,6 +617,8 @@ std::vector<int> TextureManager::processPendingUploads() {
             }
         }
     }
+
+    jobs.clear();
 
     return createdTextureIDs;
 }
