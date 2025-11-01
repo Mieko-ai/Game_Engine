@@ -7,7 +7,8 @@
 #include <condition_variable>
 #include <mutex>
 #include <queue>
-#include <atomic>               // <- DAS FEHLT
+#include <atomic>
+#include <vector>
 
 // ---------------------------------------------
 // Einfache thread-sichere Queue (für Requests/Results)
@@ -51,14 +52,19 @@ public:
     }
 
 
+    void drain_into(std::vector<T>& out) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        out.clear();
+        while (!queue_.empty()) {
+            out.push_back(std::move(queue_.front()));
+            queue_.pop();
+        }
+    }
+
     // non-blocking Drain (für Frame-Enden)
     std::vector<T> drain() {
         std::vector<T> items;
-        std::lock_guard<std::mutex> lock(mutex_);
-        while (!queue_.empty()) {
-            items.push_back(std::move(queue_.front()));
-            queue_.pop();
-        }
+        drain_into(items);
         return items;
     }
 
@@ -72,4 +78,5 @@ private:
     std::condition_variable cv_;
     std::queue<T> queue_;
 };
-#endif //GAME_ENVIROMENT_THREADSAFEQUEUE_H
+
+#endif // GAME_ENVIROMENT_THREADSAFEQUEUE_H

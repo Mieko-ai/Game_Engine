@@ -43,10 +43,15 @@ WorldBase::~WorldBase() {
 
 
 void WorldBase::update(float deltaTime) {
+
+    if (world.entityManager.entityCount() % 100  == 1) {
+        std::cout << "Entity-Count: " << world.entityManager.entityCount() << "\n";
+    }
+
     // daten im ecs richtig einbinden
-    auto freshlyReady = loader.take_ready_cpu();
-    if (!freshlyReady.empty()) {
-        for (const auto &data: freshlyReady) {
+    loader.take_ready_cpu(readyCpuResults_);
+    if (!readyCpuResults_.empty()) {
+        for (const auto &data: readyCpuResults_) {
             Entity id = data.entityId;
             //         std::cout << "ID: " << data.entityId << std::endl;
             world.names.emplace(id, Name{data.loadedResources.name});
@@ -70,10 +75,13 @@ void WorldBase::update(float deltaTime) {
 
             loader.requestGpuQueue_.push(request);
         }
-        freshlyReady.clear();
     }
 
+    readyCpuResults_.clear();
+
     updateAllAnimations(deltaTime);
+
+
 }
 
 
@@ -225,8 +233,8 @@ void WorldBase::updateAllAnimations(double deltaTime) {
 }
 
 void WorldBase::getllAnimationLayer() {
-    auto updates = animationLayer_to_GPU_Entity.drain();
-    for (auto &u: updates) {
+    animationLayer_to_GPU_Entity.drain_into(animationUpdates_);
+    for (auto &u: animationUpdates_) {
         TextureComponent newTexComp{};
 
         if (world.textures.has(u.entity)) {
@@ -241,6 +249,8 @@ void WorldBase::getllAnimationLayer() {
 
         world.textures.insert_or_assign(u.entity, newTexComp);
     }
+
+    animationUpdates_.clear();
 }
 // Haupt-Render-Funktion
 void WorldBase::renderAllEntities(double deltaTime) {
