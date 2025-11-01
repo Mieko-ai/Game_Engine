@@ -27,6 +27,8 @@ class Overworld : public WorldBase {
 
     void update(float deltaTime) override;
 
+    void setForceMaxSpawnEnabled(bool enabled) { forceMaxSpawnEnabled = enabled; }
+
 
 private:
     static constexpr ecs::Entity kInvalidEntity = std::numeric_limits<ecs::Entity>::max();
@@ -35,6 +37,7 @@ private:
     float spawnAccumulator = 0.0f;
     static constexpr float spawnIntervalSeconds = 0.25f;
     int maxSpawnsPerUpdate = 2;
+    bool forceMaxSpawnEnabled = false;
 };
 
 

@@ -68,11 +68,21 @@ void Overworld::update(float deltaTime) {
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
     spawnAccumulator += deltaTime;
-    spawnAccumulator = std::min(spawnAccumulator, spawnIntervalSeconds * static_cast<float>(maxSpawnsPerUpdate));
 
-    int spawnedThisFrame = 0;
-    while (spawnAccumulator >= spawnIntervalSeconds &&
-           spawnedThisFrame < maxSpawnsPerUpdate) {
+    int spawnBudget = 0;
+    if (forceMaxSpawnEnabled) {
+        spawnBudget = maxSpawnsPerUpdate;
+        spawnAccumulator = 0.0f;
+    } else if (spawnAccumulator >= spawnIntervalSeconds) {
+        const int intervalsElapsed = static_cast<int>(spawnAccumulator / spawnIntervalSeconds);
+        spawnAccumulator -= intervalsElapsed * spawnIntervalSeconds;
+
+        constexpr int kMaxCatchUpSpawns = 128;
+        const int desiredBudget = intervalsElapsed * maxSpawnsPerUpdate;
+        spawnBudget = std::min(desiredBudget, kMaxCatchUpSpawns);
+    }
+
+    for (int spawnedThisFrame = 0; spawnedThisFrame < spawnBudget && spawnedThisFrame < maxSpawnsPerUpdate; ++spawnedThisFrame) {
         if (player == kInvalidEntity) {
             break;
         }
@@ -92,10 +102,7 @@ void Overworld::update(float deltaTime) {
         req.position = pos;
         req.path = "assets/objekte/player.style";
 
-        if (loader.enqueue_request(req)) {
-            ++spawnedThisFrame;
-            spawnAccumulator -= spawnIntervalSeconds;
-        } else {
+        if (!loader.enqueue_request(req)) {
             world.entityManager.destroyEntity(req.entityId);
             break;
         }
