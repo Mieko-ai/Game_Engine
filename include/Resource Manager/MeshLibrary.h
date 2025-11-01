@@ -56,6 +56,7 @@ public:
     Mesh texture();
 
     static std::vector<Mesh>& getMeshes();
+    static void shutdown();
 
 private:
   //  static std::unordered_map<std::string, Mesh> meshes;
@@ -65,4 +66,5 @@ private:
 
     static Mesh create2DQuadMesh();  // interner Helfer
     void changeCapcity(int newCapacity);
+    static void destroyMesh(Mesh& mesh);
 };

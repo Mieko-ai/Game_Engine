@@ -1,5 +1,5 @@
-
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -46,28 +46,31 @@ class Entity_Loader {
 public:
     Entity_Loader() : cancel_(false), worker_([this]{ worker_loop(); }) {}
     ~Entity_Loader() {
-        cancel_ = true;
-        // wake up: push ein Dummy oder notify per leerem push ist hier nicht nötig,
-        // weil wait_and_pop die cancel_-Flag abfragt.
+        cancel_.store(true);
+        requestQueue_.notify_all();
+        readyCpuQueue_.notify_all();
         if (worker_.joinable()) worker_.join();
     }
 
     void enqueue_request(const LoadRequest& req) { requestQueue_.push(req); }
     std::vector<LoadResult> take_ready_cpu() { return readyCpuQueue_.drain(); }
-    void stop() { cancel_ = true; }
+    void stop() {
+        cancel_.store(true);
+        requestQueue_.notify_all();
+        readyCpuQueue_.notify_all();
+    }
 
     //für gpu loaden //Todo eigene methoden erstellen
     ThreadSafeQueue<GpuLoadRequest> requestGpuQueue_;
 
 private:
     void worker_loop() {
-        while (!cancel_) {
+        while (!cancel_.load()) {
             LoadRequest req{};
             if (!requestQueue_.wait_and_pop(req, cancel_)) break;
 
 
             LoadResult result;
-            StylesheetResourses resourses;
             result.loadedResources = CreateEntity::createEntityFromStyle(req.path);
     /*        try {
                 result.loadedResources = CreateEntity::createEntityFromStyle(req.path);

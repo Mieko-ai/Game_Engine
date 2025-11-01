@@ -82,6 +82,7 @@ int main() {
     }
 
     loader.stop();
+    MeshLibrary::shutdown();
     renderWindow.terminate();
     return 0;
 }

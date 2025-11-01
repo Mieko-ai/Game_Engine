@@ -74,22 +74,29 @@ void Overworld::update(float deltaTime) {
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
-    if (true) {
-        for (int i = 0; i < 1; ++i) {
-            //  std::cout << "[Update] Request gestellt" << std::endl;
-
-            if (!world.transforms.has(player)) { continue; }
-            glm::vec2 BigrandPos = randomPositionAround(world.transforms.try_get(player, "16")->position, 30.0f);
-            glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
-            glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
-
-            LoadRequest req;
-            req.entityId = world.entityManager.createEntity();
-            world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
-            req.position = pos;
-            req.path = "assets/objekte/player";
-            loader.enqueue_request(req);
+    spawnTimer_ += deltaTime;
+    std::size_t entityBudget = static_cast<std::size_t>(world.entityManager.entityCount());
+    while (spawnTimer_ >= spawnInterval_) {
+        spawnTimer_ -= spawnInterval_;
+        if (entityBudget >= maxAmbientEntities_) {
+            break;
         }
+        if (!world.transforms.has(player)) {
+            break;
+        }
+
+        const glm::vec3& playerPos = world.transforms.get(player).position;
+        glm::vec2 BigrandPos = randomPositionAround(glm::vec2(playerPos.x, playerPos.y), 30.0f);
+        glm::vec2 localRandPos = randomPositionAround(BigrandPos, 30.0f);
+        glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
+
+        LoadRequest req;
+        req.entityId = world.entityManager.createEntity();
+        world.colors.emplace(req.entityId, Color{glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)});
+        req.position = pos;
+        req.path = "assets/objekte/player";
+        loader.enqueue_request(req);
+        ++entityBudget;
     }
     WorldBase::update(deltaTime); // Basislogik a.k.a Entities einspeichern
 }

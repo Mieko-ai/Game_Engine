@@ -4,6 +4,8 @@
 
 #ifndef GAME_ENVIROMENT_OVERWORLD_H
 #define GAME_ENVIROMENT_OVERWORLD_H
+#include <cstddef>
+
 #include "WorldBase.h"
 #include "core/Shader.h"
 #include "../core/Camera.h"
@@ -31,6 +33,9 @@ private:
     int createEntityOverworld(std::string name, glm::vec3 position);
     int player;
     int entitiesCount = 0;
+    float spawnTimer_ = 0.0f;
+    float spawnInterval_ = 1.0f;
+    std::size_t maxAmbientEntities_ = 200;
 };
 
 

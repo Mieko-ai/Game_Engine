@@ -1,6 +1,7 @@
 // Window.h
 #pragma once
 #include <string>
+#include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include <glm/mat4x4.hpp>
 
@@ -17,7 +18,7 @@ public:
 
     int  getWidth()  const { return width; }
     int  getHeight() const { return height; }
-    void draw(unsigned int vao, int indices);
+    void draw(unsigned int vao, int indices, GLenum indexType = GL_UNSIGNED_INT);
     GLFWwindow* getGLFWwindow() const { return window; }
 
     glm::mat4 getProjektion() const;

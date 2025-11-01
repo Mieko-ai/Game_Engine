@@ -41,7 +41,6 @@ void WorldBase::update(float deltaTime) {
     if (!freshlyReady.empty()) {
         for (const auto &data: freshlyReady) {
             Entity id = data.entityId;
-            std::cout << "ID: " << data.entityId << std::endl;
             world.names.emplace(id, Name{data.loadedResources.name});
             world.colors.emplace(id, Color{data.loadedResources.color});
             world.useTextures.emplace(id, UseTexture{data.loadedResources.useTexture});
@@ -60,7 +59,6 @@ void WorldBase::update(float deltaTime) {
 
             loader.requestGpuQueue_.push(request);
         }
-        freshlyReady.clear();
     }
 }
 
@@ -128,6 +126,7 @@ void WorldBase::renderAllEntities() {
         // Erwartet uint32_t → passt jetzt exakt
         std::vector<Entity> entities = world.mesh_key.getAllEntitiesEqualTo(needle);
         std::vector<Instance3D> instanceStagingBuffer;
+        instanceStagingBuffer.reserve(entities.size());
         // todo für viele instancen (entities) attribute einzeln senden bei chunks und welten mat4 vorbereiten
 
         instanceStagingBuffer.clear();
@@ -186,10 +185,12 @@ void WorldBase::renderAllEntities() {
                         instanceStagingBuffer.size());
 
         if (!instanceStagingBuffer.empty()) {
+            const GLenum indexType =
+                meshRef.indexType == IndexType::U16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
             glDrawElementsInstanced(
                 GL_TRIANGLES,
                 meshRef.indexCount, // 6
-                    GL_UNSIGNED_SHORT,
+                indexType,
                 nullptr,
                 static_cast<GLsizei>(instanceStagingBuffer.size())
             );

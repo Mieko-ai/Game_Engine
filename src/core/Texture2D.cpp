@@ -21,6 +21,13 @@ Texture2D::Texture2D()
     glGenTextures(1, &this->ID);
 }
 
+Texture2D::~Texture2D() {
+    if (ID != 0) {
+        glDeleteTextures(1, &ID);
+        ID = 0;
+    }
+}
+
 void Texture2D::Generate(unsigned int width, unsigned int height, unsigned char* data)
 {
     this->Width = width;
