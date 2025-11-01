@@ -24,6 +24,8 @@ ThreadSafeQueue<TextureUploadJob> TextureManager::s_pendingUploads;
 std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> TextureManager::s_pendingHandles;
 std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> TextureManager::s_finalHandles;
 
+std::mutex TextureManager::s_mutex;
+
 
 
 // -------------------------------------------------
@@ -58,7 +60,6 @@ TextureHandle TextureManager::enqueueLoadRequest(const std::string& path,
 {
     assert(s_initialized);
 
-    // Baue den eindeutigen Key für diese Textur-Anfrage (Spritesheet + Aufteilung)
     TextureRequestKey requestKey{
         path,
         frameWidth,
@@ -66,164 +67,94 @@ TextureHandle TextureManager::enqueueLoadRequest(const std::string& path,
         frameCount
     };
 
-    // ------------------------------------------------------------
-    // 0) FINALER HANDLE SCHON BEKANNT?
-    //    Heißt: Diese Kombi (path,w,h,frames) ist fertig auf der GPU
-    //    und wir haben bereits einen stabilen Handle dafür erzeugt.
-    //
-    //    -> Dann geben wir IMMER den gleichen Handle zurück.
-    //       Kein neuer Handle, kein neuer UploadJob.
-    // ------------------------------------------------------------
-    {
-        auto itFinal = s_finalHandles.find(requestKey);
-        if (itFinal != s_finalHandles.end()) {
-            TextureHandle existingHandle = itFinal->second;
+    TextureHandle handleToReturn = -1;
 
-            // meshID ggf. nachtragen (falls wir sie jetzt kennen)
-            if (meshID >= 0 &&
-                existingHandle >= 0 &&
-                existingHandle < (int)s_runtimeInfo.size())
-            {
-                s_runtimeInfo[existingHandle].meshID = meshID;
+    {
+        std::scoped_lock<std::mutex> lock(s_mutex);
+
+        if (auto itFinal = s_finalHandles.find(requestKey); itFinal != s_finalHandles.end()) {
+            handleToReturn = itFinal->second;
+            if (meshID >= 0 && handleToReturn >= 0 && handleToReturn < (int)s_runtimeInfo.size()) {
+                s_runtimeInfo[handleToReturn].meshID = meshID;
+            }
+            return handleToReturn;
+        }
+
+        if (auto existingTexID = findExistingTextureID(requestKey)) {
+            TextureHandle newHandle = static_cast<TextureHandle>(s_runtimeInfo.size());
+
+            TextureRuntimeInfo runtimeInfo;
+            runtimeInfo.textureID  = *existingTexID;
+            runtimeInfo.baseLayer  = getBaseLayerUnlocked(*existingTexID);
+            runtimeInfo.frameCount = getFrameCountUnlocked(*existingTexID);
+            runtimeInfo.meshID     = meshID;
+
+            s_runtimeInfo.push_back(runtimeInfo);
+            s_finalHandles[requestKey] = newHandle;
+
+            if (meshID >= 0) {
+                setMeshForTextureUnlocked(*existingTexID, meshID);
             }
 
-            return existingHandle;
+            return newHandle;
+        }
+
+        if (auto itPending = s_pendingHandles.find(requestKey); itPending != s_pendingHandles.end()) {
+            handleToReturn = itPending->second;
+            if (meshID >= 0 && handleToReturn >= 0 && handleToReturn < (int)s_runtimeInfo.size()) {
+                s_runtimeInfo[handleToReturn].meshID = meshID;
+            }
+            return handleToReturn;
         }
     }
 
-    // ------------------------------------------------------------
-    // 1) TEXTUR SCHON FINAL AUF GPU, ABER NOCH KEIN HANDLE ANGELEGT?
-    //
-    //    Kann passieren wenn:
-    //    - Die Textur z.B. über registerTexture() synchron geladen wurde,
-    //      bevor je ein Handle angefordert wurde.
-    //
-    //    Dann existiert zwar schon eine TextureID (GPU fertig),
-    //    aber wir haben noch keinen Runtime-Handle in s_runtimeInfo
-    //    und keinen Eintrag in s_finalHandles.
-    //
-    //    Lösung: wir erstellen EINMAL den Handle und cachen ihn
-    //    in s_finalHandles[requestKey].
-    // ------------------------------------------------------------
-    if (auto existingTexID = findExistingTextureID(requestKey)) {
-        TextureHandle newHandle = (TextureHandle)s_runtimeInfo.size();
+    {
+        std::scoped_lock<std::mutex> lock(s_mutex);
+        handleToReturn = static_cast<TextureHandle>(s_runtimeInfo.size());
 
         TextureRuntimeInfo runtimeInfo;
-        runtimeInfo.textureID  = *existingTexID;                 // schon auf GPU
-        runtimeInfo.baseLayer  = getBaseLayer(*existingTexID);   // Startlayer im Array
-        runtimeInfo.frameCount = getFrameCount(*existingTexID);  // Anim-Länge
-        runtimeInfo.meshID     = meshID;                         // kann -1 sein
+        runtimeInfo.textureID  = -1;
+        runtimeInfo.baseLayer  = -1;
+        runtimeInfo.frameCount = frameCount;
+        runtimeInfo.meshID     = meshID;
 
         s_runtimeInfo.push_back(runtimeInfo);
-
-        // Mesh zuordnen (optional)
-        if (meshID >= 0) {
-            setMeshForTexture(*existingTexID, meshID);
-        }
-
-        // Ab jetzt ist dieser Handle der offizielle Handle für requestKey
-        s_finalHandles[requestKey] = newHandle;
-
-        return newHandle;
+        s_pendingHandles[requestKey] = handleToReturn;
     }
-
-    // ------------------------------------------------------------
-    // 2) LÄDT SCHON JEMAND DIESE TEXTUR?
-    //
-    //    Das heißt: es gibt noch keinen fertigen Upload,
-    //    aber ein anderer Thread/Entity hat die gleiche Anfrage gestellt
-    //    und ein UploadJob liegt bereits in der Queue.
-    //
-    //    Dann nutzen wir denselben Handle (kein neuer UploadJob,
-    //    kein neuer Handle, nichts).
-    // ------------------------------------------------------------
-    {
-        auto itPending = s_pendingHandles.find(requestKey);
-        if (itPending != s_pendingHandles.end()) {
-            TextureHandle pendingHandle = itPending->second;
-
-            // meshID ggf. nachtragen
-            if (meshID >= 0 &&
-                pendingHandle >= 0 &&
-                pendingHandle < (int)s_runtimeInfo.size())
-            {
-                s_runtimeInfo[pendingHandle].meshID = meshID;
-            }
-
-            return pendingHandle;
-        }
-    }
-
-    // ------------------------------------------------------------
-    // 3) GARNICHTS EXISTIERT -> WIR MÜSSEN LADEN (CPU) UND JOB BAUEN
-    //
-    //    Das hier erzeugt den allerersten Handle für diese Textur.
-    //    Dieser Handle wird später (in processPendingUploads)
-    //    finalisiert und dann in s_finalHandles gemappt.
-    // ------------------------------------------------------------
 
     int sheetPixelWidth  = 0;
     int sheetPixelHeight = 0;
-
-    // Bilddaten (RGBA8) vom SpriteSheet laden (blocking, CPU)
     std::vector<unsigned char> decodedPixelsRGBA =
         loadImageRGBA8(path, sheetPixelWidth, sheetPixelHeight);
 
     if (decodedPixelsRGBA.empty()) {
-        // Laden ist fehlgeschlagen.
-        // Wir geben trotzdem einen "invalid handle" zurück,
-        // damit das aufruferseitig erkennbar ist.
-        TextureHandle invalidHandle = (TextureHandle)s_runtimeInfo.size();
-
-        TextureRuntimeInfo failedInfo;
-        failedInfo.textureID  = -1;  // niemals gültig
-        failedInfo.baseLayer  = -1;
-        failedInfo.frameCount = 0;
-        failedInfo.meshID     = -1;
-
-        s_runtimeInfo.push_back(failedInfo);
-
-        // NICHT in pendingHandles oder finalHandles eintragen,
-        // weil das Asset nicht valide ist.
-        return invalidHandle;
+        std::scoped_lock<std::mutex> lock(s_mutex);
+        if (handleToReturn >= 0 && handleToReturn < (int)s_runtimeInfo.size()) {
+            auto &info = s_runtimeInfo[handleToReturn];
+            info.textureID  = -1;
+            info.baseLayer  = -1;
+            info.frameCount = 0;
+            info.meshID     = -1;
+        }
+        s_pendingHandles.erase(requestKey);
+        return handleToReturn;
     }
 
-    // Neuen Handle anlegen. Der ist ab jetzt stabil für diese Anfrage.
-    TextureHandle newHandle = (TextureHandle)s_runtimeInfo.size();
-
-    TextureRuntimeInfo runtimeInfo;
-    runtimeInfo.textureID  = -1;                 // noch nicht hochgeladen
-    runtimeInfo.baseLayer  = -1;
-    runtimeInfo.frameCount = frameCount;         // Animation-Länge kennen wir schon
-    runtimeInfo.meshID     = meshID;             // kann -1 sein
-    s_runtimeInfo.push_back(runtimeInfo);
-
-    // UploadJob für den Render-Thread vorbereiten
     TextureUploadJob uploadJob;
-    uploadJob.handle          = newHandle;
-    uploadJob.sourcePath      = path;
-    uploadJob.frameWidth      = frameWidth;
-    uploadJob.frameHeight     = frameHeight;
-    uploadJob.frameCount      = frameCount;
-    uploadJob.fullSheetPixels = std::move(decodedPixelsRGBA);
-    uploadJob.sheetWidth      = sheetPixelWidth;
-    uploadJob.sheetHeight     = sheetPixelHeight;
-    uploadJob.meshID          = meshID;
+    uploadJob.handle            = handleToReturn;
+    uploadJob.sourcePath        = path;
+    uploadJob.frameWidth        = frameWidth;
+    uploadJob.frameHeight       = frameHeight;
+    uploadJob.frameCount        = frameCount;
+    uploadJob.fullSheetPixels   = std::move(decodedPixelsRGBA);
+    uploadJob.sheetWidth        = sheetPixelWidth;
+    uploadJob.sheetHeight       = sheetPixelHeight;
+    uploadJob.meshID            = meshID;
 
-    // Job in die thread-sichere Queue schieben.
-    // Der Render-Thread holt das später via processPendingUploads()
     s_pendingUploads.push(std::move(uploadJob));
 
-    // Merken: diese Anfrage ist jetzt "pending".
-    // Bis zum Upload kriegt jeder weitere gleiche Request diesen Handle.
-    s_pendingHandles[requestKey] = newHandle;
-
-    std::cout << "Handle: " << newHandle << " " << path << "\n";
-
-    return newHandle;
+    return handleToReturn;
 }
-
-
 
 // -------------------------------------------------
 // loadImageRGBA8
@@ -438,8 +369,11 @@ int TextureManager::registerTexture(const std::string& path,
     assert(s_initialized && "TextureManager::init() wurde nicht aufgerufen");
 
     TextureRequestKey reqKey{path, frameWidth, frameHeight, frameCount};
-    if (auto existing = findExistingTextureID(reqKey)) {
-        return *existing;
+    {
+        std::scoped_lock<std::mutex> lock(s_mutex);
+        if (auto existing = findExistingTextureID(reqKey)) {
+            return *existing;
+        }
     }
 
     int sheetW = 0;
@@ -453,12 +387,19 @@ int TextureManager::registerTexture(const std::string& path,
         std::cerr << "[TextureManager] WARN: Sheet-Auflösung kleiner als erwartet. "
                   << "Sheet(" << sheetW << "x" << sheetH << ") "
                   << "Frames(" << frameWidth << "x" << frameHeight
-                  << " * " << frameCount << ")\n";
+                  << " * " << frameCount << ")
+";
+    }
+
+    std::unique_lock<std::mutex> lock(s_mutex);
+    if (auto existing = findExistingTextureID(reqKey)) {
+        return *existing;
     }
 
     int arrayIdx = findOrCreateArray(frameWidth, frameHeight, frameCount);
     if (arrayIdx < 0) {
-        std::cerr << "[TextureManager] Konnte kein TextureArray bekommen\n";
+        std::cerr << "[TextureManager] Konnte kein TextureArray bekommen
+";
         return -1;
     }
 
@@ -514,7 +455,7 @@ int TextureManager::finalizeTextureOnGPU(const std::string& path,
     TextureRequestKey reqKey{path, frameWidth, frameHeight, frameCount};
     if (auto existing = findExistingTextureID(reqKey)) {
         if (meshID >= 0) {
-            setMeshForTexture(*existing, meshID);
+            setMeshForTextureUnlocked(*existing, meshID);
         }
         return *existing;
     }
@@ -567,11 +508,13 @@ int TextureManager::finalizeTextureOnGPU(const std::string& path,
 // -------------------------------------------------
 std::vector<int> TextureManager::processPendingUploads() {
     std::vector<int> createdTextureIDs;
+    static thread_local std::vector<TextureUploadJob> jobs;
 
-    std::vector<TextureUploadJob> jobs = s_pendingUploads.drain();
+    s_pendingUploads.drain_into(jobs);
     createdTextureIDs.reserve(jobs.size());
 
     for (TextureUploadJob& job : jobs) {
+        std::unique_lock<std::mutex> lock(s_mutex);
         int texID = finalizeTextureOnGPU(
             job.sourcePath,
             job.frameWidth,
@@ -588,8 +531,8 @@ std::vector<int> TextureManager::processPendingUploads() {
 
             TextureRuntimeInfo &info = s_runtimeInfo[job.handle];
             info.textureID  = texID;
-            info.baseLayer  = getBaseLayer(texID);
-            info.frameCount = getFrameCount(texID);
+            info.baseLayer  = getBaseLayerUnlocked(texID);
+            info.frameCount = getFrameCountUnlocked(texID);
             info.meshID     = job.meshID;
 
             TextureRequestKey finishedKey{
@@ -599,23 +542,17 @@ std::vector<int> TextureManager::processPendingUploads() {
                 job.frameCount
             };
 
-            // jetzt ist diese Kombi final -> merken
             s_finalHandles[finishedKey] = job.handle;
 
-            TextureRequestKey reqKey{
-                job.sourcePath,
-                job.frameWidth,
-                job.frameHeight,
-                job.frameCount
-            };
-            auto it = s_pendingHandles.find(reqKey);
-            if (it != s_pendingHandles.end()) {
-                if (it->second == job.handle) {
-                    s_pendingHandles.erase(it);
-                }
+            auto it = s_pendingHandles.find(finishedKey);
+            if (it != s_pendingHandles.end() && it->second == job.handle) {
+                s_pendingHandles.erase(it);
             }
         }
+        lock.unlock();
     }
+
+    jobs.clear();
 
     return createdTextureIDs;
 }
@@ -625,6 +562,11 @@ std::vector<int> TextureManager::processPendingUploads() {
 // Mesh-Verknüpfung
 // -------------------------------------------------
 void TextureManager::setMeshForTexture(int textureID, int meshID) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    setMeshForTextureUnlocked(textureID, meshID);
+}
+
+void TextureManager::setMeshForTextureUnlocked(int textureID, int meshID) {
     for (auto &t : s_entries) {
         if (t.managerTextureID == textureID) {
             if (t.meshID == meshID) {
@@ -647,6 +589,11 @@ void TextureManager::setMeshForTexture(int textureID, int meshID) {
 }
 
 int TextureManager::getMeshForTexture(int textureID) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return getMeshForTextureUnlocked(textureID);
+}
+
+int TextureManager::getMeshForTextureUnlocked(int textureID) {
     for (auto &t : s_entries) {
         if (t.managerTextureID == textureID) {
             return t.meshID;
@@ -660,6 +607,11 @@ int TextureManager::getMeshForTexture(int textureID) {
 // bindTextureArray
 // -------------------------------------------------
 void TextureManager::bindTextureArray(int textureID, GLuint textureUnit) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    bindTextureArrayUnlocked(textureID, textureUnit);
+}
+
+void TextureManager::bindTextureArrayUnlocked(int textureID, GLuint textureUnit) {
     for (auto &t : s_entries) {
         if (t.managerTextureID == textureID) {
             const TextureArrayGPU& arr = s_arrays[t.arrayIndex];
@@ -676,6 +628,11 @@ void TextureManager::bindTextureArray(int textureID, GLuint textureUnit) {
 // getBaseLayer / getFrameCount
 // -------------------------------------------------
 int TextureManager::getBaseLayer(int textureID) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return getBaseLayerUnlocked(textureID);
+}
+
+int TextureManager::getBaseLayerUnlocked(int textureID) {
     for (auto &t : s_entries) {
         if (t.managerTextureID == textureID) {
             return t.baseLayer;
@@ -685,6 +642,11 @@ int TextureManager::getBaseLayer(int textureID) {
 }
 
 int TextureManager::getFrameCount(int textureID) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return getFrameCountUnlocked(textureID);
+}
+
+int TextureManager::getFrameCountUnlocked(int textureID) {
     for (auto &t : s_entries) {
         if (t.managerTextureID == textureID) {
             return t.frameCount;
@@ -698,6 +660,7 @@ int TextureManager::getFrameCount(int textureID) {
 // reset
 // -------------------------------------------------
 void TextureManager::reset() {
+    std::lock_guard<std::mutex> lock(s_mutex);
     for (auto &arr : s_arrays) {
         if (arr.glHandle != 0) {
             glDeleteTextures(1, &arr.glHandle);
