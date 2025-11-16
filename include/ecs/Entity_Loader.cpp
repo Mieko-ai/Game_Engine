@@ -1,0 +1,132 @@
+//
+// Created by Konstantin on 16.11.2025.
+//
+
+#include "Entity_Loader.h"
+
+#include "world/WorldBase.h"
+
+
+LoadResult Entity_Loader::loadCpuEntity(LoadRequest request) {
+
+    LoadResult loadResult;
+    loadResult.entityId = request.entityId;
+    loadResult.position = request.position;
+
+    // Style + Komponenten aufbauen
+    // (du hattest try/catch auskommentiert -> ich lass defensiv drin)
+    try {
+        loadResult.loadedResources = CreateEntity::createEntityFromStyle(request.path);
+        loadResult.ok = true;
+    } catch (const std::exception &e) {
+        loadResult.ok = false;
+        loadResult.errorMsg =
+                std::string("Fehler beim Erstellen der Entity aus '") +
+                request.path + "': " + e.what();
+    }
+
+
+    //Todo Collider und Rigidbody von default entfernen
+    //Collider / Rigidbody Default setzen
+    ecs::ShapeKey boxShape;
+    boxShape.type   = ecs::ShapeKey::Type::Box;
+    boxShape.params = glm::vec3(0.5f); // half extents
+
+    loadResult.loadedCollider  = ecs::Collider{ boxShape, glm::vec3(0.0f) };
+    loadResult.loadedRigidbody = ecs::Rigidbody::Dynamic();
+
+    // TODO: Hier später Meshdaten/Texture usw. vorbereiten,
+
+    return loadResult;
+
+}
+
+GpuLoadRequest Entity_Loader::insertCPUData(LoadResult result, World_Entities &world_entities_ptr) {
+
+    Entity id = result.entityId;
+    //         std::cout << "ID: " << data.entityId << std::endl;
+    world_entities_ptr.names.insert(id, ecs::Name{result.loadedResources.name});
+    world_entities_ptr.colors.insert(id, ecs::Color{result.loadedResources.color});
+    world_entities_ptr.useTextures.insert(id, ecs::UseTexture{result.loadedResources.useTexture});
+    ecs::Transformation transformation = {
+        result.position, result.loadedResources.rotation, result.loadedResources.scale
+    };
+    world_entities_ptr.transforms.insert(id, transformation);
+    world_entities_ptr.colliders.insert(id, result.loadedCollider);
+    world_entities_ptr.rigidbodies.insert(id, result.loadedRigidbody);
+
+    //   world.addForce(id, glm::vec3(1000.0f, 0.0f, 1000.0f));
+
+    //         std::cout << "Texture Handle: " << data.loadedResources.texture_handle << "\n";
+    GpuLoadRequest request;
+    request.entityId = id;
+    request.texture_handle = result.loadedResources.texture_handle;
+    request.mesh_path = result.loadedResources.meshname;
+    request.animation_set = result.loadedResources.animationSet;
+
+    return request;
+}
+
+
+
+void Entity_Loader::loadGpuEntity(GpuLoadRequest request, World_Entities &world_entities_ptr) {
+     MeshID meshID = MeshLibrary::getOrCreateID(request.mesh_path);
+            //      std::cout << "meshes werden geladen: " << data.entityId << "\n";
+            world_entities_ptr.mesh_key.insert(request.entityId, ecs::Mesh_key{meshID});
+            // 1. Prüfen ob die Textur wirklich fertig auf der GPU liegt
+
+            // Check ob Textur-Handle schon ready ist
+            if (!TextureManager::isTextureReady(request.texture_handle)) {
+                // Textur noch nicht auf GPU -> wir können diesem Entity
+                // noch KEINE finale textureID geben.
+                // Option: wir merken uns erstmal nur den Handle, zur späteren Übergabe.
+                world_entities_ptr.texture_handle.insert(request.entityId, ecs::Texture_Handle{request.texture_handle});
+                //        std::cout << "data handle: " << data.texture_handle << "\n";
+                return;
+            }
+            //      std::cout << "data handle: " << data.texture_handle << "\n";
+
+            // Textur ist jetzt fertig -> finale IDs in ECS reinschreiben
+            int finalTexID = TextureManager::getTextureIDFromHandle(request.texture_handle);
+            int baseLayer = TextureManager::getBaseLayerFromHandle(request.texture_handle);
+            int frameCount = TextureManager::getFrameCountFromHandle(request.texture_handle);
+
+            world_entities_ptr.textures.insert(
+                request.entityId,
+                ecs::TextureComponent{
+                    finalTexID,
+                    baseLayer,
+                    0,
+                    frameCount
+                }
+            );
+
+            world_entities_ptr.animations.insert(
+                request.entityId,
+                request.animation_set
+            );
+
+            world_entities_ptr.animation_states.insert(request.entityId,
+                                                       ecs::AnimationStateComponent{
+                                                        "idle", 0
+                                                    }
+            );
+            //Todo Animationstant
+            TextureManager::setMeshForTexture(finalTexID, meshID);
+}
+
+GpuLoadRequest Entity_Loader::loadEntity(LoadRequest request, World_Entities &world_entities_ptr) {
+       LoadResult result = loadCpuEntity(request);
+       GpuLoadRequest gpuRequest = insertCPUData(result, world_entities_ptr);
+        return gpuRequest;
+}
+
+void Entity_Loader::loadWholeEntity(LoadRequest request, World_Entities &world_entities) {
+    LoadResult result = loadCpuEntity(request);
+    GpuLoadRequest gpuRequest = insertCPUData(result, world_entities);
+    // WICHTIG: alle pending Uploads erledigen, bevor isTextureReady geprüft wird
+    TextureManager::processPendingUploads();
+    loadGpuEntity(gpuRequest, world_entities);
+}
+
+

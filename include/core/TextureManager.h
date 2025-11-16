@@ -9,7 +9,7 @@
 
 #include "ThreadSafeQueue.h"
 #include "ecs/Components.h"
-#include "Resource Manager/EntityManager.h"
+#include "../ecs/EntityManager.h"
 
 // -----------------------------------------------------------------------------
 // GPU Texture Array: Ein echtes GL_TEXTURE_2D_ARRAY auf der GPU

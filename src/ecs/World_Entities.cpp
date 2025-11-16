@@ -7,6 +7,24 @@ namespace ecs {
 
     }
 
+    void World_Entities::removeEntity(Entity e) {
+        names.remove(e);
+        transforms.remove(e);
+        rigidbodies.remove(e);
+        useTextures.remove(e);
+        animations.remove(e);
+        animation_states.remove(e);
+        colors.remove(e);
+        mesh_key.remove(e);
+        shader_key.remove(e);
+        texture_handle.remove(e);
+        colliders.remove(e);
+        shader_key.remove(e);
+        texture_handle.remove(e);
+        entityManager.destroyEntity(e);
+
+    }
+
     //
     // void EntityData::assignMesh(Entity entityId, const MeshKey& meshKey) {
     //     // 1) Dedup: Hole/erzeuge Handle für MeshKey

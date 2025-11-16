@@ -79,7 +79,7 @@ src/world/WorldBase.cpp
         "src/Resource Manager/CreateEntity.cpp"
         "include/Resource Manager/CreateEntity.h"
         include/world/PhysicsStep.h
-        include/ecs/Entity_Loader.h
+        "include/core/Loaderloop.h"
         include/core/ThreadSafeQueue.h
         src/core/Texture2D.cpp
         include/core/Texture2D.h
@@ -90,6 +90,8 @@ src/world/WorldBase.cpp
         "include/Resource Manager/createAnimationStyle.h"
         "src/Resource Manager/createScaleStyle.cpp"
         "src/Resource Manager/createScaleStyle.h"
+        include/ecs/Entity_Loader.cpp
+        include/ecs/Entity_Loader.h
 
 
 )

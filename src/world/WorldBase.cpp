@@ -14,9 +14,9 @@
 ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
 
 
-WorldBase::WorldBase(World_Entities &world, Entity_Loader &loader, Window *window) : world(world), shader(
+WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) : world(world), shader(
         "assets/shaders/vertex_shader.glsl",
-        "assets/shaders/fragment_shader.glsl"), loader(loader),
+        "assets/shaders/fragment_shader.glsl"), loaderloop_(loader),
     window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
@@ -49,31 +49,12 @@ void WorldBase::update(float deltaTime) {
     }
 
     // daten im ecs richtig einbinden
-    loader.take_ready_cpu(readyCpuResults_);
+    loaderloop_.take_ready_cpu(readyCpuResults_);
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
-            Entity id = data.entityId;
-            //         std::cout << "ID: " << data.entityId << std::endl;
-            world.names.emplace(id, Name{data.loadedResources.name});
-            world.colors.emplace(id, Color{data.loadedResources.color});
-            world.useTextures.emplace(id, UseTexture{data.loadedResources.useTexture});
-            Transformation transformation = {
-                data.position, data.loadedResources.rotation, data.loadedResources.scale
-            };
-            world.transforms.emplace(id, transformation);
-            world.colliders.emplace(id, data.loadedCollider);
-            world.rigidbodies.emplace(id, data.loadedRigidbody);
-
-         //   world.addForce(id, glm::vec3(1000.0f, 0.0f, 1000.0f));
-
-            //         std::cout << "Texture Handle: " << data.loadedResources.texture_handle << "\n";
-            GpuLoadRequest request;
-            request.entityId = id;
-            request.texture_handle = data.loadedResources.texture_handle;
-            request.mesh_path = data.loadedResources.meshname;
-            request.animation_set = data.loadedResources.animationSet;
-
-            loader.requestGpuQueue_.push(request);
+            Entity_Loader loader;
+            GpuLoadRequest gpuRequest = loader.insertCPUData(data, world);
+            loaderloop_.requestGpuQueue_.push(gpuRequest);
         }
     }
 
