@@ -5,7 +5,7 @@
 #ifndef GAME_ENVIROMENT_CREATEENTITY_H
 #define GAME_ENVIROMENT_CREATEENTITY_H
 #include "ecs/World_Entities.h"
-#include "EntityManager.h"
+#include "../ecs/EntityManager.h"
 #include "core/TextureManager.h"
 
 
@@ -17,7 +17,7 @@ struct StylesheetResourses {
     glm::vec4 rotation = glm::vec4(0.0f,0.0f,0.0f,1.0f);
     bool useTexture = false;
     TextureHandle texture_handle;
-    ecs::AnimationSet animationSet;
+    ecs::AnimationSet animationSet = ecs::AnimationSet{};
 
 };
 

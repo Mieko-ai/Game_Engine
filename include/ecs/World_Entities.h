@@ -1,7 +1,7 @@
 
 #pragma once
 #include "Components.h"
-#include "../Resource Manager/EntityManager.h"
+#include "EntityManager.h"
 #include "SparseSet.h"
 
 namespace ecs {
@@ -32,7 +32,10 @@ namespace ecs {
 
         EntityManager entityManager = EntityManager();
 
+        void removeEntity(Entity e);
+
         void addForce(Entity e, const glm::vec3& f);
+
 
     };
 }

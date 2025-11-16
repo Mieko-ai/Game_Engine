@@ -19,7 +19,7 @@
 
 using namespace ecs;
 
-Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
+Overworld::Overworld(World_Entities &world, Loaderloop &loader,
                      Window *window) : WorldBase(world, loader,
                                                  window) {
     glm::vec3 pos = glm::vec3(0, 30, 0);
@@ -33,8 +33,9 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
 
         if (loader.enqueue_request(req)) {
             player = newPlayer;
-            world.rigidbodies.emplace(newPlayer, Rigidbody::Static());
-            world.animation_states.emplace(newPlayer, AnimationStateComponent{"idle", 0});
+            world.rigidbodies.insert_or_assign(newPlayer, Rigidbody::Static());
+            world.animation_states.insert_or_assign(newPlayer, AnimationStateComponent{"idle", 0});
+            world.colors.insert(newPlayer, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
         } else {
             world.entityManager.destroyEntity(newPlayer);
             std::cerr << "Spieler konnte nicht geladen werden: Anfrage abgelehnt." << std::endl;
@@ -42,27 +43,44 @@ Overworld::Overworld(World_Entities &world, Entity_Loader &loader,
     } else {
         std::cerr << "Spieler konnte nicht geladen werden: Loader ausgelastet." << std::endl;
     }
+
+    /*
+    for (int i = 0; i < 100; ++i) {
+        glm::vec2 bigRandPos = randomPositionAround(world.transforms.get(player).position, 30.0f);
+        glm::vec2 localRandPos = randomPositionAround(bigRandPos, 30.0f);
+        glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
+        if (loader.can_accept_request()) {
+            auto newPlayer = world.entityManager.createEntity();
+            LoadRequest req;
+            req.position = pos;
+            req.entityId = newPlayer;
+            req.path = "assets/objekte/player.style";
+
+            if (loader.enqueue_request(req)) {
+                player = newPlayer;
+                world.rigidbodies.insert_or_assign(newPlayer, Rigidbody::Static());
+                world.animation_states.insert_or_assign(newPlayer, AnimationStateComponent{"idle", 0});
+                world.colors.insert(newPlayer, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
+            } else {
+                world.entityManager.destroyEntity(newPlayer);
+                std::cerr << "Spieler konnte nicht geladen werden: Anfrage abgelehnt." << std::endl;
+            }
+        } else {
+            std::cerr << "Spieler konnte nicht geladen werden: Loader ausgelastet." << std::endl;
+        }
+    }
+    */
+
+
+
+
 }
 
 void Overworld::update(float deltaTime) {
+    std::cout << "Overworld" << '\n';
+
     // … Overworld-spezifische Updates
     simulate(world, deltaTime);
-
-    if (player == kInvalidEntity && loader.can_accept_request()) {
-        auto newPlayer = world.entityManager.createEntity();
-        LoadRequest req;
-        req.position = glm::vec3(0, 30, 0);
-        req.entityId = newPlayer;
-        req.path = "assets/objekte/player.style";
-
-        if (loader.enqueue_request(req)) {
-            player = newPlayer;
-            world.rigidbodies.emplace(newPlayer, Rigidbody::Static());
-            world.animation_states.emplace(newPlayer, AnimationStateComponent{"idle", 0});
-        } else {
-            world.entityManager.destroyEntity(newPlayer);
-        }
-    }
 
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
@@ -82,12 +100,14 @@ void Overworld::update(float deltaTime) {
         spawnBudget = std::min(desiredBudget, kMaxCatchUpSpawns);
     }
 
-    for (int spawnedThisFrame = 0; spawnedThisFrame < spawnBudget && spawnedThisFrame < maxSpawnsPerUpdate; ++spawnedThisFrame) {
+    spawnBudget = 0;
+    for (int spawnedThisFrame = 0; spawnedThisFrame < spawnBudget && spawnedThisFrame < maxSpawnsPerUpdate; ++
+         spawnedThisFrame) {
         if (player == kInvalidEntity) {
             break;
         }
-        if (!loader.can_accept_request()) {
-            break;
+        if (!loaderloop_.can_accept_request()) {
+            continue;
         }
         if (!world.transforms.has(player)) {
             break;
@@ -102,7 +122,7 @@ void Overworld::update(float deltaTime) {
         req.position = pos;
         req.path = "assets/objekte/player.style";
 
-        if (!loader.enqueue_request(req)) {
+        if (!loaderloop_.enqueue_request(req)) {
             world.entityManager.destroyEntity(req.entityId);
             break;
         }

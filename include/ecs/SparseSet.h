@@ -9,9 +9,8 @@
 #include <type_traits>
 
 namespace ecs {
-    using Entity = uint32_t;
+    using Entity = uint64_t;
     static constexpr uint32_t kInvalidIndex = std::numeric_limits<uint32_t>::max();
-
     /**
      * SparseSet<T>
      * - Dichtes Speicherlayout der Komponenten (cache-freundlich)
@@ -203,7 +202,7 @@ namespace ecs {
             if (count == 0) return entitiesWithSameComponent;
 
             // Heuristik: wir erwarten nur einen Bruchteil Matches
-            entitiesWithSameComponent.reserve(count / 8 + 1);
+            entitiesWithSameComponent.reserve(count / 4 + 1);
 
             for (size_t denseIndex = 0; denseIndex < count; ++denseIndex) {
                 const T& componentRef = localDenseComponents[denseIndex];

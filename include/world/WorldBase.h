@@ -7,11 +7,11 @@
 
 #include "core/Gameloop.h"
 #include "core/Shader.h"
-#include "../ecs/Entity_Loader.h"
+#include "../core/Loaderloop.h"
 #include "core/Window.h"
 #include "../core/Camera.h"
 #include "ecs/World_Entities.h"
-#include "../Resource Manager/EntityManager.h"
+#include "../ecs/EntityManager.h"
 
 
 using namespace ecs;
@@ -20,7 +20,7 @@ class Chunk;
 
 class WorldBase {
 public:
-    WorldBase(World_Entities &world, Entity_Loader &loader, Window *window);
+    WorldBase(World_Entities &world, Loaderloop &loader, Window *window);
 
     void stop();
 
@@ -68,7 +68,7 @@ protected:
     std::map<std::pair<int, int>, Chunk *> chunks;
 
     World_Entities &world;
-    Entity_Loader &loader;
+    Loaderloop &loaderloop_;
 
     Shader shader;
     Camera camera;

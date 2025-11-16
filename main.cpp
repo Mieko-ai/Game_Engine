@@ -1,3 +1,4 @@
+#include <random>
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 
@@ -19,6 +20,34 @@ using namespace ecs;
 // KORREKTE Deklaration: Signatur muss zur Definition passen
 void setCurrentWorld(WorldBase &world_reference);
 
+glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
+    static std::mt19937 rng(std::random_device{}()); // einmal initialisieren
+    std::uniform_real_distribution<float> angleDist(0.0f, 2.0f * M_PI);
+    std::uniform_real_distribution<float> radiusDist(0.0f, radius);
+
+    float angle = angleDist(rng);
+    float r = radiusDist(rng);
+
+    return glm::vec2{
+        center.x + std::cos(angle) * r,
+        center.y + std::sin(angle) * r
+    };
+}
+
+void processAllGpuJobsOnce(Loaderloop& loader, World_Entities& world_entities) {
+    std::vector<GpuLoadRequest> gpuRequests;
+
+    // 1. Textur-Uploads, falls dein TextureManager sowas aktuell hat
+    TextureManager::processPendingUploads();
+
+    // 2. Mesh-/GPU-Entity-Jobs
+    loader.requestGpuQueue_.drain_into(gpuRequests);
+    for (const auto& data : gpuRequests) {
+        Entity_Loader loaderLocal;
+        loaderLocal.loadGpuEntity(data, world_entities);
+    }
+}
+
 int main() {
     Window renderWindow(600, 600, "GameEngine");
     if (!renderWindow.init()) return -1;
@@ -29,12 +58,17 @@ int main() {
     TextureManager::init();
 
     World_Entities world_entities;
-    Entity_Loader loader;
+    Loaderloop loader(std::numeric_limits<size_t>::max());       // <-- unlimited laodrequest
 
 
     // Konkrete Welt erzeugen – muss die gesamte Render-Schleife überleben
     // Window brauchst du um die die Projektion zu bekommen
     Overworld overworld(world_entities, loader, &renderWindow);
+
+    std::cout << "Nach Overworld-Konstruktor\n";
+    processAllGpuJobsOnce(loader, world_entities);
+    std::cout << "Nach einmaligem GPU-Job-Processing\n";    // HIER: einmal initial alles, was schon in Queues liegt, hochladen
+    std::vector<GpuLoadRequest> gpuRequests;
 
 
     // Pointer setzen, bevor die Schleife startet
@@ -52,9 +86,10 @@ int main() {
 
     double last = glfwGetTime();
 
-    std::vector<GpuLoadRequest> gpuRequests;
-
+//    std::vector<GpuLoadRequest> gpuRequests;
+    std::cout << "Vor Haupt-Loop\n";
     while (!renderWindow.shouldClose()) {
+        std::cout << "Frame" << std::endl;
         renderWindow.processInput();
 
         double now = glfwGetTime();
@@ -81,52 +116,9 @@ int main() {
         // Mesh-Loading
         loader.requestGpuQueue_.drain_into(gpuRequests);
         for (const auto &data: gpuRequests) {
-            MeshID meshID = MeshLibrary::getOrCreateID(data.mesh_path);
-            //      std::cout << "meshes werden geladen: " << data.entityId << "\n";
-            world_entities.mesh_key.emplace(data.entityId, Mesh_key{meshID});
-            // 1. Prüfen ob die Textur wirklich fertig auf der GPU liegt
-
-            // Check ob Textur-Handle schon ready ist
-            if (!TextureManager::isTextureReady(data.texture_handle)) {
-                // Textur noch nicht auf GPU -> wir können diesem Entity
-                // noch KEINE finale textureID geben.
-                // Option: wir merken uns erstmal nur den Handle, zur späteren Übergabe.
-                world_entities.texture_handle.emplace(data.entityId, Texture_Handle{data.texture_handle});
-                //        std::cout << "data handle: " << data.texture_handle << "\n";
-
-                continue;
-            }
-            //      std::cout << "data handle: " << data.texture_handle << "\n";
-
-            // Textur ist jetzt fertig -> finale IDs in ECS reinschreiben
-            int finalTexID = TextureManager::getTextureIDFromHandle(data.texture_handle);
-            int baseLayer = TextureManager::getBaseLayerFromHandle(data.texture_handle);
-            int frameCount = TextureManager::getFrameCountFromHandle(data.texture_handle);
-
-            world_entities.textures.emplace(
-                data.entityId,
-                TextureComponent{
-                    finalTexID,
-                    baseLayer,
-                    0,
-                    frameCount
-                }
-            );
-
-            world_entities.animations.emplace(
-                data.entityId,
-                data.animation_set
-            );
-
-            world_entities.animation_states.emplace(data.entityId,
-                                                    AnimationStateComponent{
-                                                        "idle", 0
-                                                    }
-            );
-            //Todo Animationstant
-            TextureManager::setMeshForTexture(finalTexID, meshID);
+            Entity_Loader loader;
+            loader.loadGpuEntity(data, world_entities);
         }
-
         gpuRequests.clear();
     }
 
