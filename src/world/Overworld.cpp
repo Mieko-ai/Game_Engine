@@ -77,7 +77,6 @@ Overworld::Overworld(World_Entities &world, Loaderloop &loader,
 }
 
 void Overworld::update(float deltaTime) {
-    std::cout << "Overworld" << '\n';
 
     // … Overworld-spezifische Updates
     simulate(world, deltaTime);
@@ -117,15 +116,22 @@ void Overworld::update(float deltaTime) {
         glm::vec2 localRandPos = randomPositionAround(bigRandPos, 30.0f);
         glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
 
+
         LoadRequest req;
         req.entityId = world.entityManager.createEntity();
         req.position = pos;
         req.path = "assets/objekte/player.style";
 
+        Entity_Loader loader;
+        GpuLoadRequest request = loader.loadEntity(req, world);
+        loaderloop_.requestGpuQueue_.push(request);
+        /*
+
         if (!loaderloop_.enqueue_request(req)) {
             world.entityManager.destroyEntity(req.entityId);
             break;
         }
+        */
     }
     WorldBase::update(deltaTime); // Basislogik a.k.a Entities einspeichern
 }

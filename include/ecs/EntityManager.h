@@ -21,6 +21,8 @@ public:
     void clear();
 
     Entity entityCount() const;
+    bool isAlive(Entity entity) const;
+
 
 private:
     Entity nextEntityId = 0;

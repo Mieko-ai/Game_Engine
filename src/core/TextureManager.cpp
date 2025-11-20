@@ -361,7 +361,7 @@ void TextureManager::uploadFramesToArray(TextureArrayGPU& array,
 // -------------------------------------------------
 // registerTexture (Sync Pfad)
 // -------------------------------------------------
-int TextureManager::registerTexture(const std::string& path,
+TextureHandle TextureManager::registerTexture(const std::string& path,
                                     int frameWidth,
                                     int frameHeight,
                                     int frameCount)

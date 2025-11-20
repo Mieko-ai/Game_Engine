@@ -25,6 +25,10 @@ Entity EntityManager::entityCount() const{
     return activeEntityCount;
 }
 
+bool EntityManager::isAlive(Entity entity) const {
+    return entity < aliveEntities.size() && aliveEntities[entity];
+}
+
 void EntityManager::destroyEntity(Entity entity) {
     if (entity >= aliveEntities.size()) {
         return;

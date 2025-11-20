@@ -23,10 +23,6 @@ struct LoadResult {
     ecs::Collider loadedCollider;
     ecs::Rigidbody loadedRigidbody;
 
-    std::vector<float> vertexFloats; // für Render (optional, noch leer)
-    std::vector<uint32_t> indices;
-
-    bool ok = true;
     std::string errorMsg;
 };
 

@@ -43,7 +43,6 @@ namespace ecs {
     };
 
     struct TextureComponent {
-        int textureID; // managerTextureID -> womit du bindest
         int baseLayer; // Layer-Offset im Array
         int layerFromBase;
         int frameCountTotal; // wie viele Frames im ganzen Sheet
