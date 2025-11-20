@@ -63,16 +63,7 @@ int main() {
 
     // Konkrete Welt erzeugen – muss die gesamte Render-Schleife überleben
     // Window brauchst du um die die Projektion zu bekommen
-    Overworld overworld(world_entities, loader, &renderWindow);
 
-    std::cout << "Nach Overworld-Konstruktor\n";
-    processAllGpuJobsOnce(loader, world_entities);
-    std::cout << "Nach einmaligem GPU-Job-Processing\n";    // HIER: einmal initial alles, was schon in Queues liegt, hochladen
-    std::vector<GpuLoadRequest> gpuRequests;
-
-
-    // Pointer setzen, bevor die Schleife startet
-    setCurrentWorld(overworld);
 
     // (Optional) z. B. Tiefentest aktivieren, falls dein Shader/Draw das braucht
     glEnable(GL_DEPTH_TEST);
@@ -86,10 +77,17 @@ int main() {
 
     double last = glfwGetTime();
 
-//    std::vector<GpuLoadRequest> gpuRequests;
-    std::cout << "Vor Haupt-Loop\n";
+    Overworld overworld(world_entities, loader, &renderWindow);
+
+
+    processAllGpuJobsOnce(loader, world_entities);
+    std::vector<GpuLoadRequest> gpuRequests;
+
+    setCurrentWorld(overworld);
+    currentUserWorld->startUpdateLoop();
+
+
     while (!renderWindow.shouldClose()) {
-        std::cout << "Frame" << std::endl;
         renderWindow.processInput();
 
         double now = glfwGetTime();

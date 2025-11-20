@@ -37,7 +37,7 @@ struct Instance3D {
     float tintB;
     float tintA;
     int   textureLayer;
-    int   useTexture; // statt bool – 4 Byte
+    int   useTexture;
     float _padding0;
     float _padding1;
 };
