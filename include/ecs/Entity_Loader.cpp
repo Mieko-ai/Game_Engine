@@ -42,6 +42,15 @@ LoadResult Entity_Loader::loadCpuEntity(LoadRequest request) {
 }
 
 GpuLoadRequest Entity_Loader::insertCPUData(LoadResult result, World_Entities &world_entities_ptr) {
+    if (!result.errorMsg.empty()) {
+        std::cerr << "CPU load failed for entity " << result.entityId << ": "
+                  << result.errorMsg << "\n";
+        GpuLoadRequest failedRequest{};
+        failedRequest.entityId = result.entityId;
+        failedRequest.errorMsg = result.errorMsg;
+        failedRequest.valid = false;
+        return failedRequest;
+    }
 
     Entity id = result.entityId;
     //         std::cout << "ID: " << data.entityId << std::endl;
@@ -74,6 +83,11 @@ GpuLoadRequest Entity_Loader::insertCPUData(LoadResult result, World_Entities &w
 
 
 void Entity_Loader::loadGpuEntity(GpuLoadRequest request, World_Entities &world_entities_ptr) {
+    if (!request.valid) {
+        std::cerr << "Skipping GPU load for entity " << request.entityId
+                  << " because of earlier error: " << request.errorMsg << "\n";
+        return;
+    }
     TextureManager::processPendingUploads();
 
     MeshID meshID = MeshLibrary::getOrCreateID(request.mesh_path);
@@ -119,12 +133,20 @@ void Entity_Loader::loadGpuEntity(GpuLoadRequest request, World_Entities &world_
 
 GpuLoadRequest Entity_Loader::loadEntity(LoadRequest request, World_Entities &world_entities_ptr) {
        LoadResult result = loadCpuEntity(request);
+       if (!result.errorMsg.empty()) {
+           std::cerr << "Entity " << request.entityId << " could not be loaded: "
+                     << result.errorMsg << "\n";
+       }
        GpuLoadRequest gpuRequest = insertCPUData(result, world_entities_ptr);
         return gpuRequest;
 }
 
 void Entity_Loader::loadWholeEntity(LoadRequest request, World_Entities &world_entities) {
     LoadResult result = loadCpuEntity(request);
+    if (!result.errorMsg.empty()) {
+        std::cerr << "Entity " << request.entityId << " could not be loaded: "
+                  << result.errorMsg << "\n";
+    }
     GpuLoadRequest gpuRequest = insertCPUData(result, world_entities);
     // WICHTIG: alle pending Uploads erledigen, bevor isTextureReady geprüft wird
     TextureManager::processPendingUploads();

@@ -31,6 +31,9 @@ struct GpuLoadRequest {
     std::string mesh_path;
     TextureHandle texture_handle;
     ecs::AnimationSet animation_set;
+
+    std::string errorMsg;
+    bool valid = true;
 };
 
 class Entity_Loader {
