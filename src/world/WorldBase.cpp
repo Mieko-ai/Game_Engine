@@ -11,7 +11,41 @@
 #include "glm/ext/matrix_clip_space.hpp"
 
 
+#ifndef ENABLE_TEXTURE_DEBUG_LOGS
+#define ENABLE_TEXTURE_DEBUG_LOGS 0
+#endif
+
+
 ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
+
+#if ENABLE_TEXTURE_DEBUG_LOGS
+namespace {
+void logTextureDebugState(const ecs::World_Entities& world, ecs::Entity entity) {
+    bool hasTextureComp = world.textures.has(entity);
+    bool hasUseTextureFlag = world.useTextures.has(entity);
+    bool hasHandle = world.texture_handle.has(entity);
+    bool wantsTexture = hasUseTextureFlag && world.useTextures.get(entity).value;
+
+    std::cerr << "[TextureDebug] entity=" << entity
+              << " hasTexComp=" << hasTextureComp
+              << " hasUseTexFlag=" << hasUseTextureFlag
+              << " wantsTex=" << wantsTexture
+              << " hasHandle=" << hasHandle;
+
+    if (hasHandle) {
+        TextureHandle handle = world.texture_handle.get(entity).handle;
+        bool ready = TextureManager::isTextureReady(handle);
+        int texID = ready ? TextureManager::getTextureIDFromHandle(handle) : -1;
+
+        std::cerr << " handle=" << handle
+                  << " ready=" << ready
+                  << " texID=" << texID;
+    }
+
+    std::cerr << std::endl;
+}
+} // namespace
+#endif
 
 
 WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) : world(world), loaderloop_(loader),
@@ -349,6 +383,14 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
            !world.shader_key.has(entityId)) {
             continue;
            }
+
+#if ENABLE_TEXTURE_DEBUG_LOGS
+        static int logBudget = 200; // begrenzt die Log-Spam-Menge
+        if (logBudget > 0) {
+            logTextureDebugState(world, entityId);
+            --logBudget;
+        }
+#endif
 
       //  const auto& transformComponent   = world.transforms.get(entityId);
         const auto& meshKey              = world.mesh_key.get(entityId);
