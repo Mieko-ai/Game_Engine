@@ -3,6 +3,7 @@
 #include "Components.h"
 #include "EntityManager.h"
 #include "SparseSet.h"
+#include <shared_mutex>
 
 namespace ecs {
     class World_Entities {
@@ -32,10 +33,20 @@ namespace ecs {
 
         EntityManager entityManager = EntityManager();
 
+        using WriteLock = std::unique_lock<std::shared_mutex>;
+        using ReadLock  = std::shared_lock<std::shared_mutex>;
+
+        [[nodiscard]] WriteLock lockForWrite() const { return WriteLock(worldMutex_); }
+        [[nodiscard]] ReadLock  lockForRead() const  { return ReadLock(worldMutex_); }
+
         void removeEntity(Entity e);
 
         void addForce(Entity e, const glm::vec3& f);
 
 
+    private:
+        mutable std::shared_mutex worldMutex_;
+
     };
+
 }

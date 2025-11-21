@@ -81,6 +81,7 @@ void WorldBase::startUpdateLoop() {
 void WorldBase::update(float deltaTime) {
     // daten im ecs richtig einbinden
     loaderloop_.take_ready_cpu(readyCpuResults_);
+    auto worldWriteLock = world.lockForWrite();
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
             Entity_Loader loader;
@@ -93,6 +94,8 @@ void WorldBase::update(float deltaTime) {
 
     updateAllAnimationsAndApply(deltaTime);
     buildSnapshot(world,gRenderSync,deltaTime);
+
+    worldWriteLock.unlock();
 
 }
 
