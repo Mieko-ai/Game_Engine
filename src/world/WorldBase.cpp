@@ -11,7 +11,41 @@
 #include "glm/ext/matrix_clip_space.hpp"
 
 
+#ifndef ENABLE_TEXTURE_DEBUG_LOGS
+#define ENABLE_TEXTURE_DEBUG_LOGS 0
+#endif
+
+
 ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
+
+#if ENABLE_TEXTURE_DEBUG_LOGS
+namespace {
+void logTextureDebugState(const ecs::World_Entities& world, ecs::Entity entity) {
+    bool hasTextureComp = world.textures.has(entity);
+    bool hasUseTextureFlag = world.useTextures.has(entity);
+    bool hasHandle = world.texture_handle.has(entity);
+    bool wantsTexture = hasUseTextureFlag && world.useTextures.get(entity).value;
+
+    std::cerr << "[TextureDebug] entity=" << entity
+              << " hasTexComp=" << hasTextureComp
+              << " hasUseTexFlag=" << hasUseTextureFlag
+              << " wantsTex=" << wantsTexture
+              << " hasHandle=" << hasHandle;
+
+    if (hasHandle) {
+        TextureHandle handle = world.texture_handle.get(entity).handle;
+        bool ready = TextureManager::isTextureReady(handle);
+        int texID = ready ? TextureManager::getTextureIDFromHandle(handle) : -1;
+
+        std::cerr << " handle=" << handle
+                  << " ready=" << ready
+                  << " texID=" << texID;
+    }
+
+    std::cerr << std::endl;
+}
+} // namespace
+#endif
 
 
 WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) : world(world), loaderloop_(loader),
@@ -244,12 +278,14 @@ void WorldBase::renderFrame(const RenderSync& renderSync) {
             glBindVertexArray(meshRef->vao);
 
             for (const auto& [textureId, instanceBucket] : textureBuckets) {
-                if (textureId == -1) {
-                    shader.setBool("useTexture", false);
-                }else {
-                    shader.setBool("useTexture", true);
-                };
-                TextureManager::bindFromHandle(textureId, 0);
+                bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
+
+                shader.setBool("useTexture", textureReady);
+
+                if (textureReady) {
+                    TextureManager::bindFromHandle(textureId, 0);
+                }
+
                 drawInstanced(instanceBucket.instances, meshRef);
             }
         }
@@ -348,6 +384,14 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
             continue;
            }
 
+#if ENABLE_TEXTURE_DEBUG_LOGS
+        static int logBudget = 200; // begrenzt die Log-Spam-Menge
+        if (logBudget > 0) {
+            logTextureDebugState(world, entityId);
+            --logBudget;
+        }
+#endif
+
       //  const auto& transformComponent   = world.transforms.get(entityId);
         const auto& meshKey              = world.mesh_key.get(entityId);
         int textureId = -1;
@@ -359,9 +403,9 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
 
         if (hasTextureHandle && useTextureFlag) {
             const auto& textureHandle = world.texture_handle.get(entityId);
-            textureId = textureHandle.handle;
-            std::cout << "textureId = " << textureId << std::endl;
-
+            if (TextureManager::isTextureReady(textureHandle.handle)) {
+                textureId = textureHandle.handle;
+            }
         }
 
         const auto& shaderKey            = world.shader_key.get(entityId);
