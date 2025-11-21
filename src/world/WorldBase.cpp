@@ -79,11 +79,6 @@ void WorldBase::startUpdateLoop() {
 
 
 void WorldBase::update(float deltaTime) {
-
-    if (world.entityManager.entityCount() % 100  == 1) {
-        std::cout << "Entity-Count: " << world.entityManager.entityCount() << "\n";
-    }
-
     // daten im ecs richtig einbinden
     loaderloop_.take_ready_cpu(readyCpuResults_);
     if (!readyCpuResults_.empty()) {
