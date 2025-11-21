@@ -257,12 +257,18 @@ void WorldBase::renderAllEntities(double deltaTime) {
     renderFrame(gRenderSync);
 }
 
-void WorldBase::renderFrame(const RenderSync& renderSync) {
+void WorldBase::renderFrame(RenderSync& renderSync) {
     int readIndex = renderSync.currentReadIndex.load(std::memory_order_acquire);
     const RenderSnapshot& snapshotForRender = renderSync.snapshots[readIndex];
 
+
     for (const auto& [shaderId, meshBuckets] : snapshotForRender.shaderBuckets) {
         shader.use();
+
+
+        int texLoc = glGetUniformLocation(shader.ID, "uTexArray");
+        glUniform1i(texLoc, 0);
+
 
         // ViewProj vorbereiten
         glm::mat4 projection = window->getProjektion();
@@ -280,7 +286,7 @@ void WorldBase::renderFrame(const RenderSync& renderSync) {
             for (const auto& [textureId, instanceBucket] : textureBuckets) {
                 bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
 
-                shader.setBool("useTexture", textureReady);
+                shader.setBool("uUseTexture", textureReady);
 
                 if (textureReady) {
                     TextureManager::bindFromHandle(textureId, 0);
@@ -411,6 +417,7 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
         const auto& shaderKey            = world.shader_key.get(entityId);
 
         Instance3D instanceData;
+        instanceData.useTexture = 1;
         if (!buildInstanceForEntity(entityId, instanceData, world)) {
             continue; // kein Transform -> skip
         }
@@ -432,124 +439,124 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
 
 
 
-//
-// void renderallEntitiesOld() {
-//
-//     shader.use();
-//
-//     // ViewProj vorbereiten
-//     glm::mat4 projection = window->getProjektion();
-//     glm::mat4 view = camera.GetViewMatrix();
-//     glm::mat4 viewProj = projection * view;
-//
-//     shader.setMat4("uViewProj", viewProj);
-//
-//     // Alle Meshes durchgehen
-//     const std::vector<Mesh> &allMeshes = MeshLibrary::getMeshes();
-//
-//     for (MeshID meshID = 0; meshID < static_cast<uint32_t>(allMeshes.size()); ++meshID) {
-//         const Mesh &meshRef = allMeshes[meshID];
-//         const Mesh_key meshKey{meshID};
-//
-//         // Alle Entities mit genau diesem Mesh sammeln
-//         std::vector<ecs::Entity> entitiesForThisMesh =
-//                 world.mesh_key.getAllEntitiesEqualTo(meshKey);
-//
-//         // 1. Split in zwei Kategorien:
-//         //    A) untexturedEntities: entweder keine TextureComponent oder useTexture == false
-//         //    B) texturedEntitiesByID[textureID] = Liste Entities
-//         std::vector<ecs::Entity> untexturedEntities;
-//         std::unordered_map<int, std::vector<ecs::Entity> > texturedEntitiesByID;
-//
-//         untexturedEntities.reserve(entitiesForThisMesh.size());
-//
-//         for (ecs::Entity entity: entitiesForThisMesh) {
-//             bool hasTextureComp = world.textures.has(entity);
-//             bool hasUseTextureFlag = world.useTextures.has(entity);
-//             bool wantsTexture = hasUseTextureFlag && world.useTextures.get(entity).value;
-//
-//
-//             if (!hasTextureComp || !wantsTexture) {
-//                 // → nur Farbe
-//                 untexturedEntities.push_back(entity);
-//                 continue;
-//             }
-//
-//             // neu:
-//             TextureHandle handle = world.texture_handle.get(entity).handle;
-//             if (!TextureManager::isTextureReady(handle)) {
-//                 continue; // noch nicht geladen, skippen oder placeholder
-//             }
-//             int textureID = TextureManager::getTextureIDFromHandle(handle);
-//
-//             texturedEntitiesByID[textureID].push_back(entity);
-//
-//         }
-//
-//         // 2. Zuerst die untexturierten einmal zeichnen (reine Farbe)
-//         {
-//             std::vector<Instance3D> untexturedInstanceBuffer;
-//             untexturedInstanceBuffer.reserve(untexturedEntities.size());
-//
-//             for (ecs::Entity entity: untexturedEntities) {
-//                 Instance3D instanceData;
-//                 if (!buildInstanceForEntity(entity, instanceData, world)) {
-//                     continue; // kein Transform -> skip
-//                 }
-//
-//                 // Wichtig: hier explizit sagen "keine Textur benutzen"
-//                 instanceData.useTexture = 0;
-//                 instanceData.textureLayer = 0; // egal / dummy
-//
-//                 untexturedInstanceBuffer.push_back(instanceData);
-//             }
-//
-//             shader.setBool("uUseTexture", false);
-//             //   std::cout << "Gezeichnet werder Anzahl entities: " << untexturedInstanceBuffer.size() << "\n";
-//             drawBatch(meshRef, untexturedInstanceBuffer);
-//         }
-//
-//         // 3. Dann texturierte Entities gruppiert pro textureID
-//         shader.setBool("uUseTexture", true);
-//
-//         for (auto &pairTextureList: texturedEntitiesByID) {
-//             int textureID = pairTextureList.first;
-//             std::vector<ecs::Entity> &entitiesWithThatTexture = pairTextureList.second;
-//
-//             // GPU-Textur binden
-//             TextureManager::bindTextureArray(textureID, 0);
-//
-//             // Instancing-Puffer für genau diese Textur
-//             std::vector<Instance3D> texturedInstanceBuffer;
-//             texturedInstanceBuffer.reserve(entitiesWithThatTexture.size());
-//
-//             for (ecs::Entity entity: entitiesWithThatTexture) {
-//
-//
-//                 Instance3D instanceData;
-//                 if (!buildInstanceForEntity(entity, instanceData, world)) {
-//                     continue; // kein Transform -> skip
-//                 }
-//
-//                 // Hier Textur aktivieren
-//                 instanceData.useTexture = 1;
-//                 const TextureComponent &texComp = world.textures.get(entity);
-//
-//                 // Wir haben zwei Fälle:
-//                 // 1. Du hast getllAnimationLayer() schon aufgerufen (machst du am Frame-Anfang),
-//                 //    dann steht texComp.layerFromBase bereits auf dem aktuellen Frame-Offset.
-//                 // 2. texComp.baseLayer ist der Startlayer des Spritesheets.
-//
-//                 instanceData.textureLayer = texComp.baseLayer + texComp.layerFromBase;                // Falls textureLayer != textureID bei dir unterschiedlich gedacht ist,
-//                 // passe das an. Im simpelsten Fall ist es das gleiche.
-//
-//                 texturedInstanceBuffer.push_back(instanceData);
-//             }
-//
-//             drawBatch(meshRef, texturedInstanceBuffer);
-//         }
-//     }
-// }
+
+void WorldBase::renderallEntitiesOld() {
+
+    shader.use();
+
+    // ViewProj vorbereiten
+    glm::mat4 projection = window->getProjektion();
+    glm::mat4 view = camera.GetViewMatrix();
+    glm::mat4 viewProj = projection * view;
+
+    shader.setMat4("uViewProj", viewProj);
+
+    // Alle Meshes durchgehen
+    const std::vector<Mesh> &allMeshes = MeshLibrary::getMeshes();
+
+    for (MeshID meshID = 0; meshID < static_cast<uint32_t>(allMeshes.size()); ++meshID) {
+        const Mesh &meshRef = allMeshes[meshID];
+        const Mesh_key meshKey{meshID};
+
+        // Alle Entities mit genau diesem Mesh sammeln
+        std::vector<ecs::Entity> entitiesForThisMesh =
+                world.mesh_key.getAllEntitiesEqualTo(meshKey);
+
+        // 1. Split in zwei Kategorien:
+        //    A) untexturedEntities: entweder keine TextureComponent oder useTexture == false
+        //    B) texturedEntitiesByID[textureID] = Liste Entities
+        std::vector<ecs::Entity> untexturedEntities;
+        std::unordered_map<int, std::vector<ecs::Entity> > texturedEntitiesByID;
+
+        untexturedEntities.reserve(entitiesForThisMesh.size());
+
+        for (ecs::Entity entity: entitiesForThisMesh) {
+            bool hasTextureComp = world.textures.has(entity);
+            bool hasUseTextureFlag = world.useTextures.has(entity);
+            bool wantsTexture = hasUseTextureFlag && world.useTextures.get(entity).value;
+
+
+            if (!hasTextureComp || !wantsTexture) {
+                // → nur Farbe
+                untexturedEntities.push_back(entity);
+                continue;
+            }
+
+            // neu:
+            TextureHandle handle = world.texture_handle.get(entity).handle;
+            if (!TextureManager::isTextureReady(handle)) {
+                continue; // noch nicht geladen, skippen oder placeholder
+            }
+            int textureID = TextureManager::getTextureIDFromHandle(handle);
+
+            texturedEntitiesByID[textureID].push_back(entity);
+
+        }
+
+        // 2. Zuerst die untexturierten einmal zeichnen (reine Farbe)
+        {
+            std::vector<Instance3D> untexturedInstanceBuffer;
+            untexturedInstanceBuffer.reserve(untexturedEntities.size());
+
+            for (ecs::Entity entity: untexturedEntities) {
+                Instance3D instanceData;
+                if (!buildInstanceForEntity(entity, instanceData, world)) {
+                    continue; // kein Transform -> skip
+                }
+
+                // Wichtig: hier explizit sagen "keine Textur benutzen"
+                instanceData.useTexture = 0;
+                instanceData.textureLayer = 0; // egal / dummy
+
+                untexturedInstanceBuffer.push_back(instanceData);
+            }
+
+            shader.setBool("uUseTexture", false);
+            //   std::cout << "Gezeichnet werder Anzahl entities: " << untexturedInstanceBuffer.size() << "\n";
+            drawBatch(meshRef, untexturedInstanceBuffer);
+        }
+
+        // 3. Dann texturierte Entities gruppiert pro textureID
+        shader.setBool("uUseTexture", true);
+
+        for (auto &pairTextureList: texturedEntitiesByID) {
+            int textureID = pairTextureList.first;
+            std::vector<ecs::Entity> &entitiesWithThatTexture = pairTextureList.second;
+
+            // GPU-Textur binden
+            TextureManager::bindTextureArray(textureID, 0);
+
+            // Instancing-Puffer für genau diese Textur
+            std::vector<Instance3D> texturedInstanceBuffer;
+            texturedInstanceBuffer.reserve(entitiesWithThatTexture.size());
+
+            for (ecs::Entity entity: entitiesWithThatTexture) {
+
+
+                Instance3D instanceData;
+                if (!buildInstanceForEntity(entity, instanceData, world)) {
+                    continue; // kein Transform -> skip
+                }
+
+                // Hier Textur aktivieren
+                instanceData.useTexture = 1;
+                const TextureComponent &texComp = world.textures.get(entity);
+
+                // Wir haben zwei Fälle:
+                // 1. Du hast getllAnimationLayer() schon aufgerufen (machst du am Frame-Anfang),
+                //    dann steht texComp.layerFromBase bereits auf dem aktuellen Frame-Offset.
+                // 2. texComp.baseLayer ist der Startlayer des Spritesheets.
+
+                instanceData.textureLayer = texComp.baseLayer + texComp.layerFromBase;                // Falls textureLayer != textureID bei dir unterschiedlich gedacht ist,
+                // passe das an. Im simpelsten Fall ist es das gleiche.
+
+                texturedInstanceBuffer.push_back(instanceData);
+            }
+
+            drawBatch(meshRef, texturedInstanceBuffer);
+        }
+    }
+}
 
 
 

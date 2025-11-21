@@ -99,7 +99,7 @@ void Overworld::update(float deltaTime) {
         spawnBudget = std::min(desiredBudget, kMaxCatchUpSpawns);
     }
 
-    spawnBudget = 0;
+    spawnBudget = 10;
     for (int spawnedThisFrame = 0; spawnedThisFrame < spawnBudget && spawnedThisFrame < maxSpawnsPerUpdate; ++
          spawnedThisFrame) {
         if (player == kInvalidEntity) {

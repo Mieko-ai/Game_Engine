@@ -80,7 +80,7 @@ public:
     //Render
     void drawBatch(const Mesh &meshRef, const std::vector<Instance3D> &instanceBuffer);
     virtual void renderAllEntities(double deltaTime); // oder ohne virtual
-    void renderFrame(const RenderSync &renderSync);
+    void renderFrame(RenderSync &renderSync);
 
     void drawInstanced(const std::vector<Instance3D> &instanceBuffer, const Mesh *meshRef);
 
