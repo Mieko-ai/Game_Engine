@@ -63,6 +63,7 @@ Overworld::Overworld(World_Entities &world, Loaderloop &loader,
 
 void Overworld::update(float deltaTime) {
     // … Overworld-spezifische Updates
+    auto worldWriteLock = world.lockForWrite();
     simulate(world, deltaTime);
 
     // std::cout << "Entities Number: " << entitiesCount << '\n';
@@ -150,6 +151,7 @@ void Overworld::update(float deltaTime) {
         }
         */
     }
+    worldWriteLock.unlock();
     WorldBase::update(deltaTime); // Basislogik a.k.a Entities einspeichern
 }
 

@@ -44,6 +44,7 @@ void processAllGpuJobsOnce(Loaderloop &loader, World_Entities &world_entities) {
     loader.requestGpuQueue_.drain_into(gpuRequests);
     for (const auto &data: gpuRequests) {
         Entity_Loader loaderLocal;
+        auto worldWriteLock = world_entities.lockForWrite();
         loaderLocal.loadGpuEntity(data, world_entities);
     }
 }
@@ -94,6 +95,7 @@ int main() {
         TextureManager::processPendingUploads();
         for (const auto &data: gpuRequests) {
             Entity_Loader loaderLocal;
+            auto worldWriteLock = world_entities.lockForWrite();
             loaderLocal.loadGpuEntity(data, world_entities);
         }
         loader.requestGpuQueue_.drain_into(gpuRequests);
@@ -131,6 +133,7 @@ int main() {
         loader.requestGpuQueue_.drain_into(gpuRequests);
         for (const auto &data: gpuRequests) {
             Entity_Loader loader;
+            auto worldWriteLock = world_entities.lockForWrite();
             loader.loadGpuEntity(data, world_entities);
         }
         gpuRequests.clear();
