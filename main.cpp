@@ -34,7 +34,7 @@ glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
     };
 }
 
-void processAllGpuJobsOnce(Loaderloop& loader, World_Entities& world_entities) {
+void processAllGpuJobsOnce(Loaderloop &loader, World_Entities &world_entities) {
     std::vector<GpuLoadRequest> gpuRequests;
 
     // 1. Textur-Uploads, falls dein TextureManager sowas aktuell hat
@@ -42,7 +42,7 @@ void processAllGpuJobsOnce(Loaderloop& loader, World_Entities& world_entities) {
 
     // 2. Mesh-/GPU-Entity-Jobs
     loader.requestGpuQueue_.drain_into(gpuRequests);
-    for (const auto& data : gpuRequests) {
+    for (const auto &data: gpuRequests) {
         Entity_Loader loaderLocal;
         loaderLocal.loadGpuEntity(data, world_entities);
     }
@@ -58,7 +58,7 @@ int main() {
     TextureManager::init();
 
     World_Entities world_entities;
-    Loaderloop loader(std::numeric_limits<size_t>::max());       // <-- unlimited laodrequest
+    Loaderloop loader(std::numeric_limits<size_t>::max()); // <-- unlimited laodrequest
 
 
     // Konkrete Welt erzeugen – muss die gesamte Render-Schleife überleben
@@ -84,6 +84,22 @@ int main() {
     std::vector<GpuLoadRequest> gpuRequests;
 
     setCurrentWorld(overworld);
+
+    // 1. Textur-Uploads, falls dein TextureManager sowas aktuell hat
+
+    // 2. Mesh-/GPU-Entity-Jobs
+    loader.requestGpuQueue_.drain_into(gpuRequests);
+
+    while (!gpuRequests.empty()) {
+        TextureManager::processPendingUploads();
+        for (const auto &data: gpuRequests) {
+            Entity_Loader loaderLocal;
+            loaderLocal.loadGpuEntity(data, world_entities);
+        }
+        loader.requestGpuQueue_.drain_into(gpuRequests);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20000));
+    }
+
     currentUserWorld->startUpdateLoop();
 
 
