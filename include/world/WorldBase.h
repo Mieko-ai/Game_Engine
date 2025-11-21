@@ -92,6 +92,9 @@ public:
     glm::vec2 getEntityScreenPosition(Entity);
 
     void buildSnapshot(ecs::World_Entities &world, RenderSync &renderSync, double deltaTime);
+
+    void renderallEntitiesOld();
+
 private:
 
 protected:
