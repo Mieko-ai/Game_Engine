@@ -244,12 +244,14 @@ void WorldBase::renderFrame(const RenderSync& renderSync) {
             glBindVertexArray(meshRef->vao);
 
             for (const auto& [textureId, instanceBucket] : textureBuckets) {
-                if (textureId == -1) {
-                    shader.setBool("useTexture", false);
-                }else {
-                    shader.setBool("useTexture", true);
-                };
-                TextureManager::bindFromHandle(textureId, 0);
+                bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
+
+                shader.setBool("useTexture", textureReady);
+
+                if (textureReady) {
+                    TextureManager::bindFromHandle(textureId, 0);
+                }
+
                 drawInstanced(instanceBucket.instances, meshRef);
             }
         }
@@ -359,9 +361,9 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
 
         if (hasTextureHandle && useTextureFlag) {
             const auto& textureHandle = world.texture_handle.get(entityId);
-            textureId = textureHandle.handle;
-            std::cout << "textureId = " << textureId << std::endl;
-
+            if (TextureManager::isTextureReady(textureHandle.handle)) {
+                textureId = textureHandle.handle;
+            }
         }
 
         const auto& shaderKey            = world.shader_key.get(entityId);
