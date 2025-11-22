@@ -81,17 +81,17 @@ src/world/WorldBase.cpp
         include/world/PhysicsStep.h
         "include/core/Loaderloop.h"
         include/core/ThreadSafeQueue.h
-        src/core/Texture2D.cpp
-        include/core/Texture2D.h
-        src/core/TextureManager.cpp
-        include/core/TextureManager.h
+        "src/Resource Manager/TextureManager.cpp"
+        "include/Resource Manager/TextureManager.h"
         src/core/stb_image_impl.cpp
         "src/Resource Manager/createAnimationStyle.cpp"
         "include/Resource Manager/createAnimationStyle.h"
         "src/Resource Manager/createScaleStyle.cpp"
         "src/Resource Manager/createScaleStyle.h"
-        include/ecs/Entity_Loader.cpp
+        src/ecs/Entity_Loader.cpp
         include/ecs/Entity_Loader.h
+        "include/Resource Manager/InputManager.cpp"
+        "include/Resource Manager/InputManager.h"
 
 
 )

@@ -19,9 +19,7 @@ class Overworld : public WorldBase {
     Overworld(World_Entities &world, Loaderloop& loader, Window *window);
     ~Overworld() override;
 
-    void loadWorld() override; // EXAKT gleiche Signatur wie in WorldBase
 
-    bool rollVeryRareEvent();
 
     glm::vec2 randomPositionAround(const glm::vec2& center, float radius);
 
