@@ -63,6 +63,13 @@ Overworld::Overworld(World_Entities &world, Loaderloop &loader,
     }
 }
 
+void Overworld::enqueueSpawnBurst(int burstCount) {
+    if (burstCount <= 0) {
+        return;
+    }
+    pendingSpawnBursts_.fetch_add(burstCount, std::memory_order_relaxed);
+}
+
 void Overworld::update(float deltaTime) {
     // … Overworld-spezifische Updates
     auto worldWriteLock = world.lockForWrite();
@@ -72,26 +79,12 @@ void Overworld::update(float deltaTime) {
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
 
-    // Ganz oben in der Funktion (z.B. in Overworld::update(...) o.ä.)
-    GLFWwindow *glfwWindow = window->getGLFWwindow(); // ggf. Funktionsnamen anpassen
-
-    static bool wasSpawnKeyDownLastFrame = false;
-    bool isSpawnKeyDownNow = (glfwGetKey(glfwWindow, GLFW_KEY_F) == GLFW_PRESS);
-
-    // "Rising edge": nur wenn Taste *neu* gedrückt wird, nicht beim Halten
-    bool spawnTriggeredThisFrame = isSpawnKeyDownNow && !wasSpawnKeyDownLastFrame;
-    wasSpawnKeyDownLastFrame = isSpawnKeyDownNow;
-
-    // Wenn keine Spawn-Taste gedrückt wurde -> sofort raus, nichts spawnen
-    if (spawnTriggeredThisFrame) {
+    int spawnBursts = pendingSpawnBursts_.exchange(0, std::memory_order_acq_rel);
+    for (int burst = 0; burst < spawnBursts; ++burst) {
         for (int i = 0; i < 100; ++i) {
-            std::cout << "F pressed" << std::endl;
-            //hier entities laden
-
             glm::vec2 bigRandPos = randomPositionAround(world.transforms.get(player).position, 30.0f);
             glm::vec2 localRandPos = randomPositionAround(bigRandPos, 30.0f);
             glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
-
 
             LoadRequest req;
             req.entityId = world.entityManager.createEntity();

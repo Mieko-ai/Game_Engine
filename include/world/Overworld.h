@@ -10,6 +10,7 @@
 #include "ecs/World_Entities.h"
 #include "../ecs/EntityManager.h"
 
+#include <atomic>
 #include <limits>
 
 class Overworld : public WorldBase {
@@ -29,6 +30,8 @@ class Overworld : public WorldBase {
 
     void setForceMaxSpawnEnabled(bool enabled) { forceMaxSpawnEnabled = enabled; }
 
+    void enqueueSpawnBurst(int burstCount);
+
 
 private:
     static constexpr ecs::Entity kInvalidEntity = std::numeric_limits<ecs::Entity>::max();
@@ -38,6 +41,7 @@ private:
     static constexpr float spawnIntervalSeconds = 0.25f;
     int maxSpawnsPerUpdate = 20;
     bool forceMaxSpawnEnabled = true;
+    std::atomic<int> pendingSpawnBursts_{0};
 };
 
 
