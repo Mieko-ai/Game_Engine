@@ -83,8 +83,7 @@ GpuLoadRequest Entity_Loader::insertCPUData(LoadResult result, World_Entities &w
 
 
 GpuWorldUpdate Entity_Loader::loadGpuEntity(GpuLoadRequest request) {
-    GpuWorldUpdate update{};
-    update.entityId     = request.entityId;
+    GpuWorldUpdate update{request.entityId};
     update.animationSet = request.animation_set;
 
     if (!request.valid) {

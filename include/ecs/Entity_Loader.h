@@ -37,7 +37,9 @@ struct GpuLoadRequest {
 };
 
 struct GpuWorldUpdate {
-    Entity entityId{0};
+    explicit GpuWorldUpdate(Entity id = 0) : entityId(id) {}
+
+    Entity entityId;
     MeshID meshId{0};
     TextureHandle textureHandle{0};
     int baseLayer{0};
