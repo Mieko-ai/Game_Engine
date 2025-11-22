@@ -269,31 +269,40 @@ int TextureManager::findOrCreateArray(int frameWidth,
 // -------------------------------------------------
 // isTextureReady / getters via Handle
 // -------------------------------------------------
+std::optional<TextureRuntimeInfo> TextureManager::getRuntimeInfo(TextureHandle handle) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (handle < 0 || handle >= (int)s_runtimeInfo.size()) return std::nullopt;
+    return s_runtimeInfo[handle];
+}
+
 bool TextureManager::isTextureReady(TextureHandle handle) {
-    if (handle < 0 || handle >= (int)s_runtimeInfo.size()) return false;
-    return s_runtimeInfo[handle].textureID >= 0;
+    auto info = getRuntimeInfo(handle);
+    return info.has_value() && info->textureID >= 0;
 }
 
 int TextureManager::getTextureIDFromHandle(TextureHandle handle) {
-    if (!isTextureReady(handle)) return -1;
-    return s_runtimeInfo[handle].textureID;
+    auto info = getRuntimeInfo(handle);
+    if (!info.has_value() || info->textureID < 0) return -1;
+    return info->textureID;
 }
 
 int TextureManager::getBaseLayerFromHandle(TextureHandle handle) {
-    if (!isTextureReady(handle)) return -1;
-    return s_runtimeInfo[handle].baseLayer;
+    auto info = getRuntimeInfo(handle);
+    if (!info.has_value() || info->textureID < 0) return -1;
+    return info->baseLayer;
 }
 
 int TextureManager::getFrameCountFromHandle(TextureHandle handle) {
-    if (!isTextureReady(handle)) return 0;
-    return s_runtimeInfo[handle].frameCount;
+    auto info = getRuntimeInfo(handle);
+    if (!info.has_value() || info->textureID < 0) return 0;
+    return info->frameCount;
 }
 
 void TextureManager::bindFromHandle(TextureHandle handle, GLuint textureUnit) {
-    if (!isTextureReady(handle)) return;
+    auto info = getRuntimeInfo(handle);
+    if (!info.has_value() || info->textureID < 0) return;
 
-    int texID = s_runtimeInfo[handle].textureID;
-    bindTextureArray(texID, textureUnit);
+    bindTextureArray(info->textureID, textureUnit);
 }
 
 
@@ -361,7 +370,7 @@ void TextureManager::uploadFramesToArray(TextureArrayGPU& array,
 // -------------------------------------------------
 // registerTexture (Sync Pfad)
 // -------------------------------------------------
-int TextureManager::registerTexture(const std::string& path,
+TextureHandle TextureManager::registerTexture(const std::string& path,
                                     int frameWidth,
                                     int frameHeight,
                                     int frameCount)

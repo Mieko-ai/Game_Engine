@@ -7,68 +7,104 @@
 
 #include "core/Gameloop.h"
 #include "core/Shader.h"
-#include "../ecs/Entity_Loader.h"
+#include "../core/Loaderloop.h"
 #include "core/Window.h"
 #include "../core/Camera.h"
 #include "ecs/World_Entities.h"
-#include "../Resource Manager/EntityManager.h"
+#include "../ecs/EntityManager.h"
 
 
 using namespace ecs;
-class BoxenBase;
 class Chunk;
+
+struct RenderInstance {
+    glm::mat4 modelMatrix;
+    glm::vec4 tintColor;
+    int       animationFrameIndex;
+};
+
+
+struct InstanceBucket {
+    std::vector<Instance3D> instances;
+};
+
+using TextureBuckets  = std::unordered_map<int, InstanceBucket>;
+using MeshBuckets     = std::unordered_map<MeshID, TextureBuckets>;
+using ShaderBuckets   = std::unordered_map<int, MeshBuckets>;
+
+struct RenderSnapshot {
+    ShaderBuckets shaderBuckets;
+    double      deltaTime = 0;
+};
+
+
+struct RenderSync {
+    RenderSnapshot snapshots[2];
+    std::atomic<int> currentReadIndex {0};  // welche der Renderer benutzt
+};
+
+
 
 class WorldBase {
 public:
-    WorldBase(World_Entities &world, Entity_Loader &loader, Window *window);
+    WorldBase(World_Entities &world, Loaderloop &loader, Window *window);
 
     void stop();
 
     virtual ~WorldBase();
 
     // Muss von abgeleiteten Welten implementiert werden
+
+    //Update
+    //Ecs
     virtual void loadWorld() = 0;
 
 
+    void startUpdateLoop();
     void physik(float delta_time, Entity entity);
-
-    // Update wird jede Tick vom UpdateLoop aufgerufen
     virtual void update(float deltaTime);
-
-    // GameObject-Verwaltung
-    void addObject(std::shared_ptr<BoxenBase> obj);
-
-    const std::vector<std::shared_ptr<BoxenBase> > &getObjects() const;
-
-    // Chunk-Handling (optional, aber als Standard vorhanden)
-    virtual Chunk *getChunk(int cx, int cz);
-
-    virtual void loadChunk(int cx, int cz);
-
-    virtual void renderChunks();
-
     bool buildInstanceForEntity(ecs::Entity entity, Instance3D &outInstance, const World_Entities &world);
 
+    void updateAllAnimationsAndApply(double deltaTime);
+
+
+
+
+    //World
+    virtual Chunk *getChunk(int cx, int cz);
+    virtual void loadChunk(int cx, int cz);
+    virtual void renderChunks();
+
+
+
+    //Render
     void drawBatch(const Mesh &meshRef, const std::vector<Instance3D> &instanceBuffer);
-
-    void updateAllAnimations(double deltaTime);
-
-    void getllAnimationLayer();
-
-    // void updateAnimation(AnimationComponent &anim, float deltaTime);
-
     virtual void renderAllEntities(double deltaTime); // oder ohne virtual
+    void renderFrame(RenderSync &renderSync);
+
+    void drawInstanced(const std::vector<Instance3D> &instanceBuffer, const Mesh *meshRef);
+
+    void bindMesh(MeshID mesh_id);
+
     void addExampleSprites();
+    void uploadInstances(unsigned int vboInstances, const Instance3D *instanceData, size_t instanceCount);
 
     glm::vec2 getEntityScreenPosition(Entity);
 
-    void uploadInstances(unsigned int vboInstances, const Instance3D *instanceData, size_t instanceCount);
+    void buildSnapshot(ecs::World_Entities &world, RenderSync &renderSync, double deltaTime);
+
+    void renderallEntitiesOld();
+
+private:
 
 protected:
     std::map<std::pair<int, int>, Chunk *> chunks;
 
+    RenderSync gRenderSync;
+
+
     World_Entities &world;
-    Entity_Loader &loader;
+    Loaderloop &loaderloop_;
 
     Shader shader;
     Camera camera;
@@ -79,4 +115,5 @@ protected:
     ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
     std::vector<ecs::Animation_to_GPU> animationUpdates_;
     std::vector<LoadResult> readyCpuResults_;
+
 };

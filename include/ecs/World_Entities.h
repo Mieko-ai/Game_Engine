@@ -1,8 +1,9 @@
 
 #pragma once
 #include "Components.h"
-#include "../Resource Manager/EntityManager.h"
+#include "EntityManager.h"
 #include "SparseSet.h"
+#include <shared_mutex>
 
 namespace ecs {
     class World_Entities {
@@ -32,7 +33,17 @@ namespace ecs {
 
         EntityManager entityManager = EntityManager();
 
+        [[nodiscard]] std::unique_lock<std::shared_mutex> lockForWrite() const { return std::unique_lock<std::shared_mutex>(worldMutex_); }
+        [[nodiscard]] std::shared_lock<std::shared_mutex>  lockForRead() const  { return std::shared_lock<std::shared_mutex>(worldMutex_); }
+
+        void removeEntity(Entity e);
+
         void addForce(Entity e, const glm::vec3& f);
 
+
+    private:
+        mutable std::shared_mutex worldMutex_;
+
     };
+
 }

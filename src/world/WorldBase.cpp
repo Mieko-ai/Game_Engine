@@ -11,19 +11,50 @@
 #include "glm/ext/matrix_clip_space.hpp"
 
 
+#ifndef ENABLE_TEXTURE_DEBUG_LOGS
+#define ENABLE_TEXTURE_DEBUG_LOGS 0
+#endif
+
+
 ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
 
+#if ENABLE_TEXTURE_DEBUG_LOGS
+namespace {
+void logTextureDebugState(const ecs::World_Entities& world, ecs::Entity entity) {
+    bool hasTextureComp = world.textures.has(entity);
+    bool hasUseTextureFlag = world.useTextures.has(entity);
+    bool hasHandle = world.texture_handle.has(entity);
+    bool wantsTexture = hasUseTextureFlag && world.useTextures.get(entity).value;
 
-WorldBase::WorldBase(World_Entities &world, Entity_Loader &loader, Window *window) : world(world), shader(
+    std::cerr << "[TextureDebug] entity=" << entity
+              << " hasTexComp=" << hasTextureComp
+              << " hasUseTexFlag=" << hasUseTextureFlag
+              << " wantsTex=" << wantsTexture
+              << " hasHandle=" << hasHandle;
+
+    if (hasHandle) {
+        TextureHandle handle = world.texture_handle.get(entity).handle;
+        bool ready = TextureManager::isTextureReady(handle);
+        int texID = ready ? TextureManager::getTextureIDFromHandle(handle) : -1;
+
+        std::cerr << " handle=" << handle
+                  << " ready=" << ready
+                  << " texID=" << texID;
+    }
+
+    std::cerr << std::endl;
+}
+} // namespace
+#endif
+
+
+WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) : world(world), loaderloop_(loader),
+    shader(
         "assets/shaders/vertex_shader.glsl",
-        "assets/shaders/fragment_shader.glsl"), loader(loader),
-    window(window) {
+        "assets/shaders/fragment_shader.glsl"), window(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
     camera = Camera(glm::vec3(0, 20, 80));
-    updateLoop = std::make_unique<Gameloop>(this);
-    updateLoop->start();
-
 }
 
 void WorldBase::stop() {
@@ -41,72 +72,41 @@ WorldBase::~WorldBase() {
     chunks.clear();
 }
 
+void WorldBase::startUpdateLoop() {
+    updateLoop = std::make_unique<Gameloop>(this);
+    updateLoop->start();
+}
+
 
 void WorldBase::update(float deltaTime) {
-
-    if (world.entityManager.entityCount() % 100  == 1) {
-        std::cout << "Entity-Count: " << world.entityManager.entityCount() << "\n";
-    }
-
     // daten im ecs richtig einbinden
-    loader.take_ready_cpu(readyCpuResults_);
+    loaderloop_.take_ready_cpu(readyCpuResults_);
+    std::vector<GpuWorldUpdate> gpuApplyUpdates;
+    loaderloop_.readyGpuApplyQueue_.drain_into(gpuApplyUpdates);
+
+    auto worldWriteLock = world.lockForWrite();
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
-            Entity id = data.entityId;
-            //         std::cout << "ID: " << data.entityId << std::endl;
-            world.names.emplace(id, Name{data.loadedResources.name});
-            world.colors.emplace(id, Color{data.loadedResources.color});
-            world.useTextures.emplace(id, UseTexture{data.loadedResources.useTexture});
-            Transformation transformation = {
-                data.position, data.loadedResources.rotation, data.loadedResources.scale
-            };
-            world.transforms.emplace(id, transformation);
-            world.colliders.emplace(id, data.loadedCollider);
-            world.rigidbodies.emplace(id, data.loadedRigidbody);
-
-         //   world.addForce(id, glm::vec3(1000.0f, 0.0f, 1000.0f));
-
-            //         std::cout << "Texture Handle: " << data.loadedResources.texture_handle << "\n";
-            GpuLoadRequest request;
-            request.entityId = id;
-            request.texture_handle = data.loadedResources.texture_handle;
-            request.mesh_path = data.loadedResources.meshname;
-            request.animation_set = data.loadedResources.animationSet;
-
-            loader.requestGpuQueue_.push(request);
+            Entity_Loader loader;
+            GpuLoadRequest gpuRequest = loader.insertCPUData(data, world);
+            loaderloop_.requestGpuQueue_.push(gpuRequest);
         }
+    }
+
+    for (const auto& gpuUpdate : gpuApplyUpdates) {
+        Entity_Loader loader;
+        loader.applyGpuUpdate(gpuUpdate, world);
     }
 
     readyCpuResults_.clear();
 
-    updateAllAnimations(deltaTime);
+    updateAllAnimationsAndApply(deltaTime);
+    buildSnapshot(world,gRenderSync,deltaTime);
 
+    worldWriteLock.unlock();
 
 }
 
-
-Chunk *WorldBase::getChunk(int cx, int cz) {
-    auto key = std::make_pair(cx, cz);
-    auto it = chunks.find(key);
-    if (it != chunks.end()) {
-        return it->second;
-    }
-    return nullptr;
-}
-
-void WorldBase::loadChunk(int cx, int cz) {
-    auto key = std::make_pair(cx, cz);
-    if (chunks.find(key) == chunks.end()) {
-        chunks[key] = new Chunk(cx, cz);
-        std::cout << "Chunk geladen: (" << cx << ", " << cz << ")\n";
-    }
-}
-
-void WorldBase::renderChunks() {
-    for (auto &pair: chunks) {
-        pair.second->buildMesh();
-    }
-}
 
 // Helfer: baut aus einer Entity ein Instance3D und hängt es an instanceBuffer an.
 // Gibt false zurück, wenn Entity nicht zeichnen soll (z.B. keine Transform)
@@ -176,12 +176,62 @@ bool WorldBase::buildInstanceForEntity(
     if (world.textures.has(entity)) {
         instanceData.textureLayer = world.textures.get(entity).layerFromBase + world.textures.get(entity).baseLayer;
     }
-    // useTexture Flag + textureLayer werden später gesetzt (außen),
-    // weil das von der aktuellen Render-Pass-Logik abhängt.
+
+
+
     outInstance = instanceData;
     return true;
 }
+void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
+    const auto animation_entities = world.animation_states.entities();
 
+    for (Entity entity: animation_entities) {
+        if (!world.animations.has(entity) || !world.textures.has(entity)) {
+            continue;
+        }
+
+        auto &animationSet = world.animations.get(entity);
+        auto &animState   = world.animation_states.get(entity);
+        auto &clip        = animationSet.clips[animState.currentClipName];
+
+        double fps            = clip.framesPerSecond;
+        int frameCount        = clip.frameCount;
+        int startFrameIndex   = clip.startFrameIndex;
+        int localFrameIndex   = int(glfwGetTime() * fps) % frameCount;
+        int layerFromBase     = startFrameIndex + localFrameIndex;
+
+        auto texComp = world.textures.get(entity);
+        texComp.layerFromBase = layerFromBase;
+        world.textures.insert_or_assign(entity, texComp);
+    }
+}
+
+
+
+Chunk *WorldBase::getChunk(int cx, int cz) {
+    auto key = std::make_pair(cx, cz);
+    auto it = chunks.find(key);
+    if (it != chunks.end()) {
+        return it->second;
+    }
+    return nullptr;
+}
+
+
+void WorldBase::loadChunk(int cx, int cz) {
+    auto key = std::make_pair(cx, cz);
+    if (chunks.find(key) == chunks.end()) {
+        chunks[key] = new Chunk(cx, cz);
+        std::cout << "Chunk geladen: (" << cx << ", " << cz << ")\n";
+    }
+}
+
+
+void WorldBase::renderChunks() {
+    for (auto &pair: chunks) {
+        pair.second->buildMesh();
+    }
+}
 
 // Helfer: macht Upload + Draw für eine fertige Liste Instanzen
 void WorldBase::drawBatch(
@@ -208,53 +258,195 @@ void WorldBase::drawBatch(
 
     glBindVertexArray(0);
 }
-
-
-void WorldBase::updateAllAnimations(double deltaTime) {
-    const auto animation_entities = world.animation_states.entities();
-
-    int layerfromBase;
-    for (Entity entity: animation_entities) {
-        if (world.animations.has(entity)) {
-            auto &animationSet = world.animations.get(entity);
-            auto &currentCLip = animationSet.clips[world.animation_states.get(entity).currentClipName];
-            //   double currentTime = world.animation_states.get(entity).currentTime;
-            double fps = currentCLip.framesPerSecond;
-            int frameCount = currentCLip.frameCount;
-            int startFrameIndex = currentCLip.startFrameIndex;
-            int localFrameIndex = int(glfwGetTime() * fps) % frameCount;
-            layerfromBase = startFrameIndex + localFrameIndex;
-
-            animationLayer_to_GPU_Entity.push(Animation_to_GPU{entity, layerfromBase});
-
-
-        }
-    }
-}
-
-void WorldBase::getllAnimationLayer() {
-    animationLayer_to_GPU_Entity.drain_into(animationUpdates_);
-    for (auto &u: animationUpdates_) {
-        TextureComponent newTexComp{};
-
-        if (world.textures.has(u.entity)) {
-            newTexComp = world.textures.get(u.entity); // copy
-        } else {
-            // Entity hatte bisher keine TextureComponent -> dann kriegt sie jetzt eine
-            // (sonst wird sie später eh nicht gerendert mit Textur)
-            continue; // oder Component neu anlegen, je nach Design
-        }
-
-        newTexComp.layerFromBase = u.layerFromBase;
-
-        world.textures.insert_or_assign(u.entity, newTexComp);
-    }
-
-    animationUpdates_.clear();
-}
 // Haupt-Render-Funktion
 void WorldBase::renderAllEntities(double deltaTime) {
-    getllAnimationLayer();
+    renderFrame(gRenderSync);
+}
+
+void WorldBase::renderFrame(RenderSync& renderSync) {
+    int readIndex = renderSync.currentReadIndex.load(std::memory_order_acquire);
+    const RenderSnapshot& snapshotForRender = renderSync.snapshots[readIndex];
+
+
+    for (const auto& [shaderId, meshBuckets] : snapshotForRender.shaderBuckets) {
+        shader.use();
+
+
+        int texLoc = glGetUniformLocation(shader.ID, "uTexArray");
+        glUniform1i(texLoc, 0);
+
+
+        // ViewProj vorbereiten
+        glm::mat4 projection = window->getProjektion();
+        glm::mat4 view = camera.GetViewMatrix();
+        glm::mat4 viewProj = projection * view;
+
+        shader.setMat4("uViewProj", viewProj);
+
+
+        for (const auto& [meshId, textureBuckets] : meshBuckets) {
+
+            const Mesh *meshRef = MeshLibrary::get(meshId);
+            glBindVertexArray(meshRef->vao);
+
+            for (const auto& [textureId, instanceBucket] : textureBuckets) {
+                bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
+
+                shader.setBool("uUseTexture", textureReady);
+
+                if (textureReady) {
+                    TextureManager::bindFromHandle(textureId, 0);
+                }
+
+                drawInstanced(instanceBucket.instances, meshRef);
+            }
+        }
+    }
+}
+
+
+void WorldBase::drawInstanced(const std::vector<Instance3D> &instanceBuffer, const Mesh *meshRef) {
+    uploadInstances(
+    meshRef->vboInstances,
+    instanceBuffer.data(),
+    instanceBuffer.size()
+);
+
+    glDrawElementsInstanced(
+        GL_TRIANGLES,
+        meshRef->indexCount,
+        GL_UNSIGNED_SHORT,
+        nullptr,
+        static_cast<GLsizei>(instanceBuffer.size())
+    );
+
+    glBindVertexArray(0);
+}
+
+void WorldBase::uploadInstances(GLuint vboInstances,
+                                const Instance3D *instanceData,
+                                size_t instanceCount) {
+    const GLsizeiptr bytesNeeded = static_cast<GLsizeiptr>(instanceCount * sizeof(Instance3D));
+    glBindBuffer(GL_ARRAY_BUFFER, vboInstances);
+
+    GLint currentSize = 0;
+    glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &currentSize);
+
+    if (bytesNeeded > currentSize) {
+        // wachse mit Reserve (1.5x), verhindert häufiges Realloc
+        GLsizeiptr newSize = bytesNeeded + bytesNeeded / 2;
+        glBufferData(GL_ARRAY_BUFFER, newSize, nullptr, GL_STREAM_DRAW); // orphan/neu
+    }
+
+    if (bytesNeeded > 0) {
+        glBufferSubData(GL_ARRAY_BUFFER, 0, bytesNeeded, instanceData);
+    }
+}
+
+glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
+    // Prüfen ob Entity existiert und Transform-Komponente hat
+    if (!world.transforms.has(entity))
+        return glm::vec2(-1.0f); // ungültig = unsichtbar
+
+    const auto &transform = world.transforms.get(entity);
+
+    // --- Schritt 1: viewProj vorbereiten ---
+    glm::mat4 projection = window->getProjektion();
+    glm::mat4 view = camera.GetViewMatrix();
+    glm::mat4 viewProj = projection * view;
+
+    // --- Schritt 2: Weltposition in Clip-Space umrechnen ---
+    glm::vec4 clipPos = viewProj * glm::vec4(transform.position, 1.0f);
+
+    // hinter der Kamera?
+    if (clipPos.w <= 0.0f)
+        return glm::vec2(-1.0f); // nicht sichtbar
+
+    // --- Schritt 3: Perspektivische Division (Clip -> NDC) ---
+    glm::vec3 ndc = glm::vec3(clipPos) / clipPos.w; // Bereich [-1..1]
+
+    // --- Schritt 4: NDC -> Pixelkoordinaten ---
+    int w = window->getWidth();
+    int h = window->getHeight();
+
+    float screenX = (ndc.x * 0.5f + 0.5f) * static_cast<float>(w);
+    float screenY = (1.0f - (ndc.y * 0.5f + 0.5f)) * static_cast<float>(h); // Y flip
+
+    // --- Schritt 5: Sichtbarkeitscheck ---
+    if (ndc.x < -1.0f || ndc.x > 1.0f || ndc.y < -1.0f || ndc.y > 1.0f)
+        return glm::vec2(-1.0f); // außerhalb des Bildschirms
+
+    return glm::vec2(screenX, screenY);
+}
+
+void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync, double deltaTime) {
+    int currentReadIndex = renderSync.currentReadIndex.load(std::memory_order_acquire);
+    int writeIndex       = 1 - currentReadIndex;  // anderen Buffer nehmen
+
+    RenderSnapshot& writeSnapshot = renderSync.snapshots[writeIndex];
+    writeSnapshot.shaderBuckets.clear();
+    writeSnapshot.deltaTime = deltaTime;
+
+    for (Entity entityId = 0; entityId < world.entityManager.entityCount(); ++entityId) {
+        if (!world.entityManager.isAlive(entityId)) continue;
+
+        if (!world.transforms.has(entityId) ||
+           !world.mesh_key.has(entityId) ||
+           !world.shader_key.has(entityId)) {
+            continue;
+           }
+
+#if ENABLE_TEXTURE_DEBUG_LOGS
+        static int logBudget = 200; // begrenzt die Log-Spam-Menge
+        if (logBudget > 0) {
+            logTextureDebugState(world, entityId);
+            --logBudget;
+        }
+#endif
+
+      //  const auto& transformComponent   = world.transforms.get(entityId);
+        const auto& meshKey              = world.mesh_key.get(entityId);
+        int textureId = -1;
+
+        bool hasTextureHandle = world.texture_handle.has(entityId);
+        bool hasUseTextureComponent = world.useTextures.has(entityId);
+        bool useTextureFlag = hasUseTextureComponent ? world.useTextures.get(entityId).value : true;
+        // Default = true (falls du willst)
+
+        if (hasTextureHandle && useTextureFlag) {
+            const auto& textureHandle = world.texture_handle.get(entityId);
+            if (TextureManager::isTextureReady(textureHandle.handle)) {
+                textureId = textureHandle.handle;
+            }
+        }
+
+        const auto& shaderKey            = world.shader_key.get(entityId);
+
+        Instance3D instanceData;
+        instanceData.useTexture = 1;
+        if (!buildInstanceForEntity(entityId, instanceData, world)) {
+            continue; // kein Transform -> skip
+        }
+
+        int shaderId = shaderKey.value;
+        MeshID    meshId    = meshKey.value;
+
+        auto& shaderBucket  = writeSnapshot.shaderBuckets[shaderId];
+        auto& meshBucket    = shaderBucket[meshId];
+        auto& textureBucket = meshBucket[textureId];
+
+        textureBucket.instances.push_back(instanceData);
+
+    }
+    renderSync.currentReadIndex.store(writeIndex, std::memory_order_release);
+
+
+}
+
+
+
+
+void WorldBase::renderallEntitiesOld() {
 
     shader.use();
 
@@ -296,9 +488,15 @@ void WorldBase::renderAllEntities(double deltaTime) {
                 continue;
             }
 
-            // ab hier: darf Textur nutzen
-            int textureID = world.textures.get(entity).textureID;
+            // neu:
+            TextureHandle handle = world.texture_handle.get(entity).handle;
+            if (!TextureManager::isTextureReady(handle)) {
+                continue; // noch nicht geladen, skippen oder placeholder
+            }
+            int textureID = TextureManager::getTextureIDFromHandle(handle);
+
             texturedEntitiesByID[textureID].push_back(entity);
+
         }
 
         // 2. Zuerst die untexturierten einmal zeichnen (reine Farbe)
@@ -366,58 +564,5 @@ void WorldBase::renderAllEntities(double deltaTime) {
     }
 }
 
-glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
-    // Prüfen ob Entity existiert und Transform-Komponente hat
-    if (!world.transforms.has(entity))
-        return glm::vec2(-1.0f); // ungültig = unsichtbar
 
-    const auto &transform = world.transforms.get(entity);
 
-    // --- Schritt 1: viewProj vorbereiten ---
-    glm::mat4 projection = window->getProjektion();
-    glm::mat4 view = camera.GetViewMatrix();
-    glm::mat4 viewProj = projection * view;
-
-    // --- Schritt 2: Weltposition in Clip-Space umrechnen ---
-    glm::vec4 clipPos = viewProj * glm::vec4(transform.position, 1.0f);
-
-    // hinter der Kamera?
-    if (clipPos.w <= 0.0f)
-        return glm::vec2(-1.0f); // nicht sichtbar
-
-    // --- Schritt 3: Perspektivische Division (Clip -> NDC) ---
-    glm::vec3 ndc = glm::vec3(clipPos) / clipPos.w; // Bereich [-1..1]
-
-    // --- Schritt 4: NDC -> Pixelkoordinaten ---
-    int w = window->getWidth();
-    int h = window->getHeight();
-
-    float screenX = (ndc.x * 0.5f + 0.5f) * static_cast<float>(w);
-    float screenY = (1.0f - (ndc.y * 0.5f + 0.5f)) * static_cast<float>(h); // Y flip
-
-    // --- Schritt 5: Sichtbarkeitscheck ---
-    if (ndc.x < -1.0f || ndc.x > 1.0f || ndc.y < -1.0f || ndc.y > 1.0f)
-        return glm::vec2(-1.0f); // außerhalb des Bildschirms
-
-    return glm::vec2(screenX, screenY);
-}
-
-void WorldBase::uploadInstances(GLuint vboInstances,
-                                const Instance3D *instanceData,
-                                size_t instanceCount) {
-    const GLsizeiptr bytesNeeded = static_cast<GLsizeiptr>(instanceCount * sizeof(Instance3D));
-    glBindBuffer(GL_ARRAY_BUFFER, vboInstances);
-
-    GLint currentSize = 0;
-    glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &currentSize);
-
-    if (bytesNeeded > currentSize) {
-        // wachse mit Reserve (1.5x), verhindert häufiges Realloc
-        GLsizeiptr newSize = bytesNeeded + bytesNeeded / 2;
-        glBufferData(GL_ARRAY_BUFFER, newSize, nullptr, GL_STREAM_DRAW); // orphan/neu
-    }
-
-    if (bytesNeeded > 0) {
-        glBufferSubData(GL_ARRAY_BUFFER, 0, bytesNeeded, instanceData);
-    }
-}
