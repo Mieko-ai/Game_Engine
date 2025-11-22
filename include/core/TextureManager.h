@@ -9,7 +9,7 @@
 
 #include "ThreadSafeQueue.h"
 #include "ecs/Components.h"
-#include "Resource Manager/EntityManager.h"
+#include "../ecs/EntityManager.h"
 
 // -----------------------------------------------------------------------------
 // GPU Texture Array: Ein echtes GL_TEXTURE_2D_ARRAY auf der GPU
@@ -201,6 +201,8 @@ private:
     static std::unordered_map<TextureRequestKey, TextureHandle, TextureRequestKeyHash> s_finalHandles;
 
     static std::mutex s_mutex;
+
+    static std::optional<TextureRuntimeInfo> getRuntimeInfo(TextureHandle handle);
 
     static void setMeshForTextureUnlocked(int textureID, int meshID);
     static int  getMeshForTextureUnlocked(int textureID);

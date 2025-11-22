@@ -8,14 +8,15 @@
 #include "core/Shader.h"
 #include "../core/Camera.h"
 #include "ecs/World_Entities.h"
-#include "../Resource Manager/EntityManager.h"
+#include "../ecs/EntityManager.h"
 
+#include <atomic>
 #include <limits>
 
 class Overworld : public WorldBase {
     public:
 
-    Overworld(World_Entities &world, Entity_Loader& loader, Window *window);
+    Overworld(World_Entities &world, Loaderloop& loader, Window *window);
     ~Overworld() override;
 
     void loadWorld() override; // EXAKT gleiche Signatur wie in WorldBase
@@ -29,6 +30,8 @@ class Overworld : public WorldBase {
 
     void setForceMaxSpawnEnabled(bool enabled) { forceMaxSpawnEnabled = enabled; }
 
+    void enqueueSpawnBurst(int burstCount);
+
 
 private:
     static constexpr ecs::Entity kInvalidEntity = std::numeric_limits<ecs::Entity>::max();
@@ -36,8 +39,9 @@ private:
     ecs::Entity player = kInvalidEntity;
     float spawnAccumulator = 0.0f;
     static constexpr float spawnIntervalSeconds = 0.25f;
-    int maxSpawnsPerUpdate = 1;
+    int maxSpawnsPerUpdate = 20;
     bool forceMaxSpawnEnabled = true;
+    std::atomic<int> pendingSpawnBursts_{0};
 };
 
 

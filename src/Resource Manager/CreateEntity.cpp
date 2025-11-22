@@ -7,7 +7,7 @@
 #include "createScaleStyle.h"
 #include "../../include/core/StyleParser.h"
 #include "ecs/World_Entities.h"
-#include "../../include/Resource Manager/EntityManager.h"
+#include "../../include/ecs/EntityManager.h"
 #include "../../include/Resource Manager/MeshLibrary.h"
 #include "core/TextureManager.h"
 #include "Resource Manager/createAnimationStyle.h"
