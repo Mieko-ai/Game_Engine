@@ -70,7 +70,12 @@ void Window::swapBuffers() {
 }
 
 void Window::terminate() {
-    glfwDestroyWindow(window);
+    if (window) {
+        glfwSetFramebufferSizeCallback(window, nullptr);
+        glfwSetWindowUserPointer(window, nullptr);
+        glfwDestroyWindow(window);
+        window = nullptr;
+    }
     glfwTerminate();
 }
 
@@ -87,13 +92,16 @@ glm::mat4 Window::getProjektion() const {
 
 // Callback: aktualisiert Viewport und merkt sich neue Größe
 void Window::framebufferSizeCallback(GLFWwindow* win, int w, int h) {
-    // Viewport anpassen
+    if (!win) return;
+
+    auto *self = static_cast<Window *>(glfwGetWindowUserPointer(win));
+    if (!self) return;
+
+    // Schutz: Callback kann noch feuern, wenn kein gültiger Kontext mehr existiert
+    if (glfwGetCurrentContext() != win) return;
+
     glViewport(0, 0, w, h);
 
-    // gespeicherte Größe aktualisieren
-    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(win));
-    if (self) {
-        self->width  = w;
-        self->height = h;
-    }
+    self->width  = w;
+    self->height = h;
 }
