@@ -120,6 +120,12 @@ void Entity_Loader::applyGpuUpdate(const GpuWorldUpdate& update, World_Entities&
         return;
     }
 
+    if (!world_entities_ptr.entityManager.isAlive(update.entityId)) {
+        std::cerr << "GPU update references dead entity " << update.entityId
+                  << "; skipping to avoid inserting components for an invalid id.\n";
+        return;
+    }
+
     world_entities_ptr.mesh_key.insert(update.entityId, ecs::Mesh_key{update.meshId});
     world_entities_ptr.texture_handle.insert(update.entityId, ecs::Texture_Handle{update.textureHandle});
 

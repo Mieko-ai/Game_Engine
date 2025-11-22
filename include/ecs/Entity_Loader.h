@@ -37,7 +37,7 @@ struct GpuLoadRequest {
 };
 
 struct GpuWorldUpdate {
-    Entity entityId{kInvalidEntity};
+    Entity entityId{0};
     MeshID meshId{0};
     TextureHandle textureHandle{0};
     int baseLayer{0};
