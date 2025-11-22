@@ -202,6 +202,8 @@ private:
 
     static std::mutex s_mutex;
 
+    static std::optional<TextureRuntimeInfo> getRuntimeInfo(TextureHandle handle);
+
     static void setMeshForTextureUnlocked(int textureID, int meshID);
     static int  getMeshForTextureUnlocked(int textureID);
     static int  getBaseLayerUnlocked(int textureID);
