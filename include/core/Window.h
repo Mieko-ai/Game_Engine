@@ -31,6 +31,11 @@ private:
     int height {0};
     std::string title;
 
+    // Resizing is tracked via callbacks, the viewport is applied in the render thread
+    bool viewportDirty {false};
+    int pendingWidth {0};
+    int pendingHeight {0};
+
     // Wird als Callback registriert
     static void framebufferSizeCallback(GLFWwindow* win, int w, int h);
 };

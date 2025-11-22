@@ -45,6 +45,13 @@ bool Window::init() {
     glfwSetWindowUserPointer(window, this);          // wichtig!
     glfwSetFramebufferSizeCallback(window, framebufferSizeCallback);
 
+    // Ensure the viewport matches the initial window size
+    glViewport(0, 0, width, height);
+
+    viewportDirty = false;
+    pendingWidth = width;
+    pendingHeight = height;
+
     return true;
 }
 
@@ -63,6 +70,13 @@ void Window::processInput() {
         glfwSetWindowShouldClose(window, true);
     }
     glfwPollEvents();
+
+    if (viewportDirty && pendingWidth > 0 && pendingHeight > 0) {
+        glViewport(0, 0, pendingWidth, pendingHeight);
+        width = pendingWidth;
+        height = pendingHeight;
+        viewportDirty = false;
+    }
 }
 
 void Window::swapBuffers() {
@@ -87,13 +101,10 @@ glm::mat4 Window::getProjektion() const {
 
 // Callback: aktualisiert Viewport und merkt sich neue Größe
 void Window::framebufferSizeCallback(GLFWwindow* win, int w, int h) {
-    // Viewport anpassen
-    glViewport(0, 0, w, h);
-
-    // gespeicherte Größe aktualisieren
     auto* self = static_cast<Window*>(glfwGetWindowUserPointer(win));
     if (self) {
-        self->width  = w;
-        self->height = h;
+        self->pendingWidth = w;
+        self->pendingHeight = h;
+        self->viewportDirty = true;
     }
 }
