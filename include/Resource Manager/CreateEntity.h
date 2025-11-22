@@ -6,7 +6,7 @@
 #define GAME_ENVIROMENT_CREATEENTITY_H
 #include "ecs/World_Entities.h"
 #include "../ecs/EntityManager.h"
-#include "core/TextureManager.h"
+#include "TextureManager.h"
 
 
 struct StylesheetResourses {

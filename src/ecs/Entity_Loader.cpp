@@ -2,7 +2,7 @@
 // Created by Konstantin on 16.11.2025.
 //
 
-#include "Entity_Loader.h"
+#include "../../include/ecs/Entity_Loader.h"
 
 #include "world/WorldBase.h"
 

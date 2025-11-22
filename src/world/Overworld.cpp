@@ -113,6 +113,7 @@ void Overworld::update(float deltaTime) {
     }
     spawnBudget = 0;
 
+
     for (int spawnedThisFrame = 0; spawnedThisFrame < spawnBudget && spawnedThisFrame < maxSpawnsPerUpdate; ++
          spawnedThisFrame) {
         if (player == kInvalidEntity) {
@@ -151,12 +152,7 @@ void Overworld::update(float deltaTime) {
 }
 
 
-bool Overworld::rollVeryRareEvent() {
-    static std::mt19937 rng(std::random_device{}());
-    std::uniform_real_distribution<double> dist(0.0, 1.0);
 
-    return dist(rng) <= 0.02; // 1 %
-}
 
 glm::vec2 Overworld::randomPositionAround(const glm::vec2 &center, float radius) {
     static std::mt19937 rng(std::random_device{}()); // einmal initialisieren
@@ -172,41 +168,5 @@ glm::vec2 Overworld::randomPositionAround(const glm::vec2 &center, float radius)
     };
 }
 
-
-// Beispiel: Objekt aus Style-Datei bauen
-int createEntityFromStyle(World_Entities &world, const std::string &stylePath) {
-    StyleMap st = StyleParser::parseFile(stylePath);
-
-    // Entity anlegen
-    int id = world.entityManager.createEntity();
-
-
-    // Mesh wählen
-    if (auto meshName = StyleParser::get<std::string>(st, "mesh")) {
-    }
-
-    // Größe/Scale
-    if (auto sizeF = StyleParser::get<float>(st, "size")) {
-    } else if (auto sizeI = StyleParser::get<int>(st, "size")) {
-    }
-
-    // Material/Farbe
-    if (auto col = StyleParser::get<ColorRGBA8>(st, "color")) {
-    }
-
-    // Optional: Name/Flags
-    if (auto n = StyleParser::get<std::string>(st, "name")) {
-    }
-    if (auto dbl = StyleParser::get<bool>(st, "doubleSided")) {
-    }
-    if (auto opF = StyleParser::get<float>(st, "opacity")) {
-    }
-
-    return id;
-}
-
-void Overworld::loadWorld() {
-    // ... implementieren ...
-}
 
 Overworld::~Overworld() = default;

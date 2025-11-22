@@ -7,7 +7,7 @@
 #include <optional>
 #include <mutex>
 
-#include "ThreadSafeQueue.h"
+#include "../core/ThreadSafeQueue.h"
 #include "ecs/Components.h"
 #include "../ecs/EntityManager.h"
 

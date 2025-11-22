@@ -1,5 +1,7 @@
 
 #pragma once
+#include <mutex>
+
 #include "Components.h"
 #include "EntityManager.h"
 #include "SparseSet.h"

@@ -57,7 +57,7 @@ public:
 
     //Update
     //Ecs
-    virtual void loadWorld() = 0;
+     void loadWorld();
 
 
     void startUpdateLoop();

@@ -1,4 +1,4 @@
-#include "core/TextureManager.h"
+#include "../../include/Resource Manager/TextureManager.h"
 
 #include "stb_image.h"
 

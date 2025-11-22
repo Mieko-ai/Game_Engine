@@ -2,11 +2,10 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 
-#include "core/TextureManager.h"
+#include "include/Resource Manager/TextureManager.h"
 #include "core/Window.h"
 
 #include "ecs/World_Entities.h"
-#include "include/Resource Manager/MeshLibrary.h"
 #include "world/Overworld.h"
 
 #include <vector>
