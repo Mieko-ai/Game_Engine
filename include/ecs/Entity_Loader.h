@@ -36,6 +36,17 @@ struct GpuLoadRequest {
     bool valid = true;
 };
 
+struct GpuWorldUpdate {
+    Entity entityId{kInvalidEntity};
+    MeshID meshId{0};
+    TextureHandle textureHandle{0};
+    int baseLayer{0};
+    int frameCount{0};
+    ecs::AnimationSet animationSet{};
+    std::string errorMsg{};
+    bool valid{false};
+};
+
 class Entity_Loader {
 public:
     GpuLoadRequest loadEntity(LoadRequest request, ecs::World_Entities &world_entities_ptr);
@@ -47,7 +58,8 @@ public:
 
     LoadResult loadCpuEntity(LoadRequest request);
 
-    void loadGpuEntity(GpuLoadRequest request, ecs::World_Entities &world_entities_ptr);
+    [[nodiscard]] GpuWorldUpdate loadGpuEntity(GpuLoadRequest request);
+    void applyGpuUpdate(const GpuWorldUpdate& update, ecs::World_Entities& world_entities_ptr);
 
 };
 

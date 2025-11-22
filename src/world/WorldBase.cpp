@@ -81,6 +81,9 @@ void WorldBase::startUpdateLoop() {
 void WorldBase::update(float deltaTime) {
     // daten im ecs richtig einbinden
     loaderloop_.take_ready_cpu(readyCpuResults_);
+    std::vector<GpuWorldUpdate> gpuApplyUpdates;
+    loaderloop_.readyGpuApplyQueue_.drain_into(gpuApplyUpdates);
+
     auto worldWriteLock = world.lockForWrite();
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
@@ -88,6 +91,11 @@ void WorldBase::update(float deltaTime) {
             GpuLoadRequest gpuRequest = loader.insertCPUData(data, world);
             loaderloop_.requestGpuQueue_.push(gpuRequest);
         }
+    }
+
+    for (const auto& gpuUpdate : gpuApplyUpdates) {
+        Entity_Loader loader;
+        loader.applyGpuUpdate(gpuUpdate, world);
     }
 
     readyCpuResults_.clear();

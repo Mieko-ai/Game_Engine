@@ -33,7 +33,8 @@ Overworld::Overworld(World_Entities &world, Loaderloop &loader,
 
     Entity_Loader enty_loader;
     GpuLoadRequest gpu = enty_loader.loadEntity(req, world);
-    enty_loader.loadGpuEntity(gpu, world);
+    GpuWorldUpdate gpuUpdate = enty_loader.loadGpuEntity(gpu);
+    enty_loader.applyGpuUpdate(gpuUpdate, world);
 
     player = newPlayer;
     world.rigidbodies.insert_or_assign(newPlayer, Rigidbody::Static());
@@ -53,7 +54,8 @@ Overworld::Overworld(World_Entities &world, Loaderloop &loader,
 
         Entity_Loader loader;
         GpuLoadRequest gpu = loader.loadEntity(req, world);
-        loader.loadGpuEntity(gpu, world);
+        GpuWorldUpdate gpuUpdate = loader.loadGpuEntity(gpu);
+        loader.applyGpuUpdate(gpuUpdate, world);
 
         world.rigidbodies.insert_or_assign(newObj, Rigidbody::Dynamic());
         world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
