@@ -34,18 +34,16 @@ glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
     };
 }
 
-void processAllGpuJobsOnce(Loaderloop &loader, World_Entities &world_entities) {
+void processAllGpuJobsOnce(Loaderloop &loader) {
     std::vector<GpuLoadRequest> gpuRequests;
 
-    // 1. Textur-Uploads, falls dein TextureManager sowas aktuell hat
     TextureManager::processPendingUploads();
 
-    // 2. Mesh-/GPU-Entity-Jobs
     loader.requestGpuQueue_.drain_into(gpuRequests);
     for (const auto &data: gpuRequests) {
         Entity_Loader loaderLocal;
-        auto worldWriteLock = world_entities.lockForWrite();
-        loaderLocal.loadGpuEntity(data, world_entities);
+        GpuWorldUpdate update = loaderLocal.loadGpuEntity(data);
+        loader.readyGpuApplyQueue_.push(update);
     }
 }
 
@@ -81,7 +79,7 @@ int main() {
     Overworld overworld(world_entities, loader, &renderWindow);
 
 
-    processAllGpuJobsOnce(loader, world_entities);
+    processAllGpuJobsOnce(loader);
     std::vector<GpuLoadRequest> gpuRequests;
 
     setCurrentWorld(overworld);
@@ -95,8 +93,8 @@ int main() {
         TextureManager::processPendingUploads();
         for (const auto &data: gpuRequests) {
             Entity_Loader loaderLocal;
-            auto worldWriteLock = world_entities.lockForWrite();
-            loaderLocal.loadGpuEntity(data, world_entities);
+            GpuWorldUpdate update = loaderLocal.loadGpuEntity(data);
+            loader.readyGpuApplyQueue_.push(update);
         }
         loader.requestGpuQueue_.drain_into(gpuRequests);
         std::this_thread::sleep_for(std::chrono::milliseconds(20000));
@@ -129,12 +127,11 @@ int main() {
         // TODO: Events, Timing, etc.
 
         auto newTexIDs = TextureManager::processPendingUploads();
-        // Mesh-Loading
         loader.requestGpuQueue_.drain_into(gpuRequests);
         for (const auto &data: gpuRequests) {
-            Entity_Loader loader;
-            auto worldWriteLock = world_entities.lockForWrite();
-            loader.loadGpuEntity(data, world_entities);
+            Entity_Loader loaderLocal;
+            GpuWorldUpdate update = loaderLocal.loadGpuEntity(data);
+            loader.readyGpuApplyQueue_.push(update);
         }
         gpuRequests.clear();
     }

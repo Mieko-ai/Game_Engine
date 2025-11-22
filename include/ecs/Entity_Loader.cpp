@@ -82,53 +82,66 @@ GpuLoadRequest Entity_Loader::insertCPUData(LoadResult result, World_Entities &w
 
 
 
-void Entity_Loader::loadGpuEntity(GpuLoadRequest request, World_Entities &world_entities_ptr) {
+GpuWorldUpdate Entity_Loader::loadGpuEntity(GpuLoadRequest request) {
+    GpuWorldUpdate update{};
+    update.entityId     = request.entityId;
+    update.animationSet = request.animation_set;
+
     if (!request.valid) {
-        std::cerr << "Skipping GPU load for entity " << request.entityId
-                  << " because of earlier error: " << request.errorMsg << "\n";
-        return;
+        update.errorMsg = request.errorMsg;
+        return update;
     }
+
     TextureManager::processPendingUploads();
 
-    MeshID meshID = MeshLibrary::getOrCreateID(request.mesh_path);
-    //      std::cout << "meshes werden geladen: " << data.entityId << "\n";
-    world_entities_ptr.mesh_key.insert(request.entityId, ecs::Mesh_key{meshID});
-    // 1. Prüfen ob die Textur wirklich fertig auf der GPU liegt
-
+    update.meshId = MeshLibrary::getOrCreateID(request.mesh_path);
 
     if (!TextureManager::isTextureReady(request.texture_handle)) {
-        std::cerr << "Texture handle " << request.texture_handle << " not ready for entity "
-                  << request.entityId << "\n";
+        update.errorMsg = "Texture handle " + std::to_string(request.texture_handle) +
+                          " not ready for entity " + std::to_string(request.entityId);
+        return update;
+    }
+
+    update.textureHandle = request.texture_handle;
+    update.baseLayer     = TextureManager::getBaseLayerFromHandle(request.texture_handle);
+    update.frameCount    = TextureManager::getFrameCountFromHandle(request.texture_handle);
+    update.valid         = true;
+
+    const int finalTexID = TextureManager::getTextureIDFromHandle(request.texture_handle);
+    TextureManager::setMeshForTexture(finalTexID, update.meshId);
+
+    return update;
+}
+
+void Entity_Loader::applyGpuUpdate(const GpuWorldUpdate& update, World_Entities& world_entities_ptr) {
+    if (!update.valid) {
+        std::cerr << "Skipping GPU apply for entity " << update.entityId
+                  << " because of GPU stage error: " << update.errorMsg << "\n";
         return;
     }
 
-    world_entities_ptr.texture_handle.insert(request.entityId, ecs::Texture_Handle{request.texture_handle});
-    // Textur ist jetzt fertig -> finale IDs in ECS reinschreiben
-    int finalTexID = TextureManager::getTextureIDFromHandle(request.texture_handle);
-    int baseLayer = TextureManager::getBaseLayerFromHandle(request.texture_handle);
-    int frameCount = TextureManager::getFrameCountFromHandle(request.texture_handle);
+    world_entities_ptr.mesh_key.insert(update.entityId, ecs::Mesh_key{update.meshId});
+    world_entities_ptr.texture_handle.insert(update.entityId, ecs::Texture_Handle{update.textureHandle});
 
     world_entities_ptr.textures.insert(
-        request.entityId,
+        update.entityId,
         TextureComponent{
-            baseLayer,
+            update.baseLayer,
             0,
-            frameCount
+            update.frameCount
         }
     );
 
     world_entities_ptr.animations.insert(
-        request.entityId,
-        request.animation_set
+        update.entityId,
+        update.animationSet
     );
 
-    world_entities_ptr.animation_states.insert(request.entityId,
+    world_entities_ptr.animation_states.insert(update.entityId,
                                                ecs::AnimationStateComponent{
                                                 "idle", 0
                                             }
     );
-    //Todo Animationstant
-    TextureManager::setMeshForTexture(finalTexID, meshID);
 }
 
 GpuLoadRequest Entity_Loader::loadEntity(LoadRequest request, World_Entities &world_entities_ptr) {
@@ -150,7 +163,8 @@ void Entity_Loader::loadWholeEntity(LoadRequest request, World_Entities &world_e
     GpuLoadRequest gpuRequest = insertCPUData(result, world_entities);
     // WICHTIG: alle pending Uploads erledigen, bevor isTextureReady geprüft wird
     TextureManager::processPendingUploads();
-    loadGpuEntity(gpuRequest, world_entities);
+    GpuWorldUpdate gpuUpdate = loadGpuEntity(gpuRequest);
+    applyGpuUpdate(gpuUpdate, world_entities);
 }
 
 

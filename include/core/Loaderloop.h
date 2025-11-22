@@ -72,6 +72,7 @@ public:
 
     // Für GPU Requests (noch unlimitiert, kannst du gleiches Prinzip kopieren)
     ThreadSafeQueue<GpuLoadRequest> requestGpuQueue_;
+    ThreadSafeQueue<GpuWorldUpdate> readyGpuApplyQueue_;
 
 private:
     void worker_loop() {
