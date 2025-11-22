@@ -89,6 +89,8 @@ int main() {
     // 2. Mesh-/GPU-Entity-Jobs
     loader.requestGpuQueue_.drain_into(gpuRequests);
 
+    bool wasSpawnKeyDownLastFrame = false;
+
     while (!gpuRequests.empty()) {
         TextureManager::processPendingUploads();
         for (const auto &data: gpuRequests) {
@@ -105,6 +107,13 @@ int main() {
 
     while (!renderWindow.shouldClose()) {
         renderWindow.processInput();
+
+        bool isSpawnKeyDownNow = (glfwGetKey(renderWindow.getGLFWwindow(), GLFW_KEY_F) == GLFW_PRESS);
+        bool spawnTriggeredThisFrame = isSpawnKeyDownNow && !wasSpawnKeyDownLastFrame;
+        wasSpawnKeyDownLastFrame = isSpawnKeyDownNow;
+        if (spawnTriggeredThisFrame) {
+            overworld.enqueueSpawnBurst(1);
+        }
 
         double now = glfwGetTime();
         double deltaTime = now - last; // vergangene Zeit in Sekunden
