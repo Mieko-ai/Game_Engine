@@ -193,7 +193,24 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
 
         auto &animationSet = world.animations.get(entity);
         auto &animState   = world.animation_states.get(entity);
-        auto &clip        = animationSet.clips[animState.currentClipName];
+
+        auto clipIt = animationSet.clips.find(animState.currentClipName);
+        if (clipIt == animationSet.clips.end() && !animationSet.defaultClipName.empty()) {
+            clipIt = animationSet.clips.find(animationSet.defaultClipName);
+            if (clipIt != animationSet.clips.end()) {
+                animState.currentClipName = animationSet.defaultClipName;
+                world.animation_states.insert_or_assign(entity, animState);
+            }
+        }
+
+        if (clipIt == animationSet.clips.end()) {
+            continue;
+        }
+
+        const auto &clip = clipIt->second;
+        if (clip.frameCount <= 0) {
+            continue;
+        }
 
         double fps            = clip.framesPerSecond;
         int frameCount        = clip.frameCount;
