@@ -42,7 +42,13 @@ public:
     bool isGamepadButtonHeld(int button);
     float getGamepadAxis(int axis) const;
 
-private:
+    bool inputJumpTriggered();
+
+        [[nodiscard]] bool gamepad_connected() const {
+            return gamepadConnected;
+        }
+
+    private:
         Window* window;
 
 
@@ -62,6 +68,10 @@ private:
     std::array<float, GAMEPAD_AXIS_COUNT> gamepadAxes{};
 
     void pollGamepad(GLFWwindow *nativeWindow);
+
+    glm::vec2 getLeftStickDirection() const;
+    glm::vec2 getRightStickDirection() const;
+
 
 };
 
