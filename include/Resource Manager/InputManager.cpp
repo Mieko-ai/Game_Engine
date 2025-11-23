@@ -21,6 +21,8 @@ void InputManager::processInput() {
     for (int key = 0; key < KEY_COUNT; ++key) {
         keyTrigger[key] = (keyDown[key] && !keyDownLastFrame[key]);
     }
+
+    pollGamepad(native);
 }
 
 bool InputManager::isKeyPressed(int keycode) {
@@ -101,4 +103,73 @@ glm::vec2 InputManager::getDirectionalInput() {
     lastResolvedDirection = movementDirection;
 
     return movementDirection;
+}
+
+void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
+    if (!nativeWindow) {
+        gamepadConnected = false;
+        gamepadButtons.fill(GLFW_RELEASE);
+        gamepadButtonsTriggered.fill(GLFW_RELEASE);
+        gamepadAxes.fill(0.0f);
+        return;
+    }
+
+    gamepadButtonsLastFrame = gamepadButtons;
+    gamepadConnected = glfwJoystickPresent(GLFW_JOYSTICK_1) &&
+                       glfwJoystickIsGamepad(GLFW_JOYSTICK_1);
+
+    if (!gamepadConnected) {
+        gamepadButtons.fill(GLFW_RELEASE);
+        gamepadButtonsTriggered.fill(GLFW_RELEASE);
+        gamepadAxes.fill(0.0f);
+        return;
+    }
+
+    GLFWgamepadstate state{};
+    if (!glfwGetGamepadState(GLFW_JOYSTICK_1, &state)) {
+        gamepadConnected = false;
+        gamepadButtons.fill(GLFW_RELEASE);
+        gamepadButtonsTriggered.fill(GLFW_RELEASE);
+        gamepadAxes.fill(0.0f);
+        return;
+    }
+
+    for (int buttonIndex = 0; buttonIndex < GAMEPAD_BUTTON_COUNT; ++buttonIndex) {
+        gamepadButtons[buttonIndex] = state.buttons[buttonIndex];
+        const bool pressedNow = state.buttons[buttonIndex] == GLFW_PRESS;
+        const bool pressedLast = gamepadButtonsLastFrame[buttonIndex] == GLFW_PRESS;
+        gamepadButtonsTriggered[buttonIndex] = (pressedNow && !pressedLast) ? GLFW_PRESS : GLFW_RELEASE;
+    }
+
+    for (int axisIndex = 0; axisIndex < GAMEPAD_AXIS_COUNT; ++axisIndex) {
+        gamepadAxes[axisIndex] = state.axes[axisIndex];
+    }
+}
+
+bool InputManager::isGamepadButtonPressed(int button) {
+    if (!gamepadConnected || button < 0 || button >= GAMEPAD_BUTTON_COUNT) {
+        return false;
+    }
+    return gamepadButtonsTriggered[button] == GLFW_PRESS;
+}
+
+bool InputManager::isGamepadButtonReleased(int button) {
+    if (!gamepadConnected || button < 0 || button >= GAMEPAD_BUTTON_COUNT) {
+        return false;
+    }
+    return gamepadButtons[button] == GLFW_RELEASE && gamepadButtonsLastFrame[button] == GLFW_PRESS;
+}
+
+bool InputManager::isGamepadButtonHeld(int button) {
+    if (!gamepadConnected || button < 0 || button >= GAMEPAD_BUTTON_COUNT) {
+        return false;
+    }
+    return gamepadButtons[button] == GLFW_PRESS;
+}
+
+float InputManager::getGamepadAxis(int axis) const {
+    if (!gamepadConnected || axis < 0 || axis >= GAMEPAD_AXIS_COUNT) {
+        return 0.0f;
+    }
+    return gamepadAxes[axis];
 }
