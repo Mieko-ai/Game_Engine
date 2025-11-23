@@ -5,6 +5,7 @@
 #ifndef GAME_ENVIROMENT_INPUTMANAGER_H
 #define GAME_ENVIROMENT_INPUTMANAGER_H
 #include <vector>
+#include <array>
 
 #include "core/Window.h"
 #include "ecs/World_Entities.h"
@@ -35,16 +36,42 @@ public:
 
     glm::vec2 getDirectionalInput();
 
-private:
+    bool hasGamepad() const { return gamepadConnected; }
+    bool isGamepadButtonPressed(int button);
+    bool isGamepadButtonReleased(int button);
+    bool isGamepadButtonHeld(int button);
+    float getGamepadAxis(int axis) const;
+
+    bool inputJumpTriggered();
+
+        [[nodiscard]] bool gamepad_connected() const {
+            return gamepadConnected;
+        }
+
+    private:
         Window* window;
 
 
     static constexpr int KEY_COUNT = 512;
+    static constexpr int GAMEPAD_BUTTON_COUNT = GLFW_GAMEPAD_BUTTON_LAST + 1;
+    static constexpr int GAMEPAD_AXIS_COUNT   = GLFW_GAMEPAD_AXIS_LAST + 1;
     std::vector<bool> keyDown = std::vector<bool>(KEY_COUNT, false);
     std::vector<bool> keyDownLastFrame = std::vector<bool>(KEY_COUNT, false);
     std::vector<bool> keyTrigger = std::vector<bool>(KEY_COUNT, false);
 
     glm::vec2 lastResolvedDirection{0.0f, 0.0f};
+
+    bool gamepadConnected{false};
+    std::array<unsigned char, GAMEPAD_BUTTON_COUNT> gamepadButtons{};
+    std::array<unsigned char, GAMEPAD_BUTTON_COUNT> gamepadButtonsLastFrame{};
+    std::array<unsigned char, GAMEPAD_BUTTON_COUNT> gamepadButtonsTriggered{};
+    std::array<float, GAMEPAD_AXIS_COUNT> gamepadAxes{};
+
+    void pollGamepad(GLFWwindow *nativeWindow);
+
+    glm::vec2 getLeftStickDirection() const;
+    glm::vec2 getRightStickDirection() const;
+
 
 };
 

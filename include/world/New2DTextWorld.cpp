@@ -108,7 +108,7 @@ void New2DTextWorld::playerMovement() {
 
 
     if (isGrounded) {
-        if (inputManager.isKeyPressed(static_cast<int>(key::JUMP))) {
+        if (inputManager.inputJumpTriggered()) {
             world.addForce(player, glm::vec3(.0f, 2000.0f, 0.0f));
         }
         if (inputManager.isKeyHeld(static_cast<int>(key::SPRINT))) {
@@ -116,7 +116,7 @@ void New2DTextWorld::playerMovement() {
         }
     }
     // kleine Toleranz, damit Floating-Point-Mist nicht nervt
-    const float epsilon = 0.001f;
+    float epsilon = 0.3f;
 
     bool hasX = std::abs(movementDirection.x) > epsilon;
     bool hasY = std::abs(movementDirection.y) > epsilon;
