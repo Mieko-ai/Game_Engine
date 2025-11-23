@@ -7,18 +7,33 @@
 #include <vector>
 
 #include "core/Window.h"
+#include "ecs/World_Entities.h"
 
+enum class key {
+    FORWARD = GLFW_KEY_W,
+    BACKWARD = GLFW_KEY_S,
+    LEFT = GLFW_KEY_A,
+    RIGHT = GLFW_KEY_D,
+    JUMP = GLFW_KEY_SPACE,
+    SPRINT = GLFW_KEY_LEFT_SHIFT,
+    CROUCH = GLFW_KEY_LEFT_CONTROL,
 
+};
 class InputManager {
 public:
-    explicit InputManager(Window* window);
+        explicit InputManager(Window *window);
+
+
     void processInput();
 
     bool isKeyPressed(int keycode); // key triggert + lastfram
 
     bool isKeyReleased(int keycode); // return state of !keyDown aber last frame true
 
-    bool isKeyHeld(int keycode);    // return state of key down
+    bool isKeyHeld(int keycode);    // return state of key down + lastframe
+
+
+    glm::vec2 getDirectionalInput();
 
 private:
         Window* window;

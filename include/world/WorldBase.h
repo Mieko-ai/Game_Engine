@@ -12,6 +12,7 @@
 #include "../core/Camera.h"
 #include "ecs/World_Entities.h"
 #include "../ecs/EntityManager.h"
+#include "Resource Manager/InputManager.h"
 
 
 using namespace ecs;
@@ -115,5 +116,9 @@ protected:
     ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
     std::vector<ecs::Animation_to_GPU> animationUpdates_;
     std::vector<LoadResult> readyCpuResults_;
+
+
+    InputManager inputManager;
+
 
 };

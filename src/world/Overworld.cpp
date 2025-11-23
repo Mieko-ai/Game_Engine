@@ -21,7 +21,7 @@ using namespace ecs;
 
 Overworld::Overworld(World_Entities &world, Loaderloop &loader,
                      Window *window) : WorldBase(world, loader,
-                                                 window) {
+                                                 window){
     glm::vec3 pos = glm::vec3(0, 30, 0);
 
 
@@ -78,6 +78,8 @@ void Overworld::update(float deltaTime) {
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
 
+
+    std::cout << "InputY: " << inputManager.getDirectionalInput().y << " InputX: " << inputManager.getDirectionalInput().x << "\n";
 
     int spawnBursts = pendingSpawnBursts_.exchange(0, std::memory_order_acq_rel);
     for (int burst = 0; burst < spawnBursts; ++burst) {
