@@ -48,10 +48,10 @@ void logTextureDebugState(const ecs::World_Entities& world, ecs::Entity entity) 
 #endif
 
 
-WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) : world(world), loaderloop_(loader),
-    shader(
+WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) : world(world), loaderloop_(loader), shader(
         "assets/shaders/vertex_shader.glsl",
-        "assets/shaders/fragment_shader.glsl"), window(window) {
+        "assets/shaders/fragment_shader.glsl"),
+    window(window), inputManager(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
     camera = Camera(glm::vec3(0, 20, 80));
@@ -104,6 +104,7 @@ void WorldBase::update(float deltaTime) {
     buildSnapshot(world,gRenderSync,deltaTime);
 
     worldWriteLock.unlock();
+    inputManager.processInput();
 
 }
 

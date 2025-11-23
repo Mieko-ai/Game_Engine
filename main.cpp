@@ -10,6 +10,8 @@
 
 #include <vector>
 
+#include "world/New2DTextWorld.h"
+
 
 // Besser: explizit nullptr initialisieren
 WorldBase *currentUserWorld = nullptr;
@@ -75,7 +77,7 @@ int main() {
 
     double last = glfwGetTime();
 
-    Overworld overworld(world_entities, loader, &renderWindow);
+    New2DTextWorld overworld(world_entities, loader, &renderWindow);
 
 
     processAllGpuJobsOnce(loader);
@@ -107,12 +109,6 @@ int main() {
     while (!renderWindow.shouldClose()) {
         renderWindow.processInput();
 
-        bool isSpawnKeyDownNow = (glfwGetKey(renderWindow.getGLFWwindow(), GLFW_KEY_F) == GLFW_PRESS);
-        bool spawnTriggeredThisFrame = isSpawnKeyDownNow && !wasSpawnKeyDownLastFrame;
-        wasSpawnKeyDownLastFrame = isSpawnKeyDownNow;
-        if (spawnTriggeredThisFrame) {
-            overworld.enqueueSpawnBurst(1);
-        }
 
         double now = glfwGetTime();
         double deltaTime = now - last; // vergangene Zeit in Sekunden

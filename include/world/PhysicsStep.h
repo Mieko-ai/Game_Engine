@@ -58,14 +58,26 @@ namespace ecs {
                 const glm::vec3 halfExt = shapeHalfExtents(shape, scale);
 
                 const float bottom = (transform->position + collider->localOffset).y - halfExt.y;
+                if (false) {//hier beningung für bouns
+
                 if (bottom < 0.0f) {
                     transform->position.y -= bottom;
                     if (rigidbody->velocity.y < 0.0f) {
-                        const float restitution = 0.25f;
+                        const float restitution = 0.25f;    // bouns
                         rigidbody->velocity.y = -rigidbody->velocity.y * restitution;
                         rigidbody->velocity.x *= 0.9f;
                         rigidbody->velocity.z *= 0.9f;
                     }
+                }
+
+                }else {
+
+                if (bottom < 0.0f) {
+                    transform->position.y -= bottom;
+                    if (rigidbody->velocity.y < 0.0f) {
+                        rigidbody->velocity.y = 0.0f;
+                    }
+                }
                 }
             }
         }

@@ -13,6 +13,8 @@
 #include <atomic>
 #include <limits>
 
+#include "Resource Manager/InputManager.h"
+
 class Overworld : public WorldBase {
     public:
 
@@ -40,6 +42,7 @@ private:
     int maxSpawnsPerUpdate = 20;
     bool forceMaxSpawnEnabled = true;
     std::atomic<int> pendingSpawnBursts_{0};
+
 };
 
 

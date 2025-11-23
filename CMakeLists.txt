@@ -92,6 +92,8 @@ src/world/WorldBase.cpp
         include/ecs/Entity_Loader.h
         "include/Resource Manager/InputManager.cpp"
         "include/Resource Manager/InputManager.h"
+        include/world/New2DTextWorld.cpp
+        include/world/New2DTextWorld.h
 
 
 )
