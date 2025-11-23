@@ -50,7 +50,7 @@ Overworld::Overworld(World_Entities &world, Loaderloop &loader,
         LoadRequest req;
         req.position = pos;
         req.entityId = newObj;
-        req.path = "assets/objekte/player.style";
+        req.path = "assets/objekte/smily.style";
 
         Entity_Loader loader;
         GpuLoadRequest gpu = loader.loadEntity(req, world);

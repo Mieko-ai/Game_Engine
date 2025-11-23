@@ -44,6 +44,8 @@ private:
     std::vector<bool> keyDownLastFrame = std::vector<bool>(KEY_COUNT, false);
     std::vector<bool> keyTrigger = std::vector<bool>(KEY_COUNT, false);
 
+    glm::vec2 lastResolvedDirection{0.0f, 0.0f};
+
 };
 
 
