@@ -324,7 +324,6 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
                 if (textureReady) {
                     TextureManager::bindFromHandle(textureId, 0);
                 }
-                std::cout << "idid" << std::endl;
                 //       std::cout << "TextureID: " << textureId << " ready: " << textureReady << "\n";
                 //       std::cout << "TextureLayer: " << instanceBucket.instances[0].textureLayer << std::endl;
                 drawInstanced(instanceBucket.instances, meshRef);
