@@ -3,6 +3,7 @@
 //
 
 #include "InputManager.h"
+#include <iostream>
 
 InputManager::InputManager(Window *window) : window(window) {
 }
@@ -139,6 +140,10 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
         const bool pressedNow = state.buttons[buttonIndex] == GLFW_PRESS;
         const bool pressedLast = gamepadButtonsLastFrame[buttonIndex] == GLFW_PRESS;
         gamepadButtonsTriggered[buttonIndex] = (pressedNow && !pressedLast) ? GLFW_PRESS : GLFW_RELEASE;
+
+        if (gamepadButtonsTriggered[buttonIndex] == GLFW_PRESS) {
+            std::cout << "Gamepad button " << buttonIndex << " pressed" << std::endl;
+        }
     }
 
     for (int axisIndex = 0; axisIndex < GAMEPAD_AXIS_COUNT; ++axisIndex) {
