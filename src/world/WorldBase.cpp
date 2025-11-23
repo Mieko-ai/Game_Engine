@@ -193,7 +193,24 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
 
         auto &animationSet = world.animations.get(entity);
         auto &animState   = world.animation_states.get(entity);
-        auto &clip        = animationSet.clips[animState.currentClipName];
+
+        auto clipIt = animationSet.clips.find(animState.currentClipName);
+        if (clipIt == animationSet.clips.end() && !animationSet.defaultClipName.empty()) {
+            clipIt = animationSet.clips.find(animationSet.defaultClipName);
+            if (clipIt != animationSet.clips.end()) {
+                animState.currentClipName = animationSet.defaultClipName;
+                world.animation_states.insert_or_assign(entity, animState);
+            }
+        }
+
+        if (clipIt == animationSet.clips.end()) {
+            continue;
+        }
+
+        const auto &clip = clipIt->second;
+        if (clip.frameCount <= 0) {
+            continue;
+        }
 
         double fps            = clip.framesPerSecond;
         int frameCount        = clip.frameCount;
@@ -290,13 +307,13 @@ void WorldBase::renderFrame(RenderSync& renderSync) {
             const Mesh *meshRef = MeshLibrary::get(meshId);
             glBindVertexArray(meshRef->vao);
 
-            for (const auto& [textureId, instanceBucket] : textureBuckets) {
-                bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
+            for (const auto& [textureArrayId, instanceBucket] : textureBuckets) {
+                bool textureReady = textureArrayId != -1;
 
                 shader.setBool("uUseTexture", textureReady);
 
                 if (textureReady) {
-                    TextureManager::bindFromHandle(textureId, 0);
+                    TextureManager::bindTextureArray(textureArrayId, 0);
                 }
 
                 drawInstanced(instanceBucket.instances, meshRef);
@@ -407,7 +424,7 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
 
       //  const auto& transformComponent   = world.transforms.get(entityId);
         const auto& meshKey              = world.mesh_key.get(entityId);
-        int textureId = -1;
+        int textureArrayId = -1;
 
         bool hasTextureHandle = world.texture_handle.has(entityId);
         bool hasUseTextureComponent = world.useTextures.has(entityId);
@@ -417,7 +434,10 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
         if (hasTextureHandle && useTextureFlag) {
             const auto& textureHandle = world.texture_handle.get(entityId);
             if (TextureManager::isTextureReady(textureHandle.handle)) {
-                textureId = textureHandle.handle;
+                textureArrayId     = TextureManager::getTextureIDFromHandle(textureHandle.handle);
+                if (textureArrayId < 0) {
+                    continue;
+                }
             }
         }
 
@@ -434,7 +454,7 @@ void WorldBase::buildSnapshot(ecs::World_Entities& world, RenderSync& renderSync
 
         auto& shaderBucket  = writeSnapshot.shaderBuckets[shaderId];
         auto& meshBucket    = shaderBucket[meshId];
-        auto& textureBucket = meshBucket[textureId];
+        auto& textureBucket = meshBucket[textureArrayId];
 
         textureBucket.instances.push_back(instanceData);
 
