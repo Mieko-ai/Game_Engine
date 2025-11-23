@@ -4,6 +4,7 @@
 #include <memory>
 #include <map>
 #include <utility>
+#include <atomic>
 
 #include "core/Gameloop.h"
 #include "core/Shader.h"
@@ -42,6 +43,7 @@ struct RenderSnapshot {
 struct RenderSync {
     RenderSnapshot snapshots[2];
     std::atomic<int> currentReadIndex {0};  // welche der Renderer benutzt
+    std::atomic<int> renderInUseIndex {-1};  // welcher Snapshot wird gerade gerendert
 };
 
 
