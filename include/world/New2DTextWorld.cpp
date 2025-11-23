@@ -31,6 +31,8 @@ New2DTextWorld::New2DTextWorld(World_Entities &world, Loaderloop &loader, Window
     world.colors.insert(newPlayer, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
 
 
+
+
     for (int i = 0; i < 5; ++i) {
         glm::vec3 pos = glm::vec3(0);
         int attempts = 0;
@@ -48,15 +50,16 @@ New2DTextWorld::New2DTextWorld(World_Entities &world, Loaderloop &loader, Window
         req.entityId = newObj;
         req.path = "assets/objekte/smily.style";
 
-        Entity_Loader loader;
-        GpuLoadRequest gpu = loader.loadEntity(req, world);
-        GpuWorldUpdate gpuUpdate = loader.loadGpuEntity(gpu);
-        loader.applyGpuUpdate(gpuUpdate, world);
+        GpuLoadRequest gpu = enty_loader.loadEntity(req, world);
+        GpuWorldUpdate gpuUpdate = enty_loader.loadGpuEntity(gpu);
+        enty_loader.applyGpuUpdate(gpuUpdate, world);
 
         world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
         world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
         world.colors.insert(newObj, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
+
     }
+
 }
 
 void New2DTextWorld::update(float deltaTime) {
@@ -131,6 +134,7 @@ void New2DTextWorld::playerMovement() {
     }
 
     world.transforms.get(player).position += glm::vec3(movementDirection.x, 0, 0) * speed;
+
 }
 
 

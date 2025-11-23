@@ -1,0 +1,10 @@
+name: target;
+size: 3;
+mesh: quad;
+useTexture: true;
+color: #FFFFFFFF;
+texturePath: assets/textures/img.png;
+textureWidth: 512;
+textureHeight: 512;
+textureFrameCount: 1;
+

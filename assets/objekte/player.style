@@ -3,7 +3,7 @@ size: 8;
 scale.x: 8;
 mesh: quad;
 useTexture: true;
-color: #FFFFFFFF;
+color: #00FFFFFF;
 texturePath: assets/resources/img_3.png;
 textureWidth: 96;
 textureHeight: 64;

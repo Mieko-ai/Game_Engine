@@ -37,35 +37,68 @@ bool InputManager::isKeyHeld(int keycode) {
     // return state of key down + lastframe
     return keyDown[keycode];
 }
-
 glm::vec2 InputManager::getDirectionalInput() {
+    // Wir starten mit der zuletzt aufgelösten Richtung
+    glm::vec2 movementDirection = lastResolvedDirection;
 
-    // Richtung initialisieren (0 = keine Bewegung)
-    glm::vec2 movementDirection(0.0f, 0.0f);
+    const bool isForwardHeld   = isKeyHeld(static_cast<int>(key::FORWARD));
+    const bool isBackwardHeld  = isKeyHeld(static_cast<int>(key::BACKWARD));
+    const bool isRightHeld     = isKeyHeld(static_cast<int>(key::RIGHT));
+    const bool isLeftHeld      = isKeyHeld(static_cast<int>(key::LEFT));
 
-    // Eingaben sammeln
-    if (isKeyHeld(static_cast<int>(key::FORWARD))) {
-        movementDirection.y += 1.0f;
+    const bool isForwardPressedThisFrame  = isKeyPressed(static_cast<int>(key::FORWARD));
+    const bool isBackwardPressedThisFrame = isKeyPressed(static_cast<int>(key::BACKWARD));
+    const bool isRightPressedThisFrame    = isKeyPressed(static_cast<int>(key::RIGHT));
+    const bool isLeftPressedThisFrame     = isKeyPressed(static_cast<int>(key::LEFT));
+
+    // ---------- Vertikale Achse (W / S) ----------
+    if (isForwardHeld && !isBackwardHeld) {
+        // Nur vorwärts gedrückt
+        movementDirection.y = 1.0f;
+    } else if (!isForwardHeld && isBackwardHeld) {
+        // Nur rückwärts gedrückt
+        movementDirection.y = -1.0f;
+    } else if (isForwardHeld && isBackwardHeld) {
+        // Beide gehalten → letzte Taste gewinnt
+        if (isForwardPressedThisFrame) {
+            movementDirection.y = 1.0f;   // W wurde zuletzt gedrückt
+        } else if (isBackwardPressedThisFrame) {
+            movementDirection.y = -1.0f;  // S wurde zuletzt gedrückt
+        } else {
+            // Keine neue von beiden in diesem Frame gedrückt
+            // → bisherige Richtung beibehalten ODER neutralisieren
+            // Hier: beibehalten, damit "letzte Taste" erhalten bleibt
+        }
+    } else {
+        // Keine der beiden gedrückt
+        movementDirection.y = 0.0f;
     }
 
-    if (isKeyHeld(static_cast<int>(key::BACKWARD))) {
-        movementDirection.y -= 1.0f;
+    // ---------- Horizontale Achse (A / D) ----------
+    if (isRightHeld && !isLeftHeld) {
+        movementDirection.x = 1.0f;
+    } else if (!isRightHeld && isLeftHeld) {
+        movementDirection.x = -1.0f;
+    } else if (isRightHeld && isLeftHeld) {
+        if (isRightPressedThisFrame) {
+            movementDirection.x = 1.0f;   // D zuletzt gedrückt
+        } else if (isLeftPressedThisFrame) {
+            movementDirection.x = -1.0f;  // A zuletzt gedrückt
+        } else {
+            // Beide gehalten, aber keine neue Kante → alte Richtung behalten
+        }
+    } else {
+        movementDirection.x = 0.0f;
     }
 
-    if (isKeyHeld(static_cast<int>(key::RIGHT))) {
-        movementDirection.x += 1.0f;
-    }
-
-    if (isKeyHeld(static_cast<int>(key::LEFT))) {
-        movementDirection.x -= 1.0f;
-    }
-
-    // Diagonalbewegung verhindern (normalize, aber NUR wenn Länge > 1)
-    // Normalisiert auf (ungefähr) 1 → gleiche Geschwindigkeit wie geradeaus
-    float length = glm::length(movementDirection);
-    if (length > 1.0f) {
+    // Diagonale normalisieren, damit Geschwindigkeit gleich bleibt
+    float currentLength = glm::length(movementDirection);
+    if (currentLength > 1.0f) {
         movementDirection = glm::normalize(movementDirection);
     }
+
+    // Für das nächste Frame speichern (für das "last wins"-Verhalten)
+    lastResolvedDirection = movementDirection;
 
     return movementDirection;
 }
