@@ -49,11 +49,13 @@ namespace {
 #endif
 
 
-WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) : world(world), loaderloop_(loader),
-    shader(
-        "assets/shaders/vertex_shader.glsl",
-        "assets/shaders/fragment_shader.glsl"),
-    window(window), inputManager(window) {
+WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) :
+    world(world),
+    loaderloop_(loader),
+    Entity_shader("assets/shaders/vertex_shader.glsl","assets/shaders/fragment_shader.glsl"),
+    Glowing_shader("assets/shaders/vertex_shader.glsl","assets/shaders/outlineColor_framentShader.glsl"),
+    window(window),
+    inputManager(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
     camera = Camera(glm::vec3(0, 20, 80));
@@ -81,9 +83,7 @@ void WorldBase::startUpdateLoop() {
 }
 
 
-
 void WorldBase::update(float deltaTime) {
-
     // daten im ecs richtig einbinden
     loaderloop_.take_ready_cpu(readyCpuResults_);
     std::vector<GpuWorldUpdate> gpuApplyUpdates;
@@ -282,22 +282,25 @@ void WorldBase::drawBatch(
 
 // Haupt-Render-Funktion
 void WorldBase::renderAllEntities(double deltaTime) {
-    renderFrame(gRenderSync);
+
+    renderFrame(gRenderSync);          // normale Szene
+
+//    renderFrameBigger(gRenderSync);    // dieselben Meshes, aber größer + anderer Shader
+
+
 }
 
 void WorldBase::renderFrame(RenderSync &renderSync) {
-
-
     int readIndex = renderSync.currentReadIndex.load(std::memory_order_acquire);
     renderSync.renderInUseIndex.store(readIndex, std::memory_order_release);
     const RenderSnapshot &snapshotForRender = renderSync.snapshots[readIndex];
 
 
     for (const auto &[shaderId, meshBuckets]: snapshotForRender.shaderBuckets) {
-        shader.use();
+        Entity_shader.use();
 
 
-        int texLoc = glGetUniformLocation(shader.ID, "uTexArray");
+        int texLoc = glGetUniformLocation(Entity_shader.ID, "uTexArray");
         glUniform1i(texLoc, 0);
 
 
@@ -306,7 +309,7 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
         glm::mat4 view = camera.GetViewMatrix();
         glm::mat4 viewProj = projection * view;
 
-        shader.setMat4("uViewProj", viewProj);
+        Entity_shader.setMat4("uViewProj", viewProj);
 
 
         for (const auto &[meshId, textureBuckets]: meshBuckets) {
@@ -319,7 +322,7 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
             for (const auto &[textureId, instanceBucket]: textureBuckets) {
                 bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
 
-                shader.setBool("uUseTexture", textureReady);
+                Entity_shader.setBool("uUseTexture", textureReady);
 
                 if (textureReady) {
                     TextureManager::bindFromHandle(textureId, 0);
@@ -328,7 +331,66 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
                 //       std::cout << "TextureLayer: " << instanceBucket.instances[0].textureLayer << std::endl;
                 drawInstanced(instanceBucket.instances, meshRef);
             }
-       }
+        }
+    }
+    renderSync.renderInUseIndex.store(-1, std::memory_order_release);
+}
+
+
+void WorldBase::renderFrameBigger(RenderSync &renderSync) {
+    int readIndex = renderSync.currentReadIndex.load(std::memory_order_acquire);
+    renderSync.renderInUseIndex.store(readIndex, std::memory_order_release);
+    const RenderSnapshot &snapshotForRender = renderSync.snapshots[readIndex];
+
+
+    for (const auto &[shaderId, meshBuckets]: snapshotForRender.shaderBuckets) {
+        Glowing_shader.use();
+
+        Glowing_shader.setVec3("outlineColorIN" , glm::vec3(1.0f, 1.0f, 1.0f));
+
+        int texLoc = glGetUniformLocation(Glowing_shader.ID, "uTexArray");
+        glUniform1i(texLoc, 0);
+
+
+        // ViewProj vorbereiten
+        glm::mat4 projection = window->getProjektion();
+        glm::mat4 view = camera.GetViewMatrix();
+        glm::mat4 viewProj = projection * view;
+
+        Glowing_shader.setMat4("uViewProj", viewProj);
+
+
+        for (const auto &[meshId, textureBuckets]: meshBuckets) {
+            const Mesh *meshRef = MeshLibrary::get(meshId);
+            if (!meshRef) {
+                continue;
+            }
+            glBindVertexArray(meshRef->vao);
+
+            for (const auto &[textureId, instanceBucket]: textureBuckets) {
+                bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
+
+                Glowing_shader.setBool("uUseTexture", textureReady);
+
+                if (textureReady) {
+                    TextureManager::bindFromHandle(textureId, 0);
+                }
+
+                // Instanzen WIRKLICH ändern (Referenz, nicht Kopie!)
+                // Kopie
+                std::vector<Instance3D> scaledInstances = instanceBucket.instances;
+                for (auto &instance: scaledInstances) {
+                    instance.scaleX *= 1.1f;
+                    instance.scaleY *= 1.1f;
+                    instance.scaleZ *= 1.1f;
+                }
+
+
+                // Jetzt MUSST du den Instancing Buffer updaten, sonst sieht die GPU die Änderungen nicht.
+
+                drawInstanced(scaledInstances, meshRef);
+            }
+        }
     }
     renderSync.renderInUseIndex.store(-1, std::memory_order_release);
 }
@@ -473,14 +535,14 @@ void WorldBase::buildSnapshot(ecs::World_Entities &world, RenderSync &renderSync
 
 
 void WorldBase::renderallEntitiesOld() {
-    shader.use();
+    Entity_shader.use();
 
     // ViewProj vorbereiten
     glm::mat4 projection = window->getProjektion();
     glm::mat4 view = camera.GetViewMatrix();
     glm::mat4 viewProj = projection * view;
 
-    shader.setMat4("uViewProj", viewProj);
+    Entity_shader.setMat4("uViewProj", viewProj);
 
     // Alle Meshes durchgehen
     const std::vector<Mesh> &allMeshes = MeshLibrary::getMeshes();
@@ -541,13 +603,13 @@ void WorldBase::renderallEntitiesOld() {
                 untexturedInstanceBuffer.push_back(instanceData);
             }
 
-            shader.setBool("uUseTexture", false);
+            Entity_shader.setBool("uUseTexture", false);
             //   std::cout << "Gezeichnet werder Anzahl entities: " << untexturedInstanceBuffer.size() << "\n";
             drawBatch(meshRef, untexturedInstanceBuffer);
         }
 
         // 3. Dann texturierte Entities gruppiert pro textureID
-        shader.setBool("uUseTexture", true);
+        Entity_shader.setBool("uUseTexture", true);
 
         for (auto &pairTextureList: texturedEntitiesByID) {
             int textureID = pairTextureList.first;

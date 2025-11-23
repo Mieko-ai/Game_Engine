@@ -85,6 +85,8 @@ public:
     virtual void renderAllEntities(double deltaTime); // oder ohne virtual
     void renderFrame(RenderSync &renderSync);
 
+    void renderFrameBigger(RenderSync &renderSync);
+
     void drawInstanced(const std::vector<Instance3D> &instanceBuffer, const Mesh *meshRef);
 
     void bindMesh(MeshID mesh_id);
@@ -109,7 +111,9 @@ protected:
     World_Entities &world;
     Loaderloop &loaderloop_;
 
-    Shader shader;
+    Shader Entity_shader;
+    Shader Glowing_shader;
+
     Camera camera;
     std::unique_ptr<Gameloop> updateLoop; // Update-Schleife für diese Welt
 
