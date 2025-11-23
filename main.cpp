@@ -74,6 +74,10 @@ int main() {
     glDepthFunc(GL_LESS);
     glDisable(GL_CULL_FACE);
 
+    glEnable(GL_STENCIL_TEST);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+
+
 
     double last = glfwGetTime();
 
@@ -118,8 +122,9 @@ int main() {
         double ms = deltaTime * 1000.0;
         //    printf("Framezeit: %.3f ms (%.1f FPS)\n", ms, 1.0/deltaTime);
 
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
+
 
         //Rendering der Welt die gerade aktive ist
         if (currentUserWorld) {
