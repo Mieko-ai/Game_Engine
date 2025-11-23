@@ -4,6 +4,7 @@
 #include "world/WorldBase.h"
 #include "world/Chunk.h"
 #include <iostream>
+#include <thread>
 
 #include "core/Window.h"
 #include "glm/fwd.hpp"
@@ -288,6 +289,7 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
 
 
     int readIndex = renderSync.currentReadIndex.load(std::memory_order_acquire);
+    renderSync.renderInUseIndex.store(readIndex, std::memory_order_release);
     const RenderSnapshot &snapshotForRender = renderSync.snapshots[readIndex];
 
 
@@ -309,7 +311,9 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
 
         for (const auto &[meshId, textureBuckets]: meshBuckets) {
             const Mesh *meshRef = MeshLibrary::get(meshId);
-            if (!meshRef) return;
+            if (!meshRef) {
+                continue;
+            }
             glBindVertexArray(meshRef->vao);
 
             for (const auto &[textureId, instanceBucket]: textureBuckets) {
@@ -327,6 +331,7 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
             }
        }
     }
+    renderSync.renderInUseIndex.store(-1, std::memory_order_release);
 }
 
 
@@ -405,6 +410,10 @@ glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
 void WorldBase::buildSnapshot(ecs::World_Entities &world, RenderSync &renderSync, double deltaTime) {
     int currentReadIndex = renderSync.currentReadIndex.load(std::memory_order_acquire);
     int writeIndex = 1 - currentReadIndex; // anderen Buffer nehmen
+
+    while (renderSync.renderInUseIndex.load(std::memory_order_acquire) == writeIndex) {
+        std::this_thread::yield();
+    }
 
     RenderSnapshot &writeSnapshot = renderSync.snapshots[writeIndex];
     writeSnapshot.shaderBuckets.clear();
