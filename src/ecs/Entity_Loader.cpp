@@ -137,16 +137,21 @@ void Entity_Loader::applyGpuUpdate(const GpuWorldUpdate& update, World_Entities&
         }
     );
 
-    world_entities_ptr.animations.insert(
-        update.entityId,
-        update.animationSet
-    );
+    const bool hasAnimations = !update.animationSet.clips.empty()
+                               && !update.animationSet.defaultClipName.empty();
 
-    world_entities_ptr.animation_states.insert(update.entityId,
-                                               ecs::AnimationStateComponent{
-                                                "idle", 0
-                                            }
-    );
+    if (hasAnimations) {
+        world_entities_ptr.animations.insert(
+            update.entityId,
+            update.animationSet
+        );
+
+        world_entities_ptr.animation_states.insert(update.entityId,
+                                                   ecs::AnimationStateComponent{
+                                                       update.animationSet.defaultClipName, 0
+                                                   }
+        );
+    }
 }
 
 GpuLoadRequest Entity_Loader::loadEntity(LoadRequest request, World_Entities &world_entities_ptr) {
