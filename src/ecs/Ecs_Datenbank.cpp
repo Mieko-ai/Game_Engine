@@ -1,11 +1,11 @@
-#include "ecs/World_Entities.h"
+#include "ecs/Ecs_Datenbank.h"
 
 namespace ecs {
-    void World_Entities::addForce(Entity e, const glm::vec3 &f) {
+    void Ecs_Datenbank::addForce(Entity e, const glm::vec3 &f) {
         if (auto* rb = rigidbodies.try_get(e, "1")) rb->forceAccum += f;
     }
 
-    void World_Entities::removeEntity(Entity e) {
+    void Ecs_Datenbank::removeEntity(Entity e) {
         auto lock = lockForWrite();
         names.remove(e);
         transforms.remove(e);
@@ -18,12 +18,43 @@ namespace ecs {
         shader_key.remove(e);
         texture_handle.remove(e);
         colliders.remove(e);
-        shader_key.remove(e);
-        texture_handle.remove(e);
         entityManager.destroyEntity(e);
 
     }
+    void Ecs_Datenbank::destroyEntity(Entity entityToDestroy) {
+        removeEntityFrom(entityToDestroy,
+        names,
+        transforms,
+        rigidbodies,
+        useTextures,
+        animations,
+        animation_states,
+        colors,
+        mesh_key,
+        shader_key,
+        texture_handle,
+        colliders
+        );
+        entityManager.destroyEntity(entityToDestroy);
 
+    }
+
+    void Ecs_Datenbank::duplicateEntity(Entity entityID, Entity duplicateOf) {
+        duplicate(entityID, duplicateOf,
+        names,
+        transforms,
+        rigidbodies,
+        useTextures,
+        animations,
+        animation_states,
+        colors,
+        mesh_key,
+        shader_key,
+        texture_handle,
+        colliders
+        );
+
+    }
     //
     // void EntityData::assignMesh(Entity entityId, const MeshKey& meshKey) {
     //     // 1) Dedup: Hole/erzeuge Handle für MeshKey

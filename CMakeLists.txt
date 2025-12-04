@@ -34,6 +34,9 @@ include_directories(${CMAKE_SOURCE_DIR}/lib/stb)
 # ----------------------------
 include_directories(${CMAKE_SOURCE_DIR}/include)
 
+#Magic enum
+include_directories(${CMAKE_SOURCE_DIR}/lib/magic_enum)
+
 # ----------------------------
 # Quellcode-Dateien sammeln
 # ----------------------------
@@ -48,6 +51,8 @@ ${CMAKE_SOURCE_DIR}/include/core/*.h
 ${CMAKE_SOURCE_DIR}/include/Input/*.h
 ${CMAKE_SOURCE_DIR}/include/Game.h
 )
+
+
 
 # ----------------------------
 # Executable
@@ -68,8 +73,8 @@ src/world/WorldBase.cpp
         "include/Resource Manager/MeshLibrary.h"
         include/ecs/SparseSet.h
         trash/SheredPool.h
-        src/ecs/World_Entities.cpp
-        include/ecs/World_Entities.h
+        src/ecs/Ecs_Datenbank.cpp
+        include/ecs/Ecs_Datenbank.h
         src/world/Overworld.cpp
         include/world/Overworld.h
         include/core/Camera.h
@@ -94,6 +99,9 @@ src/world/WorldBase.cpp
         "include/Resource Manager/InputManager.h"
         include/world/New2DTextWorld.cpp
         include/world/New2DTextWorld.h
+        "src/Resource Manager/ShaderLibary.cpp"
+        "include/Resource Manager/ShaderLibary.h"
+        include/core/Collider.h
 
 
 )

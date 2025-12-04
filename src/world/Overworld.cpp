@@ -19,7 +19,7 @@
 
 using namespace ecs;
 
-Overworld::Overworld(World_Entities &world, Loaderloop &loader,
+Overworld::Overworld(Ecs_Datenbank &world, Loaderloop &loader,
                      Window *window) : WorldBase(world, loader,
                                                  window){
     glm::vec3 pos = glm::vec3(0, 30, 0);
@@ -41,7 +41,7 @@ Overworld::Overworld(World_Entities &world, Loaderloop &loader,
     world.animation_states.insert_or_assign(newPlayer, AnimationStateComponent{"idle", 0});
     world.colors.insert(newPlayer, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
 
-    for (int i = 0; i < 100; ++i) {
+    for (int i = 0; i < 100000; ++i) {
         glm::vec2 bigRandPos = randomPositionAround(glm::vec3(0, 30, 0), 30.0f);
         glm::vec2 localRandPos = randomPositionAround(bigRandPos, 30.0f);
         glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
@@ -50,7 +50,7 @@ Overworld::Overworld(World_Entities &world, Loaderloop &loader,
         LoadRequest req;
         req.position = pos;
         req.entityId = newObj;
-        req.path = "assets/objekte/smily.style";
+        req.path = "assets/objekte/player.style";
 
         Entity_Loader loader;
         GpuLoadRequest gpu = loader.loadEntity(req, world);

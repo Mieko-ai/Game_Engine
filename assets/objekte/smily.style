@@ -1,5 +1,6 @@
 name: target;
 size: 5;
+shader: ENTITY_SHADER;
 mesh: quad;
 useTexture: true;
 color: #FFFFFFFF;

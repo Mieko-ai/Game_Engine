@@ -11,9 +11,10 @@
 #include "../core/Loaderloop.h"
 #include "core/Window.h"
 #include "../core/Camera.h"
-#include "ecs/World_Entities.h"
+#include "ecs/Ecs_Datenbank.h"
 #include "../ecs/EntityManager.h"
 #include "Resource Manager/InputManager.h"
+#include "Resource Manager/ShaderLibary.h"
 
 
 using namespace ecs;
@@ -32,7 +33,7 @@ struct InstanceBucket {
 
 using TextureBuckets  = std::unordered_map<int, InstanceBucket>;
 using MeshBuckets     = std::unordered_map<MeshID, TextureBuckets>;
-using ShaderBuckets   = std::unordered_map<int, MeshBuckets>;
+using ShaderBuckets   = std::unordered_map<ShaderType, MeshBuckets>;
 
 struct RenderSnapshot {
     ShaderBuckets shaderBuckets;
@@ -50,7 +51,7 @@ struct RenderSync {
 
 class WorldBase {
 public:
-    WorldBase(World_Entities &world, Loaderloop &loader, Window *window);
+    WorldBase(Ecs_Datenbank &world, Loaderloop &loader, Window *window);
 
     void stop();
 
@@ -66,7 +67,7 @@ public:
     void startUpdateLoop();
     void physik(float delta_time, Entity entity);
     virtual void update(float deltaTime);
-    bool buildInstanceForEntity(ecs::Entity entity, Instance3D &outInstance, const World_Entities &world);
+    bool buildInstanceForEntity(ecs::Entity entity, Instance3D &outInstance, const Ecs_Datenbank &world);
 
     void updateAllAnimationsAndApply(double deltaTime);
 
@@ -96,7 +97,7 @@ public:
 
     glm::vec2 getEntityScreenPosition(Entity);
 
-    void buildSnapshot(ecs::World_Entities &world, RenderSync &renderSync, double deltaTime);
+    void buildSnapshot(ecs::Ecs_Datenbank &world, RenderSync &renderSync, double deltaTime);
 
     void renderallEntitiesOld();
 
@@ -108,7 +109,7 @@ protected:
     RenderSync gRenderSync;
 
 
-    World_Entities &world;
+    Ecs_Datenbank &world;
     Loaderloop &loaderloop_;
 
     Shader Entity_shader;

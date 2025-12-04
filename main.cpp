@@ -5,11 +5,12 @@
 #include "include/Resource Manager/TextureManager.h"
 #include "core/Window.h"
 
-#include "ecs/World_Entities.h"
+#include "ecs/Ecs_Datenbank.h"
 #include "world/Overworld.h"
 
 #include <vector>
 
+#include "Resource Manager/ShaderLibary.h"
 #include "world/New2DTextWorld.h"
 
 
@@ -56,9 +57,9 @@ int main() {
     //
 
     TextureManager::init();
-
-    World_Entities world_entities;
-    Loaderloop loader(std::numeric_limits<size_t>::max()); // <-- unlimited laodrequest
+    ShaderLibrary::init();
+    Ecs_Datenbank world_entities;
+    Loaderloop loader(std::numeric_limits<size_t>::max());
 
 
     // Konkrete Welt erzeugen – muss die gesamte Render-Schleife überleben
@@ -94,8 +95,6 @@ int main() {
     // 2. Mesh-/GPU-Entity-Jobs
     loader.requestGpuQueue_.drain_into(gpuRequests);
 
-    bool wasSpawnKeyDownLastFrame = false;
-
     while (!gpuRequests.empty()) {
         TextureManager::processPendingUploads();
         for (const auto &data: gpuRequests) {
@@ -117,10 +116,6 @@ int main() {
         double now = glfwGetTime();
         double deltaTime = now - last; // vergangene Zeit in Sekunden
         last = now;
-
-        // DeltaTime messen
-        double ms = deltaTime * 1000.0;
-        //    printf("Framezeit: %.3f ms (%.1f FPS)\n", ms, 1.0/deltaTime);
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);

@@ -7,6 +7,7 @@
 
 #include "../Resource Manager/MeshLibrary.h"
 #include "EntityManager.h"
+#include "Resource Manager/ShaderLibary.h"
 
 
 namespace ecs {
@@ -39,7 +40,7 @@ namespace ecs {
     };
 
     struct ShaderId {
-        int value;
+        ShaderType value;
     };
 
     struct TextureComponent {
@@ -60,7 +61,7 @@ namespace ecs {
     };
 
     struct ShapeKey {
-        enum class Type { Box, Sphere, Capsule, Custom };
+        enum class Type { Box, Sphere, Composite, Convex };
 
         Type type;
         glm::vec3 params; // Parameter (z.B. Halbextents bei Box)
@@ -70,7 +71,7 @@ namespace ecs {
     };
 
     // Kollisions-Komponente: verweist nur über Handle auf die geteilte Form
-    struct Collider {
+    struct Collider_key {
         ShapeKey shape;
         glm::vec3 localOffset{0.0f}; // einfacher Versatz
     };
@@ -84,6 +85,7 @@ namespace ecs {
         glm::vec3 velocity{0.0f};
         glm::vec3 forceAccum{0.0f}; // pro Schritt gesammelte Kräfte
 
+        bool isGrounded = false;
         static Rigidbody Dynamic(float m = 1.0f) {
             Rigidbody rb;
             rb.mass = m;

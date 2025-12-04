@@ -7,7 +7,7 @@
 #include "WorldBase.h"
 #include "core/Shader.h"
 #include "../core/Camera.h"
-#include "ecs/World_Entities.h"
+#include "ecs/Ecs_Datenbank.h"
 #include "../ecs/EntityManager.h"
 
 #include <atomic>
@@ -18,7 +18,7 @@
 class Overworld : public WorldBase {
     public:
 
-    Overworld(World_Entities &world, Loaderloop& loader, Window *window);
+    Overworld(Ecs_Datenbank &world, Loaderloop& loader, Window *window);
     ~Overworld() override;
 
 

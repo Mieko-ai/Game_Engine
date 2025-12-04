@@ -108,6 +108,11 @@ namespace ecs {
             return insert(entityId, std::move(component));
         }
 
+        void duplicate(Entity Insert_entityId, Entity duplicateOf) {
+            if (!has(duplicateOf)) return;
+            insert(Insert_entityId, get(duplicateOf));
+        }
+
         template<typename... Args>
         bool emplace(Entity entityId, Args &&... args) {
             if (has(entityId)) return false;
