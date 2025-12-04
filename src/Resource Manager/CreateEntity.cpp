@@ -5,15 +5,20 @@
 #include "../../include/Resource Manager/CreateEntity.h"
 
 #include "createScaleStyle.h"
+#include "magic_enum.hpp"
 #include "../../include/core/StyleParser.h"
-#include "ecs/World_Entities.h"
+#include "ecs/Ecs_Datenbank.h"
 #include "../../include/ecs/EntityManager.h"
 #include "../../include/Resource Manager/MeshLibrary.h"
 #include "../../include/Resource Manager/TextureManager.h"
 #include "Resource Manager/createAnimationStyle.h"
+#include "Resource Manager/ShaderLibary.h"
 
 
 using namespace ecs;
+
+
+
 
 StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &stylePath) {
     StylesheetResourses res;
@@ -23,6 +28,16 @@ StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &style
     // Mesh wählen
     if (auto meshName = StyleParser::get<std::string>(st, "mesh")) {
         res.meshname = meshName.value();
+    }
+
+    //    std::cout << "hello" << std::endl;
+    if (auto shaderID = StyleParser::get<std::string>(st, "shader")) {
+
+        // std::string -> ShaderType
+        auto shaderTypeOpt = magic_enum::enum_cast<ShaderType>(shaderID.value());
+      //  printf("ShaderType: %d\n", shaderTypeOpt.value_or(ShaderType::NONE)); // -> 1 (ShaderType::ENTITY_SHADER = 1,
+        res.shaderID = shaderTypeOpt.value_or(ShaderType::NONE);
+
     }
 
     //Textur laden:

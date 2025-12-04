@@ -29,6 +29,7 @@ void InputManager::processInput() {
     }
 
     pollGamepad(native);
+    checkConnected();
 }
 
 bool InputManager::isKeyPressed(int keycode) {
@@ -158,7 +159,7 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
         gamepadButtonsTriggered[buttonIndex] = (pressedNow && !pressedLast) ? GLFW_PRESS : GLFW_RELEASE;
 
         if (gamepadButtonsTriggered[buttonIndex] == GLFW_PRESS) {
-            //  std::cout << "Gamepad button " << buttonIndex << " pressed" << std::endl;
+              std::cout << "Gamepad button " << buttonIndex << " pressed" << std::endl;
         }
     }
 
@@ -200,6 +201,15 @@ bool InputManager::inputJumpTriggered() {
         return isGamepadButtonPressed(GLFW_GAMEPAD_BUTTON_B) || isKeyPressed(static_cast<int>(key::JUMP));
     }
     return isKeyPressed(static_cast<int>(key::JUMP));
+
+}
+
+bool InputManager::inputSprintTriggered() {
+    if (gamepadConnected) {
+        return isGamepadButtonHeld(GLFW_GAMEPAD_BUTTON_DPAD_UP) || isKeyHeld(static_cast<int>(key::SPRINT));
+    }
+    return isKeyHeld(static_cast<int>(key::SPRINT));
+
 
 }
 

@@ -1,6 +1,7 @@
 name: player;
 size: 8;
 scale.x: 8;
+shader: ENTITY_SHADER;
 mesh: quad;
 useTexture: true;
 color: #FFFFFFFF;
@@ -8,6 +9,7 @@ texturePath: assets/resources/img_3.png;
 textureWidth: 96;
 textureHeight: 64;
 textureFrameCount: 8;
+
 
 animation.idle.startFrame: 0;
 animation.idle.frameCount: 8;

@@ -20,7 +20,7 @@ struct LoadResult {
     StylesheetResourses loadedResources; // CPU-Daten
     glm::vec3 position;
 
-    ecs::Collider loadedCollider;
+    Collider loadedCollider;
     ecs::Rigidbody loadedRigidbody;
 
     std::string errorMsg;
@@ -51,17 +51,17 @@ struct GpuWorldUpdate {
 
 class Entity_Loader {
 public:
-    GpuLoadRequest loadEntity(LoadRequest request, ecs::World_Entities &world_entities_ptr);
+    GpuLoadRequest loadEntity(LoadRequest request, ecs::Ecs_Datenbank &world_entities_ptr);
 
-    void loadWholeEntity(LoadRequest request, ecs::World_Entities &world_entities);
+    void loadWholeEntity(LoadRequest request, ecs::Ecs_Datenbank &world_entities);
 
 
-    GpuLoadRequest insertCPUData(LoadResult result, ecs::World_Entities &world_entities_ptr);
+    GpuLoadRequest insertCPUData(LoadResult result, ecs::Ecs_Datenbank &world_entities_ptr);
 
     LoadResult loadCpuEntity(LoadRequest request);
 
     [[nodiscard]] GpuWorldUpdate loadGpuEntity(GpuLoadRequest request);
-    void applyGpuUpdate(const GpuWorldUpdate& update, ecs::World_Entities& world_entities_ptr);
+    void applyGpuUpdate(const GpuWorldUpdate& update, ecs::Ecs_Datenbank& world_entities_ptr);
 
 };
 

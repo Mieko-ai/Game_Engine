@@ -10,6 +10,7 @@
 #include "glm/fwd.hpp"
 #include "../../include/Resource Manager/MeshLibrary.h"
 #include "glm/ext/matrix_clip_space.hpp"
+#include "Resource Manager/ShaderLibary.h"
 
 
 #ifndef ENABLE_TEXTURE_DEBUG_LOGS
@@ -21,7 +22,7 @@ ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
 
 #if ENABLE_TEXTURE_DEBUG_LOGS
 namespace {
-    void logTextureDebugState(const ecs::World_Entities &world, ecs::Entity entity) {
+    void logTextureDebugState(const ecs::Ecs_Datenbank &world, ecs::Entity entity) {
         bool hasTextureComp = world.textures.has(entity);
         bool hasUseTextureFlag = world.useTextures.has(entity);
         bool hasHandle = world.texture_handle.has(entity);
@@ -49,7 +50,7 @@ namespace {
 #endif
 
 
-WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) :
+WorldBase::WorldBase(Ecs_Datenbank &world, Loaderloop &loader, Window *window) :
     world(world),
     loaderloop_(loader),
     Entity_shader("assets/shaders/vertex_shader.glsl","assets/shaders/fragment_shader.glsl"),
@@ -58,7 +59,7 @@ WorldBase::WorldBase(World_Entities &world, Loaderloop &loader, Window *window) 
     inputManager(window) {
     // Konstruktor: UpdateLoop bekommt Callback
     glEnable(GL_DEPTH_TEST); // einmalig
-    camera = Camera(glm::vec3(0, 20, 80));
+    camera = Camera(glm::vec3(0, 10, 80));
 }
 
 void WorldBase::stop() {
@@ -118,7 +119,7 @@ void WorldBase::update(float deltaTime) {
 bool WorldBase::buildInstanceForEntity(
     ecs::Entity entity,
     Instance3D &outInstance,
-    const World_Entities &world
+    const Ecs_Datenbank &world
 ) {
     // Default-Werte setzen, damit nichts uninitialisiert ist
     Instance3D instanceData{};
@@ -297,7 +298,14 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
 
 
     for (const auto &[shaderId, meshBuckets]: snapshotForRender.shaderBuckets) {
-        Entity_shader.use();
+
+
+        if (shaderId == ShaderType::NONE) {
+            continue;
+        }
+        Shader shader = ShaderLibrary::get(shaderId);
+        shader.use();
+     //   printf("ShaderID: %d\n", shaderId);
 
 
         int texLoc = glGetUniformLocation(Entity_shader.ID, "uTexArray");
@@ -309,7 +317,8 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
         glm::mat4 view = camera.GetViewMatrix();
         glm::mat4 viewProj = projection * view;
 
-        Entity_shader.setMat4("uViewProj", viewProj);
+        shader.setMat4("uViewProj", viewProj);
+        shader.setVec3("outlineColorIN" , glm::vec3(1.0f, 1.0f, 1.0f));
 
 
         for (const auto &[meshId, textureBuckets]: meshBuckets) {
@@ -322,7 +331,7 @@ void WorldBase::renderFrame(RenderSync &renderSync) {
             for (const auto &[textureId, instanceBucket]: textureBuckets) {
                 bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
 
-                Entity_shader.setBool("uUseTexture", textureReady);
+                shader.setBool("uUseTexture", textureReady);
 
                 if (textureReady) {
                     TextureManager::bindFromHandle(textureId, 0);
@@ -468,7 +477,7 @@ glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
     return glm::vec2(screenX, screenY);
 }
 
-void WorldBase::buildSnapshot(ecs::World_Entities &world, RenderSync &renderSync, double deltaTime) {
+void WorldBase::buildSnapshot(ecs::Ecs_Datenbank &world, RenderSync &renderSync, double deltaTime) {
     int currentReadIndex = renderSync.currentReadIndex.load(std::memory_order_acquire);
     int writeIndex = 1 - currentReadIndex; // anderen Buffer nehmen
 
@@ -521,7 +530,7 @@ void WorldBase::buildSnapshot(ecs::World_Entities &world, RenderSync &renderSync
             continue; // kein Transform -> skip
         }
 
-        int shaderId = shaderKey.value;
+        ShaderType shaderId = shaderKey.value;
         MeshID meshId = meshKey.value;
 
         auto &shaderBucket = writeSnapshot.shaderBuckets[shaderId];

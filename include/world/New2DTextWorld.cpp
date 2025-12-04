@@ -7,12 +7,34 @@
 #include <random>
 
 #include "PhysicsStep.h"
+#include "core/Camera.h"
+#include "core/Camera.h"
 
-New2DTextWorld::New2DTextWorld(World_Entities &world, Loaderloop &loader, Window *window) : WorldBase(
+struct GrappleState {
+    bool isGrappleActive = false;
+    glm::vec3 grappleVel = glm::vec3(0.0f);
+    glm::vec3 grapplePos = glm::vec3(0.0f);
+};
+
+GrappleState playerGrapple;
+
+Entity dirt;
+
+
+float restLength = 5; // beim Aufprall gespeichert
+float stiffness = 80.0f; // wie stark die Feder zieht (Hook Stärke)
+float dampingFactor = 8.0f; // wie stark “Geschwindigkeit entlang des Seils” gedämpft wird
+
+bool input = true;
+
+int grabbleEntity = 0;
+
+
+New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window *window) : WorldBase(
     world, loader, window) {
-    glm::vec3 pos = glm::vec3(0, 30, 0);
+    glm::vec3 pos = glm::vec3(0, 0, 0);
 
-
+    //SPieler
     auto newPlayer = world.entityManager.createEntity();
     LoadRequest req;
     req.position = pos;
@@ -25,14 +47,12 @@ New2DTextWorld::New2DTextWorld(World_Entities &world, Loaderloop &loader, Window
     enty_loader.applyGpuUpdate(gpuUpdate, world);
 
     player = newPlayer;
-    world.rigidbodies.insert_or_assign(newPlayer, Rigidbody::Dynamic());
-    world.rigidbodies.set(player).mass = 10.0f;
+    world.rigidbodies.insert(player, Rigidbody::Static());
+  //  world.rigidbodies.set(player).mass = 10.0f;
     world.animation_states.insert_or_assign(newPlayer, AnimationStateComponent{"idle", 0});
     world.colors.insert(newPlayer, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
 
-
-
-
+    //Fünf objs
     for (int i = 0; i < 5; ++i) {
         glm::vec3 pos = glm::vec3(0);
         int attempts = 0;
@@ -58,62 +78,137 @@ New2DTextWorld::New2DTextWorld(World_Entities &world, Loaderloop &loader, Window
         world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
         world.colors.insert(newObj, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
 
+        entities.push_back(newObj);
     }
 
+    Entity e = entities[0];
+    world.shader_key.set(e) = ShaderId{ShaderType::GLOWING_2D_SHADER};
+
+    // Dirt für collider test
+    pos = glm::vec3(0);
+    int attempts = 0;
+    const int maxAttempts = 50; // Safety-Net
+
+    while (pos.y <= 0.0f && attempts < maxAttempts) {
+        glm::vec2 randPos = randomPositionAround(glm::vec3(0, 30, 0), 30.0f);
+        pos = glm::vec3(randPos.x, randPos.y, 0.f);
+        attempts++;
+    }
+
+    auto newObj = world.entityManager.createEntity();
+    req;
+    req.position = pos;
+    req.entityId = newObj;
+    req.path = "assets/objekte/dirt.style";
+
+    gpu = enty_loader.loadEntity(req, world);
+    gpuUpdate = enty_loader.loadGpuEntity(gpu);
+    enty_loader.applyGpuUpdate(gpuUpdate, world);
+
+    world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
+    world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
+    world.colors.insert(newObj, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
+
+    // dirt als platform:
+
+    pos = glm::vec3(0);
+
+    newObj = world.entityManager.createEntity();
+    req;
+    req.position = pos;
+    req.entityId = newObj;
+    req.path = "assets/objekte/dirt.style";
+
+    gpu = enty_loader.loadEntity(req, world);
+    gpuUpdate = enty_loader.loadGpuEntity(gpu);
+    enty_loader.applyGpuUpdate(gpuUpdate, world);
+
+    world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
+    world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
+    world.colors.insert(newObj, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
+    world.transforms.set(newObj).scale = glm::vec3(6.0f);
+    dirt = newObj;
 }
 
 void New2DTextWorld::update(float deltaTime) {
     auto worldWriteLock = world.lockForWrite();
-    simulate(world, deltaTime);
+    //  simulate(world, deltaTime);
+    //   world.transforms.get(player).position += playerGrapple.grappleVel * deltaTime;
 
-    playerMovement();
-
+    //  DistanzConstraint();
+    playerMovement(deltaTime);
+    checkCollisionHere();
+    if (input) {
+        simulatePysiks(world, deltaTime);
+    }
     worldWriteLock.unlock();
     WorldBase::update(deltaTime);
 }
 
-void New2DTextWorld::playerMovement() {
+void New2DTextWorld::playerMovement(float deltatime) {
     //PLayerMovements
 
     auto &transform = world.transforms.get(player);
     auto &rigidbody = world.rigidbodies.get(player);
     // Kollision Boden
-    bool isGrounded = false;
 
 
     // Bodenhöhe in deinem Spiel (kann später collider-basierend sein)
     const float groundLevel = 0.0f;
 
 
-    // Kollision Boden
-    if (Collider *collider = world.colliders.try_get(player, "4")) {
-        const glm::vec3 scale = transform.scale; // oder (trans ? trans->scale : glm::vec3(1))
-        const ShapeKey &shape = collider->shape;
-        const glm::vec3 halfExt = shapeHalfExtents(shape, scale);
-
-        const float bottom = (transform.position + collider->localOffset).y - halfExt.y;
-        if (bottom <= 0.f) {
-            isGrounded = true;
-        }
-    }
-
-
     if (inputManager.isKeyPressed(GLFW_KEY_RIGHT_SHIFT)) {
-        world.addForce(player, glm::vec3(.0f, 2000.0f, 0.0f));
+        rigidbody.velocity.y = 40.0f;
     }
+
+    if (inputManager.isKeyPressed(GLFW_KEY_K)) {
+        Entity anchorEntity = entities[grabbleEntity];
+
+        glm::vec3 playerPosition = world.transforms.get(player).position;
+        glm::vec3 anchorPosition = world.transforms.get(anchorEntity).position;
+
+        playerGrapple.grapplePos = anchorPosition;
+        playerGrapple.isGrappleActive = true;
+        isPLayerAttached = true;
+
+        rigidbody.velocity = glm::vec3(0.0f);
+        input = false;
+        restLength = glm::length(anchorPosition - playerPosition); // Seillänge beim Schuss
+    }
+
+
+    if (inputManager.isKeyPressed(GLFW_KEY_LEFT)) {
+        world.shader_key.set(entities[grabbleEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
+        grabbleEntity--;
+        if (grabbleEntity < 0) grabbleEntity = entities.size() - 1;
+        world.shader_key.set(entities[grabbleEntity]) = ShaderId{ShaderType::GLOWING_2D_SHADER};
+    }
+    if (inputManager.isKeyPressed(GLFW_KEY_RIGHT)) {
+        world.shader_key.set(entities[grabbleEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
+        grabbleEntity++;
+        if (grabbleEntity >= entities.size()) grabbleEntity = 0;
+        world.shader_key.set(entities[grabbleEntity]) = ShaderId{ShaderType::GLOWING_2D_SHADER};
+    }
+    if (isPLayerAttached) {
+        printf("Spielerposition: %f %f %f\n", transform.position.x, transform.position.y, transform.position.z);
+        grappleLogic();
+    }
+    //   updateGrapple(deltatime);
     float speed = 0.5f;
 
 
     glm::vec2 movementDirection = inputManager.getDirectionalInput();
 
 
-    if (isGrounded) {
-        if (inputManager.inputJumpTriggered()) {
-            world.addForce(player, glm::vec3(.0f, 2000.0f, 0.0f));
+    if (rigidbody.isGrounded) {
+        if (inputManager.inputJumpTriggered() && input) {
+            std::cout << "Entity:" << player << " is grounded" << std::endl;
+            rigidbody.velocity.y += 150.0f;
         }
-        if (inputManager.isKeyHeld(static_cast<int>(key::SPRINT))) {
-            speed = 1.0f;
-        }
+    }
+
+    if (inputManager.inputSprintTriggered() && input) {
+        speed = 1.0f;
     }
     // kleine Toleranz, damit Floating-Point-Mist nicht nervt
     float epsilon = 0.3f;
@@ -132,9 +227,9 @@ void New2DTextWorld::playerMovement() {
             transform.scale.x = -std::abs(transform.scale.x);
         }
     }
-
-    world.transforms.get(player).position += glm::vec3(movementDirection.x, 0, 0) * speed;
-
+    if (input) {
+        world.transforms.get(player).position += glm::vec3(movementDirection.x, 0, 0) * speed;
+    }
 }
 
 
@@ -150,4 +245,137 @@ glm::vec2 New2DTextWorld::randomPositionAround(const glm::vec2 &center, float ra
         center.x + std::cos(angle) * r,
         center.y + std::sin(angle) * r
     };
+}
+
+// https://chatgpt.com/share/692b68ed-625c-800a-9cc8-393af0929d87
+
+void New2DTextWorld::updateGrapple(float deltaTime) {
+    auto &playerTransform = world.transforms.get(player);
+    auto &playerRigidbody = world.rigidbodies.get(player);
+
+    glm::vec3 playerPosition = playerTransform.position; // darf Kopie sein
+    glm::vec3 &playerVelocity = playerRigidbody.velocity; // REFERENZ!
+
+    glm::vec3 grapplePoint = playerGrapple.grapplePos;
+
+    glm::vec3 vectorToGrapple = grapplePoint - playerPosition;
+    float currentDistance = glm::length(vectorToGrapple);
+
+    if (!playerGrapple.isGrappleActive || currentDistance <= 0.0001f) {
+        return;
+    }
+
+    glm::vec3 directionToGrapple = vectorToGrapple / currentDistance; // sichere Normierung
+
+    float stretch = currentDistance - restLength;
+    if (stretch > 0.0f) {
+        float velocityAlongRope = glm::dot(playerVelocity, directionToGrapple);
+
+        glm::vec3 springForce = -stiffness * stretch * directionToGrapple;
+        glm::vec3 dampingForce = -dampingFactor * velocityAlongRope * directionToGrapple;
+
+        glm::vec3 totalHookForce = springForce + dampingForce;
+
+        glm::vec3 hookAcceleration = totalHookForce; // mass = 1 angenommen
+        playerVelocity += hookAcceleration * deltaTime; // wirkt jetzt WIRKLICH im Rigidbody
+    }
+}
+
+void New2DTextWorld::DistanzConstraint() {
+    if (!playerGrapple.isGrappleActive) return;
+
+    auto &playerTransform = world.transforms.get(player);
+    auto &playerRigidbody = world.rigidbodies.get(player);
+
+    glm::vec3 &playerPosition = playerTransform.position; // REFERENZ
+    glm::vec3 &playerVelocity = playerRigidbody.velocity; // REFERENZ
+    glm::vec3 grapplePoint = playerGrapple.grapplePos;
+
+    glm::vec3 vectorToGrapple = grapplePoint - playerPosition;
+    float currentDistance = glm::length(vectorToGrapple);
+
+    if (currentDistance <= 0.0001f) return;
+
+    glm::vec3 directionToGrapple = vectorToGrapple / currentDistance;
+
+    float maxRopeLength = 100.0f;
+    if (currentDistance > maxRopeLength) {
+        glm::vec3 correctedPosition = grapplePoint - directionToGrapple * maxRopeLength;
+        playerPosition = correctedPosition; // direkt zurück in Transform
+
+        float vAlongRope = glm::dot(playerVelocity, directionToGrapple);
+        if (vAlongRope > 0.0f) {
+            playerVelocity -= vAlongRope * directionToGrapple;
+        }
+    }
+}
+
+
+void New2DTextWorld::checkCollisionHere() {
+    Transformation transform = world.transforms.get(player);
+    glm::vec3 position = transform.position;
+    Collider collider = world.colliders.get(player);
+
+    Transformation dirtTransform = world.transforms.get(dirt);
+    glm::vec3 dirtPosition = dirtTransform.position;
+    Collider dirtCollider = world.colliders.get(dirt);
+
+
+    bool collided = ColliderLogic::checkCollision(dirtPosition, dirtCollider, position, collider);
+    if (collided) {
+        std::cout << "Player collided with dirt" << std::endl;
+    }
+}
+
+void New2DTextWorld::grappleLogic() {
+    float distance = glm::distance(playerGrapple.grapplePos, world.transforms.get(player).position);
+
+    glm::vec3 dir = (playerGrapple.grapplePos - world.transforms.get(player).position);
+
+    glm::vec3 normalizedDir = glm::normalize(dir);
+    if (distance > 5.0f) {
+        playerGrapple.grappleVel = normalizedDir * 150.0f;
+    } else {
+        playerGrapple.grappleVel = glm::vec3(0.0f);
+        world.rigidbodies.get(player).velocity = glm::vec3(0.0f);
+        isPLayerAttached = false;
+        input = true;
+    }
+}
+
+bool New2DTextWorld::isColliderCollidingWithWorldAtPosition(
+    const glm::vec3 &testPositionColliderOwner,
+    const Collider &selfCollider,
+    Ecs_Datenbank &world,
+    ecs::Entity selfEntityId
+) {
+    // Alle Entities, die einen Collider haben
+    std::vector<Entity> entitiesWithCollider = world.colliders.entities();
+
+    for (Entity otherEntityId: entitiesWithCollider) {
+        // Sich selbst ignorieren
+        if (otherEntityId == selfEntityId) {
+            continue;
+        }
+
+        const Collider *otherCollider = world.colliders.try_get(otherEntityId, "col");
+        if (!otherCollider) {
+            continue;
+        }
+
+        const ecs::Transformation *otherTransform = world.transforms.try_get(otherEntityId, "trans");
+        if (!otherTransform) {
+            continue;
+        }
+
+        glm::vec3 otherWorldPosition = otherTransform->position;
+
+        // Hier nutzen wir direkt deine zentrale Kollisionsfunktion
+        if (ColliderLogic::checkCollision(testPositionColliderOwner, selfCollider,
+                                          otherWorldPosition, *otherCollider)) {
+            return true;
+        }
+    }
+
+    return false;
 }
