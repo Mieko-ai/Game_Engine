@@ -132,15 +132,16 @@ New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window 
 
 void New2DTextWorld::update(float deltaTime) {
     auto worldWriteLock = world.lockForWrite();
+    previousPlayerPosition = world.transforms.get(player).position;
     //  simulate(world, deltaTime);
     //   world.transforms.get(player).position += playerGrapple.grappleVel * deltaTime;
 
     //  DistanzConstraint();
     playerMovement(deltaTime);
-    checkCollisionHere();
     if (input) {
         simulatePysiks(world, deltaTime);
     }
+    checkCollisionHere();
     worldWriteLock.unlock();
     WorldBase::update(deltaTime);
 }
@@ -312,18 +313,64 @@ void New2DTextWorld::DistanzConstraint() {
 
 
 void New2DTextWorld::checkCollisionHere() {
-    Transformation transform = world.transforms.get(player);
-    glm::vec3 position = transform.position;
-    Collider collider = world.colliders.get(player);
+    Transformation &transform = world.transforms.get(player);
+    Rigidbody *rigidbody = world.rigidbodies.try_get(player, "player rigidbody");
+    Collider *playerCollider = world.colliders.try_get(player, "player collider");
 
-    Transformation dirtTransform = world.transforms.get(dirt);
-    glm::vec3 dirtPosition = dirtTransform.position;
-    Collider dirtCollider = world.colliders.get(dirt);
+    if (!playerCollider) {
+        return;
+    }
 
+    auto collidesAt = [&](const glm::vec3 &position) {
+        return isColliderCollidingWithWorldAtPosition(position, *playerCollider, world, player);
+    };
 
-    bool collided = ColliderLogic::checkCollision(dirtPosition, dirtCollider, position, collider);
-    if (collided) {
-        std::cout << "Player collided with dirt" << std::endl;
+    glm::vec3 correctedPosition = transform.position;
+    bool hasCollision = collidesAt(correctedPosition);
+
+    if (hasCollision) {
+        // Versuche, die jeweilige Achse zurückzunehmen, um eine einfache Trennung zu erreichen.
+        glm::vec3 yResolved = glm::vec3(correctedPosition.x, previousPlayerPosition.y, correctedPosition.z);
+        if (!collidesAt(yResolved)) {
+            correctedPosition.y = previousPlayerPosition.y;
+            if (rigidbody) {
+                if (rigidbody->velocity.y < 0.0f) {
+                    rigidbody->isGrounded = true;
+                }
+                rigidbody->velocity.y = 0.0f;
+            }
+            hasCollision = collidesAt(correctedPosition);
+        }
+
+        if (hasCollision) {
+            glm::vec3 xResolved = glm::vec3(previousPlayerPosition.x, correctedPosition.y, correctedPosition.z);
+            if (!collidesAt(xResolved)) {
+                correctedPosition.x = previousPlayerPosition.x;
+                if (rigidbody) {
+                    rigidbody->velocity.x = 0.0f;
+                }
+                hasCollision = collidesAt(correctedPosition);
+            }
+        }
+
+        if (hasCollision) {
+            correctedPosition = previousPlayerPosition;
+            if (rigidbody) {
+                rigidbody->velocity = glm::vec3(0.0f);
+            }
+        }
+    }
+
+    transform.position = correctedPosition;
+
+    // Bodencheck: kleine Abfrage nach unten, ob wir stabil stehen
+    if (rigidbody && !rigidbody->isGrounded) {
+        glm::vec3 groundedTest = correctedPosition;
+        groundedTest.y -= 0.1f;
+        if (collidesAt(groundedTest)) {
+            rigidbody->isGrounded = true;
+            rigidbody->velocity.y = 0.0f;
+        }
     }
 }
 

@@ -47,6 +47,8 @@ private:
     bool isPLayerAttached = false;
     glm::vec3 AttachedDir;
 
+    glm::vec3 previousPlayerPosition = glm::vec3(0.0f);
+
     std::vector<Entity> entities;
 
 };
