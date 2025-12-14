@@ -5,6 +5,7 @@
 #ifndef GAME_ENVIROMENT_NEW2DTEXTWORLD_H
 #define GAME_ENVIROMENT_NEW2DTEXTWORLD_H
 #include "WorldBase.h"
+#include "../../Mods/Player.h"
 
 
 class New2DTextWorld : public WorldBase{
@@ -14,6 +15,8 @@ public:
     ~New2DTextWorld() override = default;
 
     void update(float deltaTime) override;
+
+    void changeTarget();
 
     void playerMovement(float deltatime);
 
@@ -27,7 +30,7 @@ private:
         Ecs_Datenbank &world,
         ecs::Entity selfEntityId
     );
-    ecs::Entity player = kInvalidEntity;
+//    ecs::Entity player = kInvalidEntity;
     glm::vec2 randomPositionAround(const glm::vec2 &center, float radius);
 
     void updateGrapple(float deltaTime);
@@ -44,6 +47,8 @@ private:
                                     float gravity);
 
 
+
+    Player player;
     bool isPLayerAttached = false;
     glm::vec3 AttachedDir;
 
