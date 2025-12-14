@@ -20,7 +20,7 @@ struct LoadResult {
     StylesheetResourses loadedResources; // CPU-Daten
     glm::vec3 position;
 
-    Collider loadedCollider;
+    ecs::Collider loadedCollider;
     ecs::Rigidbody loadedRigidbody;
 
     std::string errorMsg;

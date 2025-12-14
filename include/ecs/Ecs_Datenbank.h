@@ -6,8 +6,6 @@
 #include "SparseSet.h"
 #include <shared_mutex>
 
-#include "core/Collider.h"
-
 
 namespace ecs {
     class Ecs_Datenbank {

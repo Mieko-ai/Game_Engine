@@ -27,10 +27,6 @@ LoadResult Entity_Loader::loadCpuEntity(LoadRequest request) {
 
     //Todo Collider und Rigidbody von default entfernen
     //Collider / Rigidbody Default setzen
-    ShapeKey boxShape;
-    boxShape.type = ecs::ShapeKey::Type::Box;
-    boxShape.params = glm::vec3(0.5f); // half extents
-
     Collider collider;
     Box box{
         loadResult.loadedResources.scale,

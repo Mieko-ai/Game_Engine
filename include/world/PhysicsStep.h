@@ -6,7 +6,12 @@
 
 #include "ecs/Components.h"
 
+#include "ecs/Ecs_Datenbank.h"
+
+
+
 namespace ecs {
+/*
     inline glm::vec3 shapeHalfExtents(const ShapeKey &shape, const glm::vec3 &worldScale) {
         if (shape.type == ShapeKey::Type::Box) {
             return glm::abs(shape.params * worldScale);
@@ -16,7 +21,7 @@ namespace ecs {
             return glm::vec3(r);
         }
     }
-
+*/
     inline void simulate(Ecs_Datenbank &world, float deltaTime) {
         if (deltaTime <= 0.0f) return;
 
@@ -127,7 +132,7 @@ namespace ecs {
     bool isColliderCollidingWithWorldAtPosition(glm::vec3 vec, const Collider &collider, const Ecs_Datenbank &world,
                                                 Entity entity);
 
-    inline void simulatePysiks(Ecs_Datenbank &world, float deltaTime) {
+    inline void simulateGravity(Ecs_Datenbank &world, float deltaTime) {
         if (deltaTime <= 0.0f) return;
         const glm::vec3 gravity(0.0f, -150.0f, 0.0f);
         const float fallGravityMultiplier = 2.0f;
@@ -154,10 +159,16 @@ namespace ecs {
             }
 
             transform->position += rigidbody->velocity * deltaTime;
-            const float bottom = (transform->position + transform->scale).y - transform->scale.y/2;
 
 
 
         }
     }
+
+
+    inline void collisionStep(Ecs_Datenbank &world, float deltaTime) {
+        std::vector<Entity> entityHasCollider = world.colliders.entities(); // by value (Kopie der IDs)
+        
+    }
+
 } // namespace ecs
