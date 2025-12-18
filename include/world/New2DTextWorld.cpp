@@ -8,8 +8,8 @@
 
 #include "PhysicsStep.h"
 #include "core/Camera.h"
-
-
+#include "core/CollisionStep.h"
+#include "ecs/Systems/Physiks.h"
 
 
 Entity dirt;
@@ -76,6 +76,8 @@ New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window 
         pos = glm::vec3(randPos.x, randPos.y, 0.f);
         attempts++;
     }
+    {
+
     pos = glm::vec3(0, -20, 0);
 
     auto newObj = world.entityManager.createEntity();
@@ -90,9 +92,54 @@ New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window 
 
     world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
     world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
-    world.colors.insert(newObj, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
+    world.colors.insert(newObj, Color{glm::vec4(1.0f, 1.0f, 1.0f, 1.0f)});
     world.shader_key.insert_or_assign(newObj, ShaderId{ShaderType::GLOWING_2D_SHADER});
 
+    world.colliders.remove(newObj);
+    Collider collider;
+    auto scale = ecs_datenbank.transforms.get(newObj).scale;
+    scale.z = scale.x;
+    collider.boxes.push_back(Box{scale, glm::vec3(0)});
+    collider.colliderType = ColliderType::Solid;
+    collider.layer = LAYER_WALL;
+    collider.mask = LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENEMY;
+
+    world.colliders.insert_or_assign(newObj, collider);
+
+    std::cout << "Dirt: " << newObj << "\n";
+    }
+    {
+
+        pos = glm::vec3(5, -15, 0);
+
+        auto newObj = world.entityManager.createEntity();
+        req;
+        req.position = pos;
+        req.entityId = newObj;
+        req.path = "assets/objekte/dirt.style";
+
+        gpu = enty_loader.loadEntity(req, world);
+        gpuUpdate = enty_loader.loadGpuEntity(gpu);
+        enty_loader.applyGpuUpdate(gpuUpdate, world);
+
+        world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
+        world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
+        world.colors.insert(newObj, Color{glm::vec4(1.0f, 1.0f, 1.0f, 1.0f)});
+        world.shader_key.insert_or_assign(newObj, ShaderId{ShaderType::GLOWING_2D_SHADER});
+
+        world.colliders.remove(newObj);
+        Collider collider;
+        auto scale = ecs_datenbank.transforms.get(newObj).scale;
+        scale.z = scale.x;
+        collider.boxes.push_back(Box{scale, glm::vec3(0)});
+        collider.colliderType = ColliderType::Solid;
+        collider.layer = LAYER_WALL;
+        collider.mask = LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENEMY;
+
+        world.colliders.insert_or_assign(newObj, collider);
+
+        std::cout << "Dirt: " << newObj << "\n";
+    }
     // dirt als platform:
     /*
         pos = glm::vec3(-20,-30,0);
@@ -112,22 +159,22 @@ New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window 
         world.colors.insert(newObj, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
         world.transforms.set(newObj).scale = glm::vec3(6.0f);
         */
-    dirt = newObj;
 
     player.set_taget_entiy(entities[0]);
 }
 
 void New2DTextWorld::update(float deltaTime) {
-    auto worldWriteLock = world.lockForWrite();
-    previousPlayerPosition = world.transforms.get(player.player_entity()).position;
+    auto worldWriteLock = ecs_datenbank.lockForWrite();
+    previousPlayerPosition = ecs_datenbank.transforms.get(player.player_entity()).position;
     //  simulate(world, deltaTime);
 
 
     player.update(deltaTime, inputManager);
     changeTarget();
 
-    simulateGravity(world, deltaTime);
-//    checkCollisionHere(); //Tode Collision
+    collisionSystem(ecs_datenbank, deltaTime);
+    esc::physiks(ecs_datenbank);
+    simulateGravity(ecs_datenbank, deltaTime);
     worldWriteLock.unlock();
     WorldBase::update(deltaTime);
 }
@@ -135,17 +182,17 @@ void New2DTextWorld::update(float deltaTime) {
 
 
 void New2DTextWorld::changeTarget() {
-    if (inputManager.isKeyPressed(GLFW_KEY_LEFT)) {
-        world.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
+    if (inputManager.inputTriggered(GLFW_KEY_LEFT, GLFW_GAMEPAD_BUTTON_DPAD_LEFT)) {
+        ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
         targetEntity--;
         if (targetEntity < 0) targetEntity = entities.size() - 1;
-        world.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::GLOWING_2D_SHADER};
+        ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::GLOWING_2D_SHADER};
     }
-    if (inputManager.isKeyPressed(GLFW_KEY_RIGHT)) {
-        world.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
+    if (inputManager.inputTriggered(GLFW_KEY_RIGHT, GLFW_GAMEPAD_BUTTON_DPAD_RIGHT)) {
+        ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
         targetEntity++;
         if (targetEntity >= entities.size()) targetEntity = 0;
-        world.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::GLOWING_2D_SHADER};
+        ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::GLOWING_2D_SHADER};
     }
 
     player.set_taget_entiy(entities[targetEntity]);

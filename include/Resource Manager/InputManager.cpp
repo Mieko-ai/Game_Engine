@@ -61,15 +61,15 @@ glm::vec2 InputManager::getDirectionalInput() {
     // Wir starten mit der zuletzt aufgelösten Richtung
     glm::vec2 movementDirection = lastResolvedDirection;
 
-    const bool isForwardHeld = isKeyHeld(static_cast<int>(key::FORWARD));
-    const bool isBackwardHeld = isKeyHeld(static_cast<int>(key::BACKWARD));
-    const bool isRightHeld = isKeyHeld(static_cast<int>(key::RIGHT));
-    const bool isLeftHeld = isKeyHeld(static_cast<int>(key::LEFT));
+    const bool isForwardHeld = isKeyHeld(static_cast<int>(KeyBord::FORWARD));
+    const bool isBackwardHeld = isKeyHeld(static_cast<int>(KeyBord::BACKWARD));
+    const bool isRightHeld = isKeyHeld(static_cast<int>(KeyBord::RIGHT));
+    const bool isLeftHeld = isKeyHeld(static_cast<int>(KeyBord::LEFT));
 
-    const bool isForwardPressedThisFrame = isKeyPressed(static_cast<int>(key::FORWARD));
-    const bool isBackwardPressedThisFrame = isKeyPressed(static_cast<int>(key::BACKWARD));
-    const bool isRightPressedThisFrame = isKeyPressed(static_cast<int>(key::RIGHT));
-    const bool isLeftPressedThisFrame = isKeyPressed(static_cast<int>(key::LEFT));
+    const bool isForwardPressedThisFrame = isKeyPressed(static_cast<int>(KeyBord::FORWARD));
+    const bool isBackwardPressedThisFrame = isKeyPressed(static_cast<int>(KeyBord::BACKWARD));
+    const bool isRightPressedThisFrame = isKeyPressed(static_cast<int>(KeyBord::RIGHT));
+    const bool isLeftPressedThisFrame = isKeyPressed(static_cast<int>(KeyBord::LEFT));
 
     // ---------- Vertikale Achse (W / S) ----------
     if (isForwardHeld && !isBackwardHeld) {
@@ -195,22 +195,23 @@ float InputManager::getGamepadAxis(int axis) const {
     }
     return gamepadAxes[axis];
 }
+bool InputManager::inputTriggered(int keyboardKey, int gamepadButton) {
+    if (gamepadConnected) {
+        return isGamepadButtonPressed(gamepadButton)
+            || isKeyPressed(keyboardKey);
+    }
+    return isKeyPressed(keyboardKey);
+}
 
 bool InputManager::inputJumpTriggered() {
-    if (gamepadConnected) {
-        return isGamepadButtonPressed(GLFW_GAMEPAD_BUTTON_B) || isKeyPressed(static_cast<int>(key::JUMP));
-    }
-    return isKeyPressed(static_cast<int>(key::JUMP));
-
+    return inputTriggered(static_cast<int>(KeyBord::JUMP),static_cast<int>(GamePad::JUMP) );
 }
 
 bool InputManager::inputSprintTriggered() {
-    if (gamepadConnected) {
-        return isGamepadButtonHeld(GLFW_GAMEPAD_BUTTON_DPAD_UP) || isKeyHeld(static_cast<int>(key::SPRINT));
-    }
-    return isKeyHeld(static_cast<int>(key::SPRINT));
-
-
+   return inputTriggered(static_cast<int>(KeyBord::SPRINT), static_cast<int>(GamePad::SPRINT));
+}
+bool InputManager::inputAbility01Triggered() {
+    return inputTriggered(static_cast<int>(KeyBord::ABILITY01), static_cast<int>(GamePad::ABILITY01));
 }
 
 glm::vec2 InputManager::getLeftStickDirection() const {

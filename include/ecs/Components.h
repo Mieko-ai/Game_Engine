@@ -12,8 +12,8 @@
 enum class ColliderType {
     Solid, // Wand/Objekt blockiert
     Trigger, // löst Events aus
-    Hitbox, // verursacht Schaden
-    Hurtbox // kann Schaden empfangen
+    Hitbox, // kann Schaden empfangen
+    Attackbox // verursacht Schaden
 };
 
 enum CollisionLayer : uint32_t {
@@ -42,6 +42,10 @@ struct CollisionEvent {
 };
 
 
+enum MovemtenType : uint32_t {
+};
+
+
 namespace ecs {
     // --- klassische Komponenten ---
     struct Transformation {
@@ -55,7 +59,6 @@ namespace ecs {
         glm::vec4 value;
 
         Color() = default;
-
     };
 
     struct Collider {
@@ -111,6 +114,7 @@ namespace ecs {
         glm::vec3 forceAccum{0.0f}; // pro Schritt gesammelte Kräfte
 
         bool isGrounded = false;
+
         static Rigidbody Dynamic(float m = 1.0f) {
             Rigidbody rb;
             rb.mass = m;
@@ -131,24 +135,30 @@ namespace ecs {
             invMass = (m > 0.0f ? 1.0f / m : 0.0f);
         }
     };
-/*
 
-    struct ShapeKey {
-        enum class Type { Box, Sphere, Composite, Convex };
-
-        Type type;
-        glm::vec3 params; // Parameter (z.B. Halbextents bei Box)
-        bool operator==(const ShapeKey &other) const {
-            return type == other.type && params == other.params;
-        }
+    struct PhysicsMaterial {
+        float restitution = 0.0f; // 0..1
+        float friction = 0.5f; // 0..1
     };
 
-    // Kollisions-Komponente: verweist nur über Handle auf die geteilte Form
-    struct Collider_key {
-        ShapeKey shape;
-        glm::vec3 localOffset{0.0f}; // einfacher Versatz
-    };
-*/
+    /*
+
+        struct ShapeKey {
+            enum class Type { Box, Sphere, Composite, Convex };
+
+            Type type;
+            glm::vec3 params; // Parameter (z.B. Halbextents bei Box)
+            bool operator==(const ShapeKey &other) const {
+                return type == other.type && params == other.params;
+            }
+        };
+
+        // Kollisions-Komponente: verweist nur über Handle auf die geteilte Form
+        struct Collider_key {
+            ShapeKey shape;
+            glm::vec3 localOffset{0.0f}; // einfacher Versatz
+        };
+    */
     // Beschreibt eine einzelne Animation, z.B. "walk".
     struct AnimationClip {
         int startFrameIndex = 0; // erster Frame im SpriteSheet
@@ -163,10 +173,13 @@ namespace ecs {
 
 
         AnimationStateComponent(std::string clipName, float time)
-        : currentClipName(clipName), currentTime(time) {
+            : currentClipName(clipName), currentTime(time) {
         }
     };
 
+
+    struct MovementComponent {
+    };
 
     // Das hier hängt dann an der Entity (als Component oder als Teil von StylesheetResourses):
     struct AnimationSet {

@@ -29,21 +29,26 @@ public:
     // --------------------------------------------------------
     // Prüft, ob zwei Collider an gegebenen Weltpositionen kollidieren
     // --------------------------------------------------------
-    static CollisionEvent checkCollision(
+    static bool checkCollision(
         Entity entityAA,
         Entity entityBB,
-        ecs::Ecs_Datenbank &world
+        ecs::Ecs_Datenbank &world,
+        CollisionEvent &event
     ) {
         glm::vec3 positionA = world.transforms.get(entityAA).position;
         ecs::Collider colliderA = world.colliders.get(entityAA);
         glm::vec3 positionB = world.transforms.get(entityBB).position;
         ecs::Collider colliderB = world.colliders.get(entityBB);
-        CollisionEvent event{};
         // A: Boxen gegen B: Boxen + Spheres
         for (const Box &boxA: colliderA.boxes) {
             for (const Box &boxB: colliderB.boxes) {
                 CollisionManifold result = boxCollidesBox(positionA, boxA, positionB, boxB);
                 if (result.colliding) {
+                    event.entityA = entityAA;
+                    event.entityB = entityBB;
+                    event.normal = result.normal;
+                    event.penetration = result.penetration;
+                    return true;
                 }
             }
 
@@ -54,7 +59,7 @@ public:
                     event.entityB = entityBB;
                     event.normal = result.normal;
                     event.penetration = result.penetration;
-                    return event;
+                    return true;
                 }
             }
         }
@@ -68,22 +73,23 @@ public:
                     event.entityB = entityBB;
                     event.normal = result.normal;
                     event.penetration = result.penetration;
-                    return event; // man geht davon aus, dass nur eine box sich überlapt
+                    return true; // man geht davon aus, dass nur eine box sich überlapt
                 }
             }
 
             for (const Sphere &sphereB: colliderB.spheres) {
-                if (sphereCollidesSphere(positionA, sphereA, positionB, sphereB).colliding) {
+                CollisionManifold result = sphereCollidesSphere(positionA, sphereA, positionB, sphereB);
+                if (result.colliding) {
                     event.entityA = entityAA;
                     event.entityB = entityBB;
                     event.normal = result.normal;
                     event.penetration = result.penetration;
-                    return event;
+                    return true;
                 }
             }
         }
 
-        return CollisionEvent{};
+        return false;
     }
 
     // --------------------------------------------------------

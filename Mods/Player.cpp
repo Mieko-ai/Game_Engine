@@ -13,7 +13,7 @@
 
 
 using namespace ecs;
-Player::Player(ecs::Ecs_Datenbank &world, glm::vec3 pos) :world(&world), playerEntity(world.entityManager.createEntity()){
+Player::Player(ecs::Ecs_Datenbank &ecs_datenbank, glm::vec3 pos) :world(&ecs_datenbank), playerEntity(ecs_datenbank.entityManager.createEntity()){
 
     //SPieler
     LoadRequest req;
@@ -22,18 +22,31 @@ Player::Player(ecs::Ecs_Datenbank &world, glm::vec3 pos) :world(&world), playerE
     req.path = "assets/objekte/player.style";
 
     Entity_Loader enty_loader;
-    GpuLoadRequest gpu = enty_loader.loadEntity(req, world);
+    GpuLoadRequest gpu = enty_loader.loadEntity(req, ecs_datenbank);
     GpuWorldUpdate gpuUpdate = enty_loader.loadGpuEntity(gpu);
-    enty_loader.applyGpuUpdate(gpuUpdate, world);
+    enty_loader.applyGpuUpdate(gpuUpdate, ecs_datenbank);
 
     playerEntity = playerEntity;
-    world.rigidbodies.insert(playerEntity, ecs::Rigidbody::Static());
-    world.animation_states.insert_or_assign(playerEntity, ecs::AnimationStateComponent{"idle", 0});
-    world.colors.insert(playerEntity, ecs::Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
+    ecs_datenbank.rigidbodies.insert(playerEntity, ecs::Rigidbody::Dynamic());
+    ecs_datenbank.animation_states.insert_or_assign(playerEntity, ecs::AnimationStateComponent{"idle", 0});
+    ecs_datenbank.colors.insert(playerEntity, ecs::Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
 
 
-    abilities.push_back(std::make_unique<GrabblingHook>(playerEntity, tagetEntiy, world));
+    abilities.push_back(std::make_unique<GrabblingHook>(playerEntity, tagetEntiy, ecs_datenbank));
 
+
+    ecs_datenbank.colliders.remove(playerEntity);
+    Collider collider;
+    auto scale = ecs_datenbank.transforms.get(playerEntity).scale;
+    scale.z = scale.x;
+    collider.boxes.push_back(Box{scale, glm::vec3(0)});
+    collider.colliderType = ColliderType::Hitbox;
+    collider.layer = CollisionLayer::LAYER_PLAYER;
+    collider.mask = LAYER_WALL;
+
+    ecs_datenbank.colliders.insert_or_assign(playerEntity, collider);
+
+    std::cout << "Player: " << playerEntity << "\n";
 }
 
 
@@ -50,11 +63,11 @@ void Player::update(float deltaTime, InputManager &inputManager) {
     const float groundLevel = 0.0f;
 
 
-    if (inputManager.isKeyPressed(GLFW_KEY_RIGHT_SHIFT)) {
+    if (inputManager.inputSprintTriggered()) {
         rigidbody.velocity.y = 40.0f;
     }
 
-    if (inputManager.isKeyPressed(GLFW_KEY_K)) {
+    if (inputManager.inputAbility01Triggered()) {
         int i = 0;
         if (i < abilities.size()) {
             abilities[0]->useAbility();
