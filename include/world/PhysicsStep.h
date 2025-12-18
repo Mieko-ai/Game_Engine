@@ -166,9 +166,6 @@ namespace ecs {
     }
 
 
-    inline void collisionStep(Ecs_Datenbank &world, float deltaTime) {
-        std::vector<Entity> entityHasCollider = world.colliders.entities(); // by value (Kopie der IDs)
-        
-    }
+
 
 } // namespace ecs

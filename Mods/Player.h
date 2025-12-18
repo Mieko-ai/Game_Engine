@@ -16,7 +16,7 @@ static bool input = true;
 
 class Player {
 public:
-    Player(ecs::Ecs_Datenbank &world, glm::vec3 pos);
+    Player(ecs::Ecs_Datenbank &ecs_datenbank, glm::vec3 pos);
     void update(float deltaTime, InputManager &inputManager);
 
     [[nodiscard]] Entity player_entity() const;

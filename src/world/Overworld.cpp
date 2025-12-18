@@ -72,8 +72,8 @@ void Overworld::enqueueSpawnBurst(int burstCount) {
 
 void Overworld::update(float deltaTime) {
     // … Overworld-spezifische Updates
-    auto worldWriteLock = world.lockForWrite();
-    simulate(world, deltaTime);
+    auto worldWriteLock = ecs_datenbank.lockForWrite();
+    simulate(ecs_datenbank, deltaTime);
 
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';
@@ -84,17 +84,17 @@ void Overworld::update(float deltaTime) {
     int spawnBursts = pendingSpawnBursts_.exchange(0, std::memory_order_acq_rel);
     for (int burst = 0; burst < spawnBursts; ++burst) {
         for (int i = 0; i < 100; ++i) {
-            glm::vec2 bigRandPos = randomPositionAround(world.transforms.get(player).position, 30.0f);
+            glm::vec2 bigRandPos = randomPositionAround(ecs_datenbank.transforms.get(player).position, 30.0f);
             glm::vec2 localRandPos = randomPositionAround(bigRandPos, 30.0f);
             glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
 
             LoadRequest req;
-            req.entityId = world.entityManager.createEntity();
+            req.entityId = ecs_datenbank.entityManager.createEntity();
             req.position = pos;
             req.path = "assets/objekte/player.style";
 
             Entity_Loader loader;
-            GpuLoadRequest request = loader.loadEntity(req, world);
+            GpuLoadRequest request = loader.loadEntity(req, ecs_datenbank);
             loaderloop_.requestGpuQueue_.push(request);
         }
     }
@@ -124,22 +124,22 @@ void Overworld::update(float deltaTime) {
         if (!loaderloop_.can_accept_request()) {
             continue;
         }
-        if (!world.transforms.has(player)) {
+        if (!ecs_datenbank.transforms.has(player)) {
             break;
         }
 
-        glm::vec2 bigRandPos = randomPositionAround(world.transforms.get(player).position, 30.0f);
+        glm::vec2 bigRandPos = randomPositionAround(ecs_datenbank.transforms.get(player).position, 30.0f);
         glm::vec2 localRandPos = randomPositionAround(bigRandPos, 30.0f);
         glm::vec3 pos = glm::vec3(localRandPos.x, localRandPos.y, 0.f);
 
 
         LoadRequest req;
-        req.entityId = world.entityManager.createEntity();
+        req.entityId = ecs_datenbank.entityManager.createEntity();
         req.position = pos;
         req.path = "assets/objekte/player.style";
 
         Entity_Loader loader;
-        GpuLoadRequest request = loader.loadEntity(req, world);
+        GpuLoadRequest request = loader.loadEntity(req, ecs_datenbank);
         loaderloop_.requestGpuQueue_.push(request);
         /*
 

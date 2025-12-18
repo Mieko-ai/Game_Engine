@@ -109,6 +109,7 @@ src/world/WorldBase.cpp
         Mods/abilities.cpp
         Mods/abilities.h
         include/core/CollisionStep.h
+        include/ecs/Systems/Physiks.h
 
 
 )
