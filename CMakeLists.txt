@@ -102,6 +102,14 @@ src/world/WorldBase.cpp
         "src/Resource Manager/ShaderLibary.cpp"
         "include/Resource Manager/ShaderLibary.h"
         include/core/Collider.h
+        Mods/player.cpp
+        Mods/player.h
+        Mods/grabblingHook.cpp
+        Mods/grabblingHook.h
+        Mods/abilities.cpp
+        Mods/abilities.h
+        include/core/CollisionStep.h
+        include/ecs/Systems/Physiks.h
 
 
 )

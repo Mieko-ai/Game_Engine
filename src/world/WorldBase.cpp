@@ -51,7 +51,7 @@ namespace {
 
 
 WorldBase::WorldBase(Ecs_Datenbank &world, Loaderloop &loader, Window *window) :
-    world(world),
+    ecs_datenbank(world),
     loaderloop_(loader),
     Entity_shader("assets/shaders/vertex_shader.glsl","assets/shaders/fragment_shader.glsl"),
     Glowing_shader("assets/shaders/vertex_shader.glsl","assets/shaders/outlineColor_framentShader.glsl"),
@@ -90,24 +90,24 @@ void WorldBase::update(float deltaTime) {
     std::vector<GpuWorldUpdate> gpuApplyUpdates;
     loaderloop_.readyGpuApplyQueue_.drain_into(gpuApplyUpdates);
 
-    auto worldWriteLock = world.lockForWrite();
+    auto worldWriteLock = ecs_datenbank.lockForWrite();
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
             Entity_Loader loader;
-            GpuLoadRequest gpuRequest = loader.insertCPUData(data, world);
+            GpuLoadRequest gpuRequest = loader.insertCPUData(data, ecs_datenbank);
             loaderloop_.requestGpuQueue_.push(gpuRequest);
         }
     }
 
     for (const auto &gpuUpdate: gpuApplyUpdates) {
         Entity_Loader loader;
-        loader.applyGpuUpdate(gpuUpdate, world);
+        loader.applyGpuUpdate(gpuUpdate, ecs_datenbank);
     }
 
     readyCpuResults_.clear();
 
     updateAllAnimationsAndApply(deltaTime);
-    buildSnapshot(world, gRenderSync, deltaTime);
+    buildSnapshot(ecs_datenbank, gRenderSync, deltaTime);
 
     worldWriteLock.unlock();
     inputManager.processInput();
@@ -189,22 +189,22 @@ bool WorldBase::buildInstanceForEntity(
 }
 
 void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
-    const auto animation_entities = world.animation_states.entities();
+    const auto animation_entities = ecs_datenbank.animation_states.entities();
 
     for (Entity entity: animation_entities) {
-        if (!world.animations.has(entity) || !world.textures.has(entity)) {
+        if (!ecs_datenbank.animations.has(entity) || !ecs_datenbank.textures.has(entity)) {
             continue;
         }
 
-        auto &animationSet = world.animations.get(entity);
-        auto &animState = world.animation_states.get(entity);
+        auto &animationSet = ecs_datenbank.animations.get(entity);
+        auto &animState = ecs_datenbank.animation_states.get(entity);
 
         auto clipIt = animationSet.clips.find(animState.currentClipName);
         if (clipIt == animationSet.clips.end() && !animationSet.defaultClipName.empty()) {
             clipIt = animationSet.clips.find(animationSet.defaultClipName);
             if (clipIt != animationSet.clips.end()) {
                 animState.currentClipName = animationSet.defaultClipName;
-                world.animation_states.insert_or_assign(entity, animState);
+                ecs_datenbank.animation_states.insert_or_assign(entity, animState);
             }
         }
 
@@ -223,9 +223,9 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
         int localFrameIndex = int(glfwGetTime() * fps) % frameCount;
         int layerFromBase = startFrameIndex + localFrameIndex;
 
-        auto texComp = world.textures.get(entity);
+        auto texComp = ecs_datenbank.textures.get(entity);
         texComp.layerFromBase = layerFromBase;
-        world.textures.insert_or_assign(entity, texComp);
+        ecs_datenbank.textures.insert_or_assign(entity, texComp);
     }
 }
 
@@ -443,10 +443,10 @@ void WorldBase::uploadInstances(GLuint vboInstances,
 
 glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
     // Prüfen ob Entity existiert und Transform-Komponente hat
-    if (!world.transforms.has(entity))
+    if (!ecs_datenbank.transforms.has(entity))
         return glm::vec2(-1.0f); // ungültig = unsichtbar
 
-    const auto &transform = world.transforms.get(entity);
+    const auto &transform = ecs_datenbank.transforms.get(entity);
 
     // --- Schritt 1: viewProj vorbereiten ---
     glm::mat4 projection = window->getProjektion();
@@ -562,7 +562,7 @@ void WorldBase::renderallEntitiesOld() {
 
         // Alle Entities mit genau diesem Mesh sammeln
         std::vector<ecs::Entity> entitiesForThisMesh =
-                world.mesh_key.getAllEntitiesEqualTo(meshKey);
+                ecs_datenbank.mesh_key.getAllEntitiesEqualTo(meshKey);
 
         // 1. Split in zwei Kategorien:
         //    A) untexturedEntities: entweder keine TextureComponent oder useTexture == false
@@ -573,9 +573,9 @@ void WorldBase::renderallEntitiesOld() {
         untexturedEntities.reserve(entitiesForThisMesh.size());
 
         for (ecs::Entity entity: entitiesForThisMesh) {
-            bool hasTextureComp = world.textures.has(entity);
-            bool hasUseTextureFlag = world.useTextures.has(entity);
-            bool wantsTexture = hasUseTextureFlag && world.useTextures.get(entity).value;
+            bool hasTextureComp = ecs_datenbank.textures.has(entity);
+            bool hasUseTextureFlag = ecs_datenbank.useTextures.has(entity);
+            bool wantsTexture = hasUseTextureFlag && ecs_datenbank.useTextures.get(entity).value;
 
 
             if (!hasTextureComp || !wantsTexture) {
@@ -585,7 +585,7 @@ void WorldBase::renderallEntitiesOld() {
             }
 
             // neu:
-            TextureHandle handle = world.texture_handle.get(entity).handle;
+            TextureHandle handle = ecs_datenbank.texture_handle.get(entity).handle;
             if (!TextureManager::isTextureReady(handle)) {
                 continue; // noch nicht geladen, skippen oder placeholder
             }
@@ -601,7 +601,7 @@ void WorldBase::renderallEntitiesOld() {
 
             for (ecs::Entity entity: untexturedEntities) {
                 Instance3D instanceData;
-                if (!buildInstanceForEntity(entity, instanceData, world)) {
+                if (!buildInstanceForEntity(entity, instanceData, ecs_datenbank)) {
                     continue; // kein Transform -> skip
                 }
 
@@ -633,13 +633,13 @@ void WorldBase::renderallEntitiesOld() {
 
             for (ecs::Entity entity: entitiesWithThatTexture) {
                 Instance3D instanceData;
-                if (!buildInstanceForEntity(entity, instanceData, world)) {
+                if (!buildInstanceForEntity(entity, instanceData, ecs_datenbank)) {
                     continue; // kein Transform -> skip
                 }
 
                 // Hier Textur aktivieren
                 instanceData.useTexture = 1;
-                const TextureComponent &texComp = world.textures.get(entity);
+                const TextureComponent &texComp = ecs_datenbank.textures.get(entity);
 
                 // Wir haben zwei Fälle:
                 // 1. Du hast getllAnimationLayer() schon aufgerufen (machst du am Frame-Anfang),
