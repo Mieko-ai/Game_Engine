@@ -10,7 +10,7 @@
 #include "core/Window.h"
 #include "ecs/Ecs_Datenbank.h"
 
-enum class key {
+enum class KeyBord {
     FORWARD = GLFW_KEY_W,
     BACKWARD = GLFW_KEY_S,
     LEFT = GLFW_KEY_A,
@@ -18,6 +18,14 @@ enum class key {
     JUMP = GLFW_KEY_SPACE,
     SPRINT = GLFW_KEY_LEFT_SHIFT,
     CROUCH = GLFW_KEY_LEFT_CONTROL,
+    ABILITY01 = GLFW_KEY_K
+};
+enum class GamePad {
+    JUMP = GLFW_GAMEPAD_BUTTON_B,
+    SPRINT = GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER,
+    CROUCH = GLFW_GAMEPAD_BUTTON_CIRCLE,
+    ABILITY01 = GLFW_GAMEPAD_BUTTON_LEFT_BUMPER
+
 };
 
 class InputManager {
@@ -46,9 +54,13 @@ public:
 
     float getGamepadAxis(int axis) const;
 
+    bool inputTriggered(int keyboardKey, int gamepadButton);
+
     bool inputJumpTriggered();
 
     bool inputSprintTriggered();
+
+    bool inputAbility01Triggered();
 
     [[nodiscard]] bool gamepad_connected() const {
         return gamepadConnected;

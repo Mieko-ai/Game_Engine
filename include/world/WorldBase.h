@@ -109,7 +109,7 @@ protected:
     RenderSync gRenderSync;
 
 
-    Ecs_Datenbank &world;
+    Ecs_Datenbank &ecs_datenbank;
     Loaderloop &loaderloop_;
 
     Shader Entity_shader;

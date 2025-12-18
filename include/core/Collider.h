@@ -6,28 +6,20 @@
 #include <glm/vec3.hpp>
 #include <glm/glm.hpp>
 
+#include "ecs/Components.h"
 #include "ecs/Ecs_Datenbank.h"
-#include "ecs/Ecs_Datenbank.h"   // oder wie dein ECS-Header wirklich heißt
-
 
 // ------------------------------------------------------------
 // Collider-Strukturen
 // ------------------------------------------------------------
-struct Sphere {
-    float radius = 0.0f;
-    glm::vec3 offset = glm::vec3(0.0f);
-};
 
-struct Box {
-    glm::vec3 length = glm::vec3(0.0f); // volle Größe (width, height, depth)
-    glm::vec3 offset = glm::vec3(0.0f);
-};
 
-struct Collider {
-    std::vector<Box> boxes;
-    std::vector<Sphere> spheres;
-};
 
+struct CollisionManifold {
+    bool colliding;
+    glm::vec3 normal;
+    float penetration;
+};
 
 // ------------------------------------------------------------
 // ColliderLogic: zentrale Kollisions-Helfer
@@ -38,19 +30,35 @@ public:
     // Prüft, ob zwei Collider an gegebenen Weltpositionen kollidieren
     // --------------------------------------------------------
     static bool checkCollision(
-        const glm::vec3 &positionA, const Collider &colliderA,
-        const glm::vec3 &positionB, const Collider &colliderB
+        Entity entityAA,
+        Entity entityBB,
+        ecs::Ecs_Datenbank &world,
+        CollisionEvent &event
     ) {
+        glm::vec3 positionA = world.transforms.get(entityAA).position;
+        ecs::Collider colliderA = world.colliders.get(entityAA);
+        glm::vec3 positionB = world.transforms.get(entityBB).position;
+        ecs::Collider colliderB = world.colliders.get(entityBB);
         // A: Boxen gegen B: Boxen + Spheres
         for (const Box &boxA: colliderA.boxes) {
             for (const Box &boxB: colliderB.boxes) {
-                if (boxCollidesBox(positionA, boxA, positionB, boxB)) {
+                CollisionManifold result = boxCollidesBox(positionA, boxA, positionB, boxB);
+                if (result.colliding) {
+                    event.entityA = entityAA;
+                    event.entityB = entityBB;
+                    event.normal = result.normal;
+                    event.penetration = result.penetration;
                     return true;
                 }
             }
 
             for (const Sphere &sphereB: colliderB.spheres) {
-                if (sphereCollidesBox(positionB, sphereB, positionA, boxA)) {
+                CollisionManifold result = sphereCollidesBox(positionB, sphereB, positionA, boxA);
+                if (result.colliding) {
+                    event.entityA = entityAA;
+                    event.entityB = entityBB;
+                    event.normal = result.normal;
+                    event.penetration = result.penetration;
                     return true;
                 }
             }
@@ -59,13 +67,23 @@ public:
         // A: Spheres gegen B: Boxen + Spheres
         for (const Sphere &sphereA: colliderA.spheres) {
             for (const Box &boxB: colliderB.boxes) {
-                if (sphereCollidesBox(positionA, sphereA, positionB, boxB)) {
-                    return true;
+                CollisionManifold result = sphereCollidesBox(positionA, sphereA, positionB, boxB);
+                if (result.colliding) {
+                    event.entityA = entityAA;
+                    event.entityB = entityBB;
+                    event.normal = result.normal;
+                    event.penetration = result.penetration;
+                    return true; // man geht davon aus, dass nur eine box sich überlapt
                 }
             }
 
             for (const Sphere &sphereB: colliderB.spheres) {
-                if (sphereCollidesSphere(positionA, sphereA, positionB, sphereB)) {
+                CollisionManifold result = sphereCollidesSphere(positionA, sphereA, positionB, sphereB);
+                if (result.colliding) {
+                    event.entityA = entityAA;
+                    event.entityB = entityBB;
+                    event.normal = result.normal;
+                    event.penetration = result.penetration;
                     return true;
                 }
             }
@@ -83,13 +101,11 @@ public:
     // --------------------------------------------------------
 
 
-
-
 private:
     // --------------------------------------------------------
     // AABB vs AABB
     // --------------------------------------------------------
-    static bool boxCollidesBox(
+    static CollisionManifold boxCollidesBox(
         const glm::vec3 &worldPosA, const Box &boxA,
         const glm::vec3 &worldPosB, const Box &boxB
     ) {
@@ -101,15 +117,44 @@ private:
 
         glm::vec3 distance = glm::abs(aCenter - bCenter);
 
-        return (distance.x <= (aHalf.x + bHalf.x)) &&
-               (distance.y <= (aHalf.y + bHalf.y)) &&
-               (distance.z <= (aHalf.z + bHalf.z));
+        //Normal und penetration berechnen
+        glm::vec3 delta = aCenter - bCenter;
+
+        float overlapX = (aHalf.x + bHalf.x) - std::abs(delta.x);
+        float overlapY = (aHalf.y + bHalf.y) - std::abs(delta.y);
+        float overlapZ = (aHalf.z + bHalf.z) - std::abs(delta.z);
+        //kleinste überlappung:
+
+        glm::vec3 normal;
+        float penetration;
+
+        if (overlapX < overlapY && overlapX < overlapZ) {
+            normal = (delta.x < 0) ? glm::vec3(-1, 0, 0) : glm::vec3(1, 0, 0);
+            penetration = overlapX;
+        } else if (overlapY < overlapZ) {
+            normal = (delta.y < 0) ? glm::vec3(0, -1, 0) : glm::vec3(0, 1, 0);
+            penetration = overlapY;
+        } else {
+            normal = (delta.z < 0) ? glm::vec3(0, 0, -1) : glm::vec3(0, 0, 1);
+            penetration = overlapZ;
+        }
+
+        CollisionManifold result{};
+        if (!((distance.x <= (aHalf.x + bHalf.x)) &&
+              (distance.y <= (aHalf.y + bHalf.y)) &&
+              (distance.z <= (aHalf.z + bHalf.z))))
+            return result;
+
+        result.colliding = true;
+        result.normal = normal;
+        result.penetration = penetration;
+        return result;
     }
 
     // --------------------------------------------------------
     // Sphere vs Sphere
     // --------------------------------------------------------
-    static bool sphereCollidesSphere(
+    static CollisionManifold sphereCollidesSphere(
         const glm::vec3 &worldPosA, const Sphere &sphereA,
         const glm::vec3 &worldPosB, const Sphere &sphereB
     ) {
@@ -122,13 +167,29 @@ private:
         float combinedRadius = sphereA.radius + sphereB.radius;
         float combinedRadiusSquared = combinedRadius * combinedRadius;
 
-        return distanceSquared <= combinedRadiusSquared;
+
+        glm::vec3 normal = glm::normalize(delta);
+        float distance = glm::length(delta);
+        float penetration = (sphereA.radius + sphereB.radius) - distance;
+
+        if (distance == 0.0f) {
+            normal = glm::vec3(0, 1, 0); // Fallback
+        }
+
+
+        CollisionManifold result{};
+        if (!(distanceSquared <= combinedRadiusSquared)) return result;
+
+        result.colliding = true;
+        result.normal = normal;
+        result.penetration = penetration;
+        return result;
     }
 
     // --------------------------------------------------------
     // Sphere vs Box (3D)
     // --------------------------------------------------------
-    static bool sphereCollidesBox(
+    static CollisionManifold sphereCollidesBox(
         const glm::vec3 &worldPosSphere, const Sphere &sphere,
         const glm::vec3 &worldPosBox, const Box &box
     ) {
@@ -145,7 +206,26 @@ private:
         glm::vec3 delta = sphereCenter - closestPoint;
         float distanceSquared = glm::dot(delta, delta);
 
-        return distanceSquared <= (sphere.radius * sphere.radius);
+
+        float distance = glm::length(delta);
+
+        glm::vec3 normal;
+        if (distance > 0.0f) {
+            normal = delta / distance;
+        } else {
+            // Sphere-Zentrum liegt im Box-Zentrum → Fallback
+            normal = glm::vec3(0, 1, 0);
+        }
+        float penetration = sphere.radius - distance;
+
+
+        CollisionManifold result{};
+        if (!(distanceSquared <= (sphere.radius * sphere.radius))) return result;
+
+        result.colliding = true;
+        result.normal = normal;
+        result.penetration = penetration;
+        return result;
     }
 
     static float clampFloat(float value, float minVal, float maxVal) {

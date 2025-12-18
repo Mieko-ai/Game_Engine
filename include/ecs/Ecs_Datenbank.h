@@ -1,12 +1,11 @@
 #pragma once
 #include <mutex>
+#include <queue>
 
 #include "Components.h"
 #include "EntityManager.h"
 #include "SparseSet.h"
 #include <shared_mutex>
-
-#include "core/Collider.h"
 
 
 namespace ecs {
@@ -33,6 +32,9 @@ namespace ecs {
 
 
         SparseSet<Collider> colliders;
+        std::vector<CollisionEvent> events;
+
+        SparseSet<PhysicsMaterial> physicsMaterials;
         SparseSet<Rigidbody> rigidbodies;
 
         EntityManager entityManager = EntityManager();
