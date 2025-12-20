@@ -110,6 +110,7 @@ src/world/WorldBase.cpp
         Mods/abilities.h
         include/core/CollisionStep.h
         include/ecs/Systems/Physiks.h
+        "include/Resource Manager/EntityLoadType.h"
 
 
 )

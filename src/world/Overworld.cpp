@@ -73,7 +73,8 @@ void Overworld::enqueueSpawnBurst(int burstCount) {
 void Overworld::update(float deltaTime) {
     // … Overworld-spezifische Updates
     auto worldWriteLock = ecs_datenbank.lockForWrite();
-    simulate(ecs_datenbank, deltaTime);
+    //simulate(ecs_datenbank, deltaTime);
+
 
     // std::cout << "Entities Number: " << entitiesCount << '\n';
     //  std::cout << "Aktuelle Anzahl erstellter Entities: " << world.entityManager.entityCount() << '\n';

@@ -6,7 +6,6 @@
 
 #include <random>
 
-#include "PhysicsStep.h"
 #include "core/Camera.h"
 #include "core/CollisionStep.h"
 #include "ecs/Systems/Physiks.h"
@@ -24,6 +23,20 @@ GpuLoadRequest gpu;
 
 GpuWorldUpdate gpuUpdate;
 
+static glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
+    static std::mt19937 rng(std::random_device{}()); // einmal initialisieren
+    std::uniform_real_distribution<float> angleDist(0.0f, 2.0f * M_PI);
+    std::uniform_real_distribution<float> radiusDist(0.0f, radius);
+
+    float angle = angleDist(rng);
+    float r = radiusDist(rng);
+
+    return glm::vec2{
+        center.x + std::cos(angle) * r,
+        center.y + std::sin(angle) * r
+    };
+}
+
 
 
 New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window *window) : WorldBase(
@@ -32,9 +45,7 @@ New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window 
     LoadRequest req;
 
 
-    glm::vec3 pos = glm::vec3(0, -20, 0);
 
-    //Fünf objs
     for (int i = 0; i < 5; ++i) {
         glm::vec3 pos = glm::vec3(0);
         int attempts = 0;
@@ -47,19 +58,15 @@ New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window 
         }
 
         auto newObj = world.entityManager.createEntity();
-        LoadRequest req;
-        req.position = pos;
-        req.entityId = newObj;
-        req.path = "assets/objekte/smily.style";
-
-        GpuLoadRequest gpu = enty_loader.loadEntity(req, world);
-        GpuWorldUpdate gpuUpdate = enty_loader.loadGpuEntity(gpu);
-        enty_loader.applyGpuUpdate(gpuUpdate, world);
-
-        world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
-        world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
-        world.colors.insert(newObj, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
-        world.colliders.remove(newObj);
+        CreateEntity::configureEntityandCreate(newObj,
+            ecs_datenbank,
+            "assets/objekte/smily.style",
+            pos,
+            Rigidbody::Static(),
+            Collider {LAYER_ENTITY, LAYER_PLAYER|LAYER_PROJECTILE|LAYER_ENTITY, ColliderType::Hitbox},
+            Box{glm::vec3(4), glm::vec3(0, 0, 0)}
+        );
+        std::cout << "Smily: " << newObj << "\n";
 
         entities.push_back(newObj);
     }
@@ -67,98 +74,31 @@ New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window 
     Entity e = entities[0];
     world.shader_key.set(e) = ShaderId{ShaderType::GLOWING_2D_SHADER};
 
-    // Dirt für collider test
-    int attempts = 0;
-    const int maxAttempts = 50; // Safety-Net
-
-    while (pos.y <= 0.0f && attempts < maxAttempts) {
-        glm::vec2 randPos = randomPositionAround(glm::vec3(0, 30, 0), 30.0f);
-        pos = glm::vec3(randPos.x, randPos.y, 0.f);
-        attempts++;
-    }
     {
-
-    pos = glm::vec3(0, -20, 0);
-
-    auto newObj = world.entityManager.createEntity();
-    req;
-    req.position = pos;
-    req.entityId = newObj;
-    req.path = "assets/objekte/dirt.style";
-
-    gpu = enty_loader.loadEntity(req, world);
-    gpuUpdate = enty_loader.loadGpuEntity(gpu);
-    enty_loader.applyGpuUpdate(gpuUpdate, world);
-
-    world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
-    world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
-    world.colors.insert(newObj, Color{glm::vec4(1.0f, 1.0f, 1.0f, 1.0f)});
-    world.shader_key.insert_or_assign(newObj, ShaderId{ShaderType::GLOWING_2D_SHADER});
-
-    world.colliders.remove(newObj);
-    Collider collider;
-    auto scale = ecs_datenbank.transforms.get(newObj).scale;
-    scale.z = scale.x;
-    collider.boxes.push_back(Box{scale, glm::vec3(0)});
-    collider.colliderType = ColliderType::Solid;
-    collider.layer = LAYER_WALL;
-    collider.mask = LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENEMY;
-
-    world.colliders.insert_or_assign(newObj, collider);
-
-    std::cout << "Dirt: " << newObj << "\n";
-    }
-    {
-
-        pos = glm::vec3(5, -15, 0);
 
         auto newObj = world.entityManager.createEntity();
-        req;
-        req.position = pos;
-        req.entityId = newObj;
-        req.path = "assets/objekte/dirt.style";
+        CreateEntity::configureEntityandCreate(newObj,
+            ecs_datenbank,
+            "assets/objekte/dirt.style",
+            glm::vec3(0, -20, 0),
+            Rigidbody::Static(),
+            Collider {LAYER_WALL, LAYER_PLAYER|LAYER_PROJECTILE|LAYER_ENTITY, ColliderType::Solid},
+            Box{glm::vec3(5), glm::vec3(0, 0, 0)}
+        );
+        std::cout << "Dirt: " << newObj << "\n";
 
-        gpu = enty_loader.loadEntity(req, world);
-        gpuUpdate = enty_loader.loadGpuEntity(gpu);
-        enty_loader.applyGpuUpdate(gpuUpdate, world);
+    }
+    {
 
-        world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
-        world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
-        world.colors.insert(newObj, Color{glm::vec4(1.0f, 1.0f, 1.0f, 1.0f)});
-        world.shader_key.insert_or_assign(newObj, ShaderId{ShaderType::GLOWING_2D_SHADER});
-
-        world.colliders.remove(newObj);
-        Collider collider;
-        auto scale = ecs_datenbank.transforms.get(newObj).scale;
-        scale.z = scale.x;
-        collider.boxes.push_back(Box{scale, glm::vec3(0)});
-        collider.colliderType = ColliderType::Solid;
-        collider.layer = LAYER_WALL;
-        collider.mask = LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENEMY;
-
-        world.colliders.insert_or_assign(newObj, collider);
-
+        auto newObj = world.entityManager.createEntity();
+        CreateEntity::configureEntityandCreate(newObj, ecs_datenbank, "assets/objekte/dirt.style", glm::vec3(5, -15, 0),
+            Rigidbody::Static(),
+            Collider {LAYER_WALL, LAYER_PLAYER|LAYER_PROJECTILE|LAYER_ENTITY, ColliderType::Solid},
+            Box{glm::vec3(5), glm::vec3(0, 0, 0)}
+        );
         std::cout << "Dirt: " << newObj << "\n";
     }
-    // dirt als platform:
-    /*
-        pos = glm::vec3(-20,-30,0);
 
-        newObj = world.entityManager.createEntity();
-        req;
-        req.position = pos;
-        req.entityId = newObj;
-        req.path = "assets/objekte/dirt.style";
-
-        gpu = enty_loader.loadEntity(req, world);
-        gpuUpdate = enty_loader.loadGpuEntity(gpu);
-        enty_loader.applyGpuUpdate(gpuUpdate, world);
-
-        world.rigidbodies.insert_or_assign(newObj, Rigidbody::Static());
-        world.animation_states.insert_or_assign(newObj, AnimationStateComponent{"idle", 0});
-        world.colors.insert(newObj, Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
-        world.transforms.set(newObj).scale = glm::vec3(6.0f);
-        */
 
     player.set_taget_entiy(entities[0]);
 }
@@ -172,9 +112,14 @@ void New2DTextWorld::update(float deltaTime) {
     player.update(deltaTime, inputManager);
     changeTarget();
 
-    collisionSystem(ecs_datenbank, deltaTime);
-    esc::physiks(ecs_datenbank);
+    camera.update(deltaTime);
+
     simulateGravity(ecs_datenbank, deltaTime);
+
+    collisionEvents(ecs_datenbank, deltaTime);
+    wallCollision(ecs_datenbank);
+
+
     worldWriteLock.unlock();
     WorldBase::update(deltaTime);
 }
@@ -199,127 +144,3 @@ void New2DTextWorld::changeTarget() {
 }
 
 
-// https://chatgpt.com/share/692b68ed-625c-800a-9cc8-393af0929d87
-
-
-
-/*
-void New2DTextWorld::checkCollisionHere() {
-    Transformation &transform = world.transforms.get(player);
-    Rigidbody *rigidbody = world.rigidbodies.try_get(player, "player rigidbody");
-    Collider *playerCollider = world.colliders.try_get(player, "player collider");
-
-    if (!playerCollider) {
-        return;
-    }
-    auto collidesAt = [&](const glm::vec3 &position) {
-        return isColliderCollidingWithWorldAtPosition(position, *playerCollider, world, player.player_entity());
-    };
-
-    glm::vec3 correctedPosition = transform.position;
-    bool hasCollision = collidesAt(correctedPosition);
-
-    rigidbody->isGrounded = false;
-    if (hasCollision) {
-        // Versuche, die jeweilige Achse zurückzunehmen, um eine einfache Trennung zu erreichen.
-
-        //boden
-        glm::vec3 yResolved = glm::vec3(correctedPosition.x, previousPlayerPosition.y, correctedPosition.z);
-        if (!collidesAt(yResolved)) {
-            correctedPosition.y = previousPlayerPosition.y;
-            if (rigidbody) {
-                rigidbody->velocity.y = 0.0f;
-                if (rigidbody->velocity.y < 0.0f) {
-                    rigidbody->isGrounded = true;
-                }
-            }
-            hasCollision = collidesAt(correctedPosition);
-        }
-
-        //Wand
-        if (hasCollision) {
-            glm::vec3 xResolved = glm::vec3(previousPlayerPosition.x, correctedPosition.y, correctedPosition.z);
-            if (!collidesAt(xResolved)) {
-                correctedPosition.x = previousPlayerPosition.x;
-                if (rigidbody) {
-                    rigidbody->velocity.x = 0.0f;
-                }
-                hasCollision = collidesAt(correctedPosition);
-            }
-        }
-
-        if (hasCollision) {
-            correctedPosition = previousPlayerPosition;
-            if (rigidbody) {
-                rigidbody->velocity = glm::vec3(0.0f);
-            }
-        }
-    }
-
-    transform.position = correctedPosition;
-
-    // Bodencheck: kleine Abfrage nach unten, ob wir stabil stehen
-    if (rigidbody && !rigidbody->isGrounded) {
-        glm::vec3 groundedTest = correctedPosition;
-        groundedTest.y -= 0.1f;
-        if (collidesAt(groundedTest)) {
-            rigidbody->isGrounded = true;
-            rigidbody->velocity.y = 0.0f;
-        }
-    }
-}
-
-
-
-bool New2DTextWorld::isColliderCollidingWithWorldAtPosition(
-    const glm::vec3 &testPositionColliderOwner,
-    const Collider &selfCollider,
-    Ecs_Datenbank &world,
-    ecs::Entity selfEntityId
-) {
-    // Alle Entities, die einen Collider haben
-    std::vector<Entity> entitiesWithCollider = world.colliders.entities();
-
-    for (Entity otherEntityId: entitiesWithCollider) {
-        // Sich selbst ignorieren
-        if (otherEntityId == selfEntityId) {
-            continue;
-        }
-
-        const Collider *otherCollider = world.colliders.try_get(otherEntityId, "col");
-        if (!otherCollider) {
-            continue;
-        }
-
-        const ecs::Transformation *otherTransform = world.transforms.try_get(otherEntityId, "trans");
-        if (!otherTransform) {
-            continue;
-        }
-
-        glm::vec3 otherWorldPosition = otherTransform->position;
-
-        // Hier nutzen wir direkt deine zentrale Kollisionsfunktion
-        if (ColliderLogic::checkCollision(testPositionColliderOwner, selfCollider,
-                                          otherWorldPosition, *otherCollider)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-
-*/
-glm::vec2 New2DTextWorld::randomPositionAround(const glm::vec2 &center, float radius) {
-    static std::mt19937 rng(std::random_device{}()); // einmal initialisieren
-    std::uniform_real_distribution<float> angleDist(0.0f, 2.0f * M_PI);
-    std::uniform_real_distribution<float> radiusDist(0.0f, radius);
-
-    float angle = angleDist(rng);
-    float r = radiusDist(rng);
-
-    return glm::vec2{
-        center.x + std::cos(angle) * r,
-        center.y + std::sin(angle) * r
-    };
-}

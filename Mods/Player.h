@@ -32,6 +32,7 @@ private:
     ecs::Ecs_Datenbank *world;
 
 
+    glm::vec3 jumpforce = glm::vec3(0, 50, 0);
 
     Entity tagetEntiy;
 

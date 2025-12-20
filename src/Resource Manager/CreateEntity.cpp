@@ -11,6 +11,7 @@
 #include "../../include/ecs/EntityManager.h"
 #include "../../include/Resource Manager/MeshLibrary.h"
 #include "../../include/Resource Manager/TextureManager.h"
+#include "ecs/Entity_Loader.h"
 #include "Resource Manager/createAnimationStyle.h"
 #include "Resource Manager/ShaderLibary.h"
 

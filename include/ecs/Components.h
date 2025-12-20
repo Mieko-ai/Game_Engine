@@ -18,7 +18,7 @@ enum class ColliderType {
 
 enum CollisionLayer : uint32_t {
     LAYER_PLAYER = 1 << 0, // 0001
-    LAYER_ENEMY = 1 << 1, // 0010
+    LAYER_ENTITY = 1 << 1, // 0010
     LAYER_WALL = 1 << 2, // 0100
     LAYER_PROJECTILE = 1 << 3, // 1000
 };
@@ -68,6 +68,11 @@ namespace ecs {
         uint32_t mask;
         std::vector<Box> boxes;
         std::vector<Sphere> spheres;
+        Collider(uint32_t layer, uint32_t mask, ColliderType colliderType) {
+            this->colliderType = colliderType;
+            this->layer = layer;
+            this->mask = mask;
+        };
     };
 
     struct Name {
