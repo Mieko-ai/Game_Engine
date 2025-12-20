@@ -22,6 +22,11 @@ public:
 
     glm::mat4 getProjektion() const;
 
+
+    // Vollbild umschalten
+    void setFullscreen(bool enable);
+    bool isFullscreen() const;
+
     // NEU: statischer Helfer, falls du nur das GLFWwindow hast
     static glm::mat4 getProjectionFor(GLFWwindow* win);
 
@@ -30,6 +35,11 @@ private:
     int width  {0};
     int height {0};
     std::string title;
+
+    // Zustände für Vollbildumschaltung
+    bool fullscreen = false;
+    int prevX = 0, prevY = 0;
+    int prevW = 0, prevH = 0;
 
     // Wird als Callback registriert
     static void framebufferSizeCallback(GLFWwindow* win, int w, int h);

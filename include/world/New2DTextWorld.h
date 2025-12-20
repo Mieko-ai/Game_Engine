@@ -21,7 +21,6 @@ public:
     void playerMovement(float deltatime);
 
 private:
-    static constexpr ecs::Entity kInvalidEntity = std::numeric_limits<ecs::Entity>::max();
 
 
     bool isColliderCollidingWithWorldAtPosition(
@@ -31,7 +30,6 @@ private:
         ecs::Entity selfEntityId
     );
 //    ecs::Entity player = kInvalidEntity;
-    glm::vec2 randomPositionAround(const glm::vec2 &center, float radius);
 
     void updateGrapple(float deltaTime);
 

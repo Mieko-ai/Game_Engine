@@ -8,8 +8,43 @@
 #include "ecs/Ecs_Datenbank.h"
 
 
-namespace esc {
-    inline void onEnterSolid(Ecs_Datenbank &ecs_datenbank,Entity solidEntity, Entity hitboxEntity, glm::vec3 normal, float penetration) {
+const glm::vec3 gravity(0.0f, -150.0f, 0.0f);
+const float fallGravityMultiplier = 2.0f;
+const float maxFallSpeed = -50.0f;
+
+    inline void addGravityToEntity(Ecs_Datenbank &world, float deltaTime, Entity entityId) {
+        // --- Früh validieren, aber nicht return/continue ---
+        Rigidbody *rigidbody = world.rigidbodies.try_get(entityId, "19");
+        if (!rigidbody) return;;
+        if (!world.transforms.has(entityId)) return;;
+        Transformation *transform = world.transforms.try_get(entityId, "3");
+        if (!rigidbody->useGravity) return;;
+
+        //rigidbody->velocity.y = std::max(rigidbody->velocity.y, maxFallSpeed);
+        if (rigidbody->velocity.y < 0.0f) {
+            rigidbody->velocity.y += gravity.y * (fallGravityMultiplier - 1.0f) * deltaTime;
+        } else {
+            rigidbody->velocity += gravity * deltaTime;
+        }
+
+        transform->position += rigidbody->velocity * deltaTime;
+    }
+
+    inline void simulateGravity(Ecs_Datenbank &world, float deltaTime) {
+        if (deltaTime <= 0.0f) return;
+        // Snapshot NUR der Entity-IDs (klein, stabil)
+        std::vector<Entity> entityHasData = world.rigidbodies.entities();
+        // by value (Kopie der IDs)
+        if (!entityHasData.size()) return;
+        //std::cout << "hi: " << entityHasData.size() << std::endl;
+        // Wichtig: Ab hier darf niemand ecsWorld.rigidbodies mutieren!
+        for (Entity entityId: entityHasData) {
+            addGravityToEntity(world, deltaTime, entityId);
+        }
+    }
+
+
+    inline void onEnterSolidPushEntityOut(Ecs_Datenbank &ecs_datenbank,Entity solidEntity, Entity hitboxEntity, glm::vec3 normal, float penetration) {
 
         // Korrigiere das BEWEGTE (Hitbox-)Entity, nicht das Solid
         if (!ecs_datenbank.transforms.has(hitboxEntity)) return;
@@ -44,7 +79,7 @@ namespace esc {
         }
     }
 
-    inline void physiks(Ecs_Datenbank &ecs_data) {
+    inline void wallCollision(Ecs_Datenbank &ecs_data) {
         for (CollisionEvent &collisionEvent: ecs_data.events) {
             Entity entityA = collisionEvent.entityA;
             Entity entityB = collisionEvent.entityB;
@@ -71,8 +106,8 @@ namespace esc {
                 // Bei Bedarf ggf. prüfen und invertieren.
             } else continue; // falsche Kombination
 
-            onEnterSolid(ecs_data, solidEntity, hitboxEntity, localNormal, collisionEvent.penetration);
+            onEnterSolidPushEntityOut(ecs_data, solidEntity, hitboxEntity, localNormal, collisionEvent.penetration);
         }
     }
-}
+
 #endif //GAME_ENVIROMENT_PHYSIKS_H

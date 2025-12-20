@@ -15,37 +15,21 @@
 using namespace ecs;
 Player::Player(ecs::Ecs_Datenbank &ecs_datenbank, glm::vec3 pos) :world(&ecs_datenbank), playerEntity(ecs_datenbank.entityManager.createEntity()){
 
-    //SPieler
-    LoadRequest req;
-    req.position = pos;
-    req.entityId = playerEntity;
-    req.path = "assets/objekte/player.style";
 
-    Entity_Loader enty_loader;
-    GpuLoadRequest gpu = enty_loader.loadEntity(req, ecs_datenbank);
-    GpuWorldUpdate gpuUpdate = enty_loader.loadGpuEntity(gpu);
-    enty_loader.applyGpuUpdate(gpuUpdate, ecs_datenbank);
+    auto scale = glm::vec3(5);
+    auto offset = glm::vec3(0, -2, 0);
 
-    playerEntity = playerEntity;
-    ecs_datenbank.rigidbodies.insert(playerEntity, ecs::Rigidbody::Dynamic());
-    ecs_datenbank.animation_states.insert_or_assign(playerEntity, ecs::AnimationStateComponent{"idle", 0});
-    ecs_datenbank.colors.insert(playerEntity, ecs::Color{glm::vec4(1.0f, .0f, .0f, 1.0f)});
+    CreateEntity::configureEntityandCreate(
+        playerEntity,
+        ecs_datenbank,
+        "assets/objekte/player.style",
+        pos,
+        Collider(LAYER_PLAYER, LAYER_WALL, ColliderType::Hitbox),
+        Box{scale, offset},
+        Rigidbody::Dynamic()); //rigigbody
 
 
     abilities.push_back(std::make_unique<GrabblingHook>(playerEntity, tagetEntiy, ecs_datenbank));
-
-
-    ecs_datenbank.colliders.remove(playerEntity);
-    Collider collider;
-    auto scale = ecs_datenbank.transforms.get(playerEntity).scale;
-    scale.z = scale.x;
-    collider.boxes.push_back(Box{scale, glm::vec3(0)});
-    collider.colliderType = ColliderType::Hitbox;
-    collider.layer = CollisionLayer::LAYER_PLAYER;
-    collider.mask = LAYER_WALL;
-
-    ecs_datenbank.colliders.insert_or_assign(playerEntity, collider);
-
     std::cout << "Player: " << playerEntity << "\n";
 }
 
@@ -85,7 +69,7 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
     if (rigidbody.isGrounded) {
         if (inputManager.inputJumpTriggered() && input) {
-            rigidbody.velocity.y += 40.0f;
+            rigidbody.velocity += jumpforce;
         }
     }
 

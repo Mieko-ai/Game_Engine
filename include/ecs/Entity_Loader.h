@@ -4,50 +4,9 @@
 
 #ifndef GAME_ENVIROMENT_ENTITY_LOADER_H
 #define GAME_ENVIROMENT_ENTITY_LOADER_H
-#include "glm/vec3.hpp"
-#include "Resource Manager/CreateEntity.h"
-#include "ecs/Components.h"
-#include "../ecs/EntityManager.h"
+#include "Ecs_Datenbank.h"
+#include "Resource Manager/EntityLoadType.h"
 
-struct LoadRequest {
-    Entity entityId;
-    std::string path;
-    glm::vec3 position;
-};
-
-struct LoadResult {
-    Entity entityId;
-    StylesheetResourses loadedResources; // CPU-Daten
-    glm::vec3 position;
-
-    ecs::Collider loadedCollider;
-    ecs::Rigidbody loadedRigidbody;
-
-    std::string errorMsg;
-};
-
-struct GpuLoadRequest {
-    Entity entityId;
-    std::string mesh_path;
-    TextureHandle texture_handle;
-    ecs::AnimationSet animation_set;
-
-    std::string errorMsg;
-    bool valid = true;
-};
-
-struct GpuWorldUpdate {
-    explicit GpuWorldUpdate(Entity id = 0) : entityId(id) {}
-
-    Entity entityId;
-    MeshID meshId{0};
-    TextureHandle textureHandle{0};
-    int baseLayer{0};
-    int frameCount{0};
-    ecs::AnimationSet animationSet{};
-    std::string errorMsg{};
-    bool valid{false};
-};
 
 class Entity_Loader {
 public:

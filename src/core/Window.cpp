@@ -34,6 +34,14 @@ bool Window::init() {
         glfwTerminate();
         return false;
     }
+    GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+    if (monitor) {
+        int mx, my, mw, mh;
+        glfwGetMonitorWorkarea(monitor, &mx, &my, &mw, &mh);
+        int xpos = mx + (mw - width) / 2;
+        int ypos = my + (mh - height) / 2;
+        glfwSetWindowPos(window, xpos, ypos);
+    }
 
     glfwMakeContextCurrent(window);
     glfwSwapInterval(0);
@@ -97,3 +105,35 @@ void Window::framebufferSizeCallback(GLFWwindow* win, int w, int h) {
         self->height = h;
     }
 }
+
+
+
+void Window::setFullscreen(bool enable) {
+    if (!window) return;
+    if (enable == fullscreen) return;
+
+    if (enable) {
+        // aktuelle Fensterposition und -größe sichern
+        glfwGetWindowPos(window, &prevX, &prevY);
+        glfwGetWindowSize(window, &prevW, &prevH);
+
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        if (!monitor) return;
+
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+        if (!mode) return;
+
+        // echtes Vollbild: an Monitor "andocken"
+        glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+        fullscreen = true;
+    } else {
+        // zurück in Fenstermodus: vorherige Position und Größe wiederherstellen
+        glfwSetWindowMonitor(window, nullptr, prevX, prevY, prevW, prevH, 0);
+        fullscreen = false;
+    }
+}
+
+bool Window::isFullscreen() const { return fullscreen; }
+
+
+

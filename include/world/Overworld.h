@@ -15,6 +15,7 @@
 
 #include "Resource Manager/InputManager.h"
 
+
 class Overworld : public WorldBase {
     public:
 
@@ -34,7 +35,7 @@ class Overworld : public WorldBase {
 
 
 private:
-    static constexpr ecs::Entity kInvalidEntity = std::numeric_limits<ecs::Entity>::max();
+    static constexpr Entity kInvalidEntity = std::numeric_limits<ecs::Entity>::max();
 
     ecs::Entity player = kInvalidEntity;
     float spawnAccumulator = 0.0f;

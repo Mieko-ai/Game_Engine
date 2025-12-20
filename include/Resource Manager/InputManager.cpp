@@ -11,6 +11,8 @@ InputManager::InputManager(Window *window) : window(window) {
 void InputManager::processInput() {
     GLFWwindow *native = window->getGLFWwindow();
 
+
+
     // 1. Zustand vom letzten Frame sichern
     keyDownLastFrame = keyDown;
 
@@ -30,6 +32,9 @@ void InputManager::processInput() {
 
     pollGamepad(native);
     checkConnected();
+    if (isKeyPressed(GLFW_KEY_F11)) {
+        window->setFullscreen(!window->isFullscreen());
+    }
 }
 
 bool InputManager::isKeyPressed(int keycode) {

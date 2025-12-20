@@ -10,12 +10,13 @@
 
 
 LoadResult Entity_Loader::loadCpuEntity(LoadRequest request) {
-    LoadResult loadResult;
+    LoadResult loadResult{};
     loadResult.entityId = request.entityId;
     loadResult.position = request.position;
 
     // Style + Komponenten aufbauen
     // (du hattest try/catch auskommentiert -> ich lass defensiv drin)
+    StylesheetResourses tempSheetRessources;
     try {
         loadResult.loadedResources = CreateEntity::createEntityFromStyle(request.path);
     } catch (const std::exception &e) {
@@ -27,7 +28,7 @@ LoadResult Entity_Loader::loadCpuEntity(LoadRequest request) {
 
     //Todo Collider und Rigidbody von default entfernen
     //Collider / Rigidbody Default setzen
-    Collider collider;
+    Collider collider{LAYER_ENTITY, LAYER_WALL, ColliderType::Hitbox};
     Box box{
         loadResult.loadedResources.scale,
         glm::vec3(0.0f)
@@ -37,7 +38,7 @@ LoadResult Entity_Loader::loadCpuEntity(LoadRequest request) {
     loadResult.loadedRigidbody = Rigidbody::Static();
 
     // TODO: Hier später Meshdaten/Texture usw. vorbereiten,
-
+    loadResult.errorMsg ="";
     return loadResult;
 }
 

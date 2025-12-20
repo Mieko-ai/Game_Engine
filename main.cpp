@@ -1,6 +1,8 @@
 #include <random>
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
+#include <iostream>
+#include <iomanip>
 
 #include "include/Resource Manager/TextureManager.h"
 #include "core/Window.h"
@@ -50,7 +52,7 @@ void processAllGpuJobsOnce(Loaderloop &loader) {
 }
 
 int main() {
-    Window renderWindow(600, 600, "GameEngine");
+    Window renderWindow(1000, 700, "GameEngine");
     if (!renderWindow.init()) return -1;
 
     // Deine ECS/Daten
@@ -81,6 +83,11 @@ int main() {
 
 
     double last = glfwGetTime();
+
+    // FPS-Zähler: akkumuliert Frames und gibt einmal pro Sekunde aus
+    double fpsTimerStart = last;
+    int frameCount = 0;
+    double fps = 0.0;
 
     New2DTextWorld overworld(world_entities, loader, &renderWindow);
 
@@ -116,6 +123,15 @@ int main() {
         double now = glfwGetTime();
         double deltaTime = now - last; // vergangene Zeit in Sekunden
         last = now;
+
+        // FPS: Frame mitzählen und 1x/Sekunde ausgeben
+        ++frameCount;
+        if (now - fpsTimerStart >= 1.0) {
+            fps = static_cast<double>(frameCount) / (now - fpsTimerStart);
+            std::cout << "\rFPS: " << std::fixed << std::setprecision(1) << fps << std::flush;
+            fpsTimerStart = now;
+            frameCount = 0;
+        }
 
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
