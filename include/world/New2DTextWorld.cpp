@@ -8,7 +8,7 @@
 
 #include "core/Camera.h"
 #include "core/CollisionStep.h"
-#include "ecs/Systems/Physiks.h"
+#include "ecs/Systems/PhysiksSystem.h"
 
 
 Entity dirt;
@@ -45,6 +45,7 @@ New2DTextWorld::New2DTextWorld(Ecs_Datenbank &world, Loaderloop &loader, Window 
     LoadRequest req;
 
 
+    camera.setFollowEntity(player.player_entity_ptr());
 
     for (int i = 0; i < 5; ++i) {
         glm::vec3 pos = glm::vec3(0);
@@ -112,7 +113,7 @@ void New2DTextWorld::update(float deltaTime) {
     player.update(deltaTime, inputManager);
     changeTarget();
 
-    camera.update(deltaTime);
+    camera.update(deltaTime, inputManager, ecs_datenbank);
 
     simulateGravity(ecs_datenbank, deltaTime);
 

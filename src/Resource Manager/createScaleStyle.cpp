@@ -3,10 +3,6 @@
 #include "createScaleStyle.h"
 #include <optional>
 
-#include "core/Camera.h"
-#include "core/Camera.h"
-#include "core/Camera.h"
-#include "core/Camera.h"
 #include "glm/vec3.hpp"
 
 // Wandelt entweder float oder int in float um, wenn vorhanden

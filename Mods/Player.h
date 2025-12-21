@@ -19,7 +19,9 @@ public:
     Player(ecs::Ecs_Datenbank &ecs_datenbank, glm::vec3 pos);
     void update(float deltaTime, InputManager &inputManager);
 
-    [[nodiscard]] Entity player_entity() const;
+    Entity *player_entity_ptr();
+
+    Entity player_entity() const;
 
 
     Entity & taget_entiy();
