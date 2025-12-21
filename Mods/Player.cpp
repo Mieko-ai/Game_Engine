@@ -102,6 +102,10 @@ void Player::update(float deltaTime, InputManager &inputManager) {
     }
 }
 
+Entity * Player::player_entity_ptr() {
+    return &playerEntity;
+}
+
 Entity Player::player_entity() const {
     return playerEntity;
 }

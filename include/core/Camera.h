@@ -5,7 +5,11 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "ecs/Systems/TrackingSystem.h"
 #include "Resource Manager/InputManager.h"
+
+#include "ecs/Ecs_Datenbank.h"
+
 
 // Defines several possible options for camera movement. Used as abstraction to stay away from window-system specific input methods
 enum Camera_Movement {
@@ -110,13 +114,21 @@ public:
     }
 
 
-    void update(float delta_time, InputManager &input_manager) {
+    void update(float delta_time, InputManager &input_manager, Ecs_Datenbank &world) {
         if (!isMovable) return;
         if (followEntity != nullptr) {
-            updateFollowTarget(delta_time, input_manager);
+            updateFollowTarget(delta_time, world.transforms.get(*followEntity).position);
         } else {
             updateFreeMove(delta_time, input_manager);
         }
+    }
+
+    void setMovable(bool movable) {
+        isMovable = movable;
+    }
+
+    void setFollowEntity(Entity *entity) {
+        followEntity = entity;
     }
 
 private:
@@ -134,13 +146,58 @@ private:
         Up = glm::normalize(glm::cross(Right, Front));
     }
 
+    glm::vec3 offset = glm::vec3(0, 10, 80);
     Entity *followEntity = nullptr;
 
-    void updateFollowTarget(float delta_time, const InputManager &input_manager);
+    void updateFollowTarget(float delta_time, glm::vec3 followPos) {
 
-    void updateFreeMove(float delta_time, const InputManager &input_manager);
+        glm::vec3 targetPos = followPos + offset;
+     //   std::cout << "Camera Position: " << Position.x << ", " << Position.y << ", " << Position.z << std::endl;
+     //   std::cout << "Target Position: " << targetPos.x << ", " << targetPos.y << ", " << targetPos.z << std::endl;
+        Position = smootherstep(Position, targetPos, 10.0f, delta_time);
+    }
+    void updateFreeMove(float delta_time, InputManager &input_manager) {
+        // WASD / Linker Stick - Bewegung
+        glm::vec2 directionalInput = input_manager.getDirectionalInput();
+        
+        if (directionalInput.y > 0.0f) {
+            Position += Front * MovementSpeed * directionalInput.y * delta_time;
+        }
+        if (directionalInput.y < 0.0f) {
+            Position += Front * MovementSpeed * directionalInput.y * delta_time;
+        }
+        if (directionalInput.x > 0.0f) {
+            Position += Right * MovementSpeed * directionalInput.x * delta_time;
+        }
+        if (directionalInput.x < 0.0f) {
+            Position += Right * MovementSpeed * directionalInput.x * delta_time;
+        }
+        
+        // Hoch/Runter (Q/E)
+        if (input_manager.isKeyHeld(GLFW_KEY_E)) {
+            Position += WorldUp * MovementSpeed * delta_time;
+        }
+        if (input_manager.isKeyHeld(GLFW_KEY_Q)) {
+            Position -= WorldUp * MovementSpeed * delta_time;
+        }
+        
+        // Rechter Gamepad-Stick für Kamera-Drehung
+        if (input_manager.hasGamepad()) {
+            float rightStickX = input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_X);
+            float rightStickY = input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_Y);
+            
+            const float stickDeadzone = 0.15f;
+            if (abs(rightStickX) > stickDeadzone || abs(rightStickY) > stickDeadzone) {
+                float lookSensitivity = 100.0f;
+                ProcessMouseMovement(
+                    rightStickX * lookSensitivity * delta_time,
+                    -rightStickY * lookSensitivity * delta_time
+                );
+            }
+        }
+    }
 
-    bool isMovable;
+    bool isMovable = true;
 };
 
 

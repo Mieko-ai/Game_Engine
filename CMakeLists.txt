@@ -109,8 +109,9 @@ src/world/WorldBase.cpp
         Mods/abilities.cpp
         Mods/abilities.h
         include/core/CollisionStep.h
-        include/ecs/Systems/Physiks.h
+        include/ecs/Systems/PhysiksSystem.h
         "include/Resource Manager/EntityLoadType.h"
+        include/ecs/Systems/TrackingSystem.h
 
 
 )

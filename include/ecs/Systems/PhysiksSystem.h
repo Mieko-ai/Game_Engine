@@ -12,7 +12,7 @@ const glm::vec3 gravity(0.0f, -150.0f, 0.0f);
 const float fallGravityMultiplier = 2.0f;
 const float maxFallSpeed = -50.0f;
 
-    inline void addGravityToEntity(Ecs_Datenbank &world, float deltaTime, Entity entityId) {
+    void addGravityToEntity(Ecs_Datenbank &world, float deltaTime, Entity entityId) {
         // --- Früh validieren, aber nicht return/continue ---
         Rigidbody *rigidbody = world.rigidbodies.try_get(entityId, "19");
         if (!rigidbody) return;;
