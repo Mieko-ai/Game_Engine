@@ -1,19 +1,20 @@
 #include <random>
-#include <glad/glad.h>
-#include <GLFW/glfw3.h>
+#include "glad/glad.h"
+#include "GLFW/glfw3.h"
 #include <iostream>
 #include <iomanip>
 
-#include "include/Resource Manager/TextureManager.h"
-#include "core/Window.h"
 
-#include "ecs/Ecs_Datenbank.h"
-#include "world/Overworld.h"
+
+#include "ecs/EcsDatenbank.h"
 
 #include <vector>
 
-#include "Resource Manager/ShaderLibary.h"
-#include "world/New2DTextWorld.h"
+#include "Engine/include/world/WorldBase.h"
+#include "Engine/Src/Resources/ShaderLibary.h"
+#include "Engine/src/Resources/TextureManager.h"
+#include "Game/New2DTextWorld.h"
+#include "lib/ImGUI/imgui-master/imgui.h"
 
 
 // Besser: explizit nullptr initialisieren
@@ -24,20 +25,6 @@ using namespace ecs;
 // KORREKTE Deklaration: Signatur muss zur Definition passen
 void setCurrentWorld(WorldBase &world_reference);
 
-glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
-    static std::mt19937 rng(std::random_device{}()); // einmal initialisieren
-    std::uniform_real_distribution<float> angleDist(0.0f, 2.0f * M_PI);
-    std::uniform_real_distribution<float> radiusDist(0.0f, radius);
-
-    float angle = angleDist(rng);
-    float r = radiusDist(rng);
-
-    return glm::vec2{
-        center.x + std::cos(angle) * r,
-        center.y + std::sin(angle) * r
-    };
-}
-
 void processAllGpuJobsOnce(Loaderloop &loader) {
     std::vector<GpuLoadRequest> gpuRequests;
 
@@ -45,7 +32,7 @@ void processAllGpuJobsOnce(Loaderloop &loader) {
 
     loader.requestGpuQueue_.drain_into(gpuRequests);
     for (const auto &data: gpuRequests) {
-        Entity_Loader loaderLocal;
+        EntityLoader loaderLocal;
         GpuWorldUpdate update = loaderLocal.loadGpuEntity(data);
         loader.readyGpuApplyQueue_.push(update);
     }
@@ -53,14 +40,14 @@ void processAllGpuJobsOnce(Loaderloop &loader) {
 
 int main() {
     Window renderWindow(1000, 700, "GameEngine");
-    if (!renderWindow.init()) return -1;
+    if (!renderWindow.init()) return -1; // ✅
 
     // Deine ECS/Daten
     //
 
-    TextureManager::init();
-    ShaderLibrary::init();
-    Ecs_Datenbank world_entities;
+    TextureManager::init();// ✅
+    ShaderLibrary::init();// ✅
+    EcsDatenbank world_entities;// ✅
     Loaderloop loader(std::numeric_limits<size_t>::max());
 
 
@@ -69,43 +56,48 @@ int main() {
 
 
     // (Optional) z. B. Tiefentest aktivieren, falls dein Shader/Draw das braucht
-    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_DEPTH_TEST);// ✅
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); // Standard für nicht-premultiplied Alpha
-    glEnable(GL_BLEND);
+    glEnable(GL_BLEND);// ✅
 
 
-    glDepthFunc(GL_LESS);
-    glDisable(GL_CULL_FACE);
+    glDepthFunc(GL_LESS);// ✅
+    glDisable(GL_CULL_FACE);// ✅
 
-    glEnable(GL_STENCIL_TEST);
-    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    glEnable(GL_STENCIL_TEST);// ✅
+    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);// ✅
 
 
 
-    double last = glfwGetTime();
+    double last = glfwGetTime();// ✅
 
     // FPS-Zähler: akkumuliert Frames und gibt einmal pro Sekunde aus
     double fpsTimerStart = last;
     int frameCount = 0;
     double fps = 0.0;
 
-    New2DTextWorld overworld(world_entities, loader, &renderWindow);
+ //   New2DTextWorld overworld(world_entities, loader, &renderWindow);
 
 
     processAllGpuJobsOnce(loader);
     std::vector<GpuLoadRequest> gpuRequests;
 
-    setCurrentWorld(overworld);
+  //  setCurrentWorld(overworld);
 
     // 1. Textur-Uploads, falls dein TextureManager sowas aktuell hat
 
     // 2. Mesh-/GPU-Entity-Jobs
     loader.requestGpuQueue_.drain_into(gpuRequests);
 
+
+
+ //   ImGUIManager::Init(renderWindow.getGLFWwindow());
+
+
     while (!gpuRequests.empty()) {
         TextureManager::processPendingUploads();
         for (const auto &data: gpuRequests) {
-            Entity_Loader loaderLocal;
+            EntityLoader loaderLocal;
             GpuWorldUpdate update = loaderLocal.loadGpuEntity(data);
             loader.readyGpuApplyQueue_.push(update);
         }
@@ -115,41 +107,103 @@ int main() {
 
     currentUserWorld->startUpdateLoop();
 
+    bool ImGUITestWindowOpen = true;
 
     while (!renderWindow.shouldClose()) {
-        renderWindow.processInput();
+        renderWindow.processInput();    // ✅
 
 
-        double now = glfwGetTime();
-        double deltaTime = now - last; // vergangene Zeit in Sekunden
-        last = now;
+        double now = glfwGetTime();// ✅
+        double deltaTime = now - last; // vergangene Zeit in Sekunden// ✅
+        last = now;// ✅
+
 
         // FPS: Frame mitzählen und 1x/Sekunde ausgeben
         ++frameCount;
         if (now - fpsTimerStart >= 1.0) {
             fps = static_cast<double>(frameCount) / (now - fpsTimerStart);
-            std::cout << "\rFPS: " << std::fixed << std::setprecision(1) << fps << std::flush;
+        //    std::cout << "\rFPS: " << std::fixed << std::setprecision(1) << fps << std::flush;
             fpsTimerStart = now;
             frameCount = 0;
         }
 
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-        glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
 
+/*
+        ImGUIManager::NewFrame();
 
-        //Rendering der Welt die gerade aktive ist
-        if (currentUserWorld) {
-            currentUserWorld->renderAllEntities(deltaTime);
+        // MenuBar erstellen
+        if (ImGui::BeginMainMenuBar()) {
+            if (ImGui::BeginMenu("Debug")) {
+                if (ImGui::MenuItem("Im GUI-Test")) {
+                    ImGUITestWindowOpen = !ImGUITestWindowOpen;
+                }
+                ImGui::EndMenu();
+            }
+            ImGui::EndMainMenuBar();
         }
 
-        renderWindow.swapBuffers();
-        glfwPollEvents();
+        // Debug Window (nur wenn geöffnet)
+        if (ImGUITestWindowOpen) {
+            ImGui::Begin("Debug Window");
+            ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
+            ImGui::Text("Hallo ImGui!");
+            
+            if (ImGui::Button("Test Button")) {
+                std::cout << "Button wurde geklickt!" << std::endl;
+            }
+            
+            if (ImGui::Button("Öffne Popup"))
+                ImGui::OpenPopup("Mein Popup");
+
+            if (ImGui::BeginPopup("Mein Popup")) {
+                ImGui::Text("Popup Inhalt");
+                ImGui::EndPopup();
+            }
+            
+            if (ImGui::BeginPopupModal("Bestätigung", nullptr)) {
+                ImGui::Text("Bist du sicher?");
+                if (ImGui::Button("Ja")) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
+
+            ImGui::Text("Fahre mit der Maus drüber");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Dies ist ein Tooltip!");
+
+            if (ImGui::BeginTabBar("MyTabBar")) {
+                if (ImGui::BeginTabItem("Tab 1")) {
+                    ImGui::Text("Inhalt von Tab 1");
+                    if (ImGui::BeginTable("Tabelle", 3)) {
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn(); ImGui::Text("Zelle 1");
+                        ImGui::TableNextColumn(); ImGui::Text("Zelle 2");
+                        ImGui::EndTable();
+                    }
+                    ImGui::EndTabItem();
+                }
+                if (ImGui::BeginTabItem("Tab 2")) {
+                    ImGui::Text("Inhalt von Tab 2");
+                    ImGui::EndTabItem();
+                }
+                ImGui::EndTabBar();
+            }
+
+            ImGui::End();
+        }
+
+        // EINMAL Render aufrufen (für ALLE ImGui-Elemente)
+        ImGUIManager::Render();
+
+        //Rendering der Welt die gerade aktive ist
+
+*/
+
         // TODO: Events, Timing, etc.
 
         auto newTexIDs = TextureManager::processPendingUploads();
         loader.requestGpuQueue_.drain_into(gpuRequests);
         for (const auto &data: gpuRequests) {
-            Entity_Loader loaderLocal;
+            EntityLoader loaderLocal;
             GpuWorldUpdate update = loaderLocal.loadGpuEntity(data);
             loader.readyGpuApplyQueue_.push(update);
         }
@@ -160,8 +214,7 @@ int main() {
 
 
     loader.stop();
-    currentUserWorld->stop();
-    renderWindow.terminate();
+
     return 0;
 }
 

@@ -1,0 +1,62 @@
+//
+// Created by Konstantin on 23.11.2025.
+//
+
+#ifndef GAME_ENVIROMENT_NEW2DTEXTWORLD_H
+#define GAME_ENVIROMENT_NEW2DTEXTWORLD_H
+#include <world/WorldBase.h>
+#include "Player.h"
+
+
+class New2DTextWorld : public WorldBase{
+public:
+    New2DTextWorld(Window &window);
+
+    ~New2DTextWorld() override = default;
+
+    void update(float deltaTime) override;
+
+    void changeTarget();
+
+    void playerMovement(float deltatime);
+
+    void setUpWorld() override;
+
+
+private:
+
+
+    bool isColliderCollidingWithWorldAtPosition(
+        const glm::vec3 & testPositionColliderOwner,
+        const CollisionDetector &selfCollider,
+        EcsDatenbank &world,
+        ecs::Entity selfEntityId
+    );
+
+    void updateGrapple(float deltaTime);
+
+    void DistanzConstraint();
+
+    void checkCollisionHere();
+
+    void grappleLogic();
+
+    glm::vec3 calculateJumpVelocity(const glm::vec3& startPos,
+                                    const glm::vec3& endPos,
+                                    float trajectoryHeight,
+                                    float gravity);
+
+
+
+    Player player;
+    bool isPLayerAttached = false;
+    glm::vec3 AttachedDir;
+
+    glm::vec3 previousPlayerPosition = glm::vec3(0.0f);
+
+    std::vector<Entity> entities;
+
+};
+
+
+#endif //GAME_ENVIROMENT_NEW2DTEXTWORLD_H

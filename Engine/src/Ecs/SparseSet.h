@@ -1,0 +1,239 @@
+#pragma once
+#include <vector>
+#include <cstdint>
+#include <limits>
+#include <cassert>
+#include <iostream>
+#include <ostream>
+#include <utility>   // std::move, std::swap
+#include <type_traits>
+
+namespace ecs {
+    using Entity = uint64_t;
+    static constexpr uint32_t kInvalidIndex = std::numeric_limits<uint32_t>::max();
+    /**
+     * SparseSet<T>
+     * - Dichtes Speicherlayout der Komponenten (cache-freundlich)
+     * - O(1) has/insert/get/remove (amortisiert), Entfernen per Swap-&-Pop
+     * - Kein Stable-Iterator / keine Stable-Pointer (wegen Swap-&-Pop)
+     *
+     * Hinweise:
+     * - Entity ist hier ein einfacher Index (kein Generation-Counter).
+     * - Wenn du generational IDs nutzt, brauchst du ein Mapping Entity->Index.
+     */
+    template<typename T>
+    class SparseSet {
+    public:
+        // --- Abfragen ---
+        bool has(Entity entityId) const noexcept {
+            return entityId < sparseIndexByEntity.size()
+                   && sparseIndexByEntity[entityId] != kInvalidIndex
+                   && denseEntities[sparseIndexByEntity[entityId]] == entityId;
+        }
+
+        size_t size() const noexcept { return denseEntities.size(); }
+        bool empty() const noexcept { return denseEntities.empty(); }
+
+        T& get(Entity entityId) {
+            uint32_t denseIndex = index_for(entityId);
+            assert(denseIndex != kInvalidIndex && "SparseSet::get(): Komponente fehlt");
+            return denseComponents[denseIndex];
+        }
+
+        const T& get(Entity entityId) const {
+            uint32_t denseIndex = index_for(entityId);
+            assert(denseIndex != kInvalidIndex && "SparseSet::get(): Komponente fehlt");
+            return denseComponents[denseIndex];
+        }
+
+        // -------- try_get: nie assert, gibt nullptr bei Fehlensfälle --------
+        T* try_get(Entity entityId, std::string_view componentName, bool logIfMissing = true) noexcept {
+            uint32_t denseIndex = index_for(entityId);
+            if (denseIndex == kInvalidIndex) {
+                if (logIfMissing) {
+                    std::cerr << "SparseSet::try_get(): Entity " << entityId
+                              << " hat Komponente '" << componentName << "' nicht.\n(Anmerkung, mit !component.has(entity) testen)";
+                }
+                return nullptr;
+            }
+            return &denseComponents[denseIndex];
+        }
+
+        const T* try_get(Entity entityId, std::string_view componentName, bool logIfMissing = true) const noexcept {
+            uint32_t denseIndex = index_for(entityId);
+            if (denseIndex == kInvalidIndex) {
+                if (logIfMissing) {
+                    std::cerr << "SparseSet::try_get(): Entity " << entityId
+                              << " hat Komponente '" << componentName << "' nicht.\n";
+                }
+                return nullptr;
+            }
+            return &denseComponents[denseIndex];
+        }
+
+        // --- Einfügen ---
+        bool insert(Entity entityId, const T &component) {
+            if (has(entityId)) return false;
+            ensure_sparse_capacity(entityId);
+            const uint32_t denseIndex = static_cast<uint32_t>(denseEntities.size());
+            denseEntities.push_back(entityId);
+            denseComponents.push_back(component);
+            sparseIndexByEntity[entityId] = denseIndex;
+            return true;
+        }
+
+        bool insert(Entity entityId, T &&component) {
+            if (has(entityId)) return false;
+            ensure_sparse_capacity(entityId);
+            const uint32_t denseIndex = static_cast<uint32_t>(denseEntities.size());
+            denseEntities.push_back(entityId);
+            denseComponents.push_back(std::move(component));
+            sparseIndexByEntity[entityId] = denseIndex;
+            return true;
+        }
+
+        bool insert_or_assign(Entity entityId, const T &component) {
+            if (has(entityId)) {
+                denseComponents[sparseIndexByEntity[entityId]] = component;
+                return false; // überschrieben
+            }
+            return insert(entityId, component);
+        }
+
+        bool insert_or_assign(Entity entityId, T &&component) {
+            if (has(entityId)) {
+                denseComponents[sparseIndexByEntity[entityId]] = std::move(component);
+                return false; // überschrieben
+            }
+            return insert(entityId, std::move(component));
+        }
+
+        void duplicate(Entity Insert_entityId, Entity duplicateOf) {
+            if (!has(duplicateOf)) return;
+            insert(Insert_entityId, get(duplicateOf));
+        }
+
+        template<typename... Args>
+        bool emplace(Entity entityId, Args &&... args) {
+            if (has(entityId)) return false;
+            ensure_sparse_capacity(entityId);
+            const uint32_t denseIndex = static_cast<uint32_t>(denseEntities.size());
+            denseEntities.push_back(entityId);
+            denseComponents.emplace_back(std::forward<Args>(args)...);
+            sparseIndexByEntity[entityId] = denseIndex;
+            return true;
+        }
+
+        // --- Entfernen ---
+        bool remove(Entity entityId) {
+            if (!has(entityId)) return false;
+            const uint32_t indexToRemove = sparseIndexByEntity[entityId];
+            const uint32_t lastIndex = static_cast<uint32_t>(denseEntities.size() - 1);
+
+            if (indexToRemove != lastIndex) {
+                // Tausche zu löschendes Element mit letztem, um Lücke zu vermeiden
+                Entity movedEntity = denseEntities[lastIndex];
+
+                std::swap(denseEntities[indexToRemove], denseEntities[lastIndex]);
+                std::swap(denseComponents[indexToRemove], denseComponents[lastIndex]);
+
+                // Update Sparse-Mapping für das verschobene Entity
+                sparseIndexByEntity[movedEntity] = indexToRemove;
+            }
+
+            // Entferne letztes Element (nun die alte Position des zu löschenden)
+            denseEntities.pop_back();
+            denseComponents.pop_back();
+
+            // Markiere Entity als nicht vorhanden
+            sparseIndexByEntity[entityId] = kInvalidIndex;
+            return true;
+        }
+
+        // --- Verwaltung ---
+        void clear() {
+            // Sparse zurücksetzen (nur bekannte Entities)
+            for (Entity e: denseEntities) {
+                if (e < sparseIndexByEntity.size()) sparseIndexByEntity[e] = kInvalidIndex;
+            }
+            denseEntities.clear();
+            denseComponents.clear();
+        }
+
+        void reserve_sparse(size_t maxEntityIdPlusOne) {
+            if (maxEntityIdPlusOne > sparseIndexByEntity.size()) {
+                sparseIndexByEntity.resize(maxEntityIdPlusOne, kInvalidIndex);
+            }
+        }
+
+        void reserve_dense(size_t expectedCount) {
+            denseEntities.reserve(expectedCount);
+            denseComponents.reserve(expectedCount);
+        }
+
+        // Upsert + Referenz zurückgeben
+        T &set(Entity entityId, const T &value = T{}) {
+            if (!has(entityId)) {
+                insert(entityId, value);
+            } else {
+                denseComponents[sparseIndexByEntity[entityId]] = value;
+            }
+            return denseComponents[sparseIndexByEntity[entityId]];
+        }
+
+        // Overload für move
+        T &set(Entity entityId, T &&value) {
+            if (!has(entityId)) {
+                insert(entityId, std::move(value));
+            } else {
+                denseComponents[sparseIndexByEntity[entityId]] = std::move(value);
+            }
+            return denseComponents[sparseIndexByEntity[entityId]];
+        }
+
+
+        // --- Iteration (dicht) ---
+        const std::vector<Entity> &entities() const noexcept { return denseEntities; }
+        std::vector<T> &components() noexcept { return denseComponents; }
+        const std::vector<T> &components() const noexcept { return denseComponents; }
+
+        std::vector<Entity> getAllEntitiesEqualTo(const T& needle) const {
+            std::vector<Entity> entitiesWithSameComponent;
+
+            const auto& localDenseEntities   = denseEntities;
+            const auto& localDenseComponents = denseComponents;
+
+            const size_t count = localDenseComponents.size();
+            if (count == 0) return entitiesWithSameComponent;
+
+            // Heuristik: wir erwarten nur einen Bruchteil Matches
+            entitiesWithSameComponent.reserve(count / 4 + 1);
+
+            for (size_t denseIndex = 0; denseIndex < count; ++denseIndex) {
+                const T& componentRef = localDenseComponents[denseIndex];
+                if (componentRef == needle) {
+                    entitiesWithSameComponent.push_back(localDenseEntities[denseIndex]);
+                }
+            }
+            return entitiesWithSameComponent;
+        }
+
+    private:
+        // Liefert dichten Index oder kInvalidIndex – ohne Seiteneffekte
+        uint32_t index_for(Entity entityId) const noexcept {
+            if (entityId >= sparseIndexByEntity.size()) return kInvalidIndex;
+            uint32_t denseIndex = sparseIndexByEntity[entityId];
+            if (denseIndex == kInvalidIndex || denseIndex >= denseComponents.size()) return kInvalidIndex;
+            return denseIndex;
+        }
+        void ensure_sparse_capacity(Entity entityId) {
+            if (entityId >= sparseIndexByEntity.size()) {
+                sparseIndexByEntity.resize(static_cast<size_t>(entityId) + 1u, kInvalidIndex);
+            }
+        }
+
+        std::vector<uint32_t> sparseIndexByEntity; // Entity -> Index im dichten Array, sonst kInvalidIndex
+        std::vector<Entity> denseEntities; // Dichtes Array der Entities (parallel zu Komponenten)
+        std::vector<T> denseComponents; // Dichtes Array der Komponenten
+    };
+} // namespace Ecs
