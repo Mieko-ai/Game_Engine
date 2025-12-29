@@ -114,4 +114,4 @@ private:
     std::unordered_map<T, Handle, Hasher, Equal> valueToHandle; // Wert -> Handle
 };
 
-} // namespace ecs
+} // namespace Ecs

@@ -1,0 +1,33 @@
+//
+// Created by Konstantin on 24.12.2025.
+//
+
+#include <core/GameEngine.h>
+
+#include "New2DTextWorld.h"
+
+
+int main(int argc, char *argv[]) {
+
+    GameEngine engine("Game");
+
+
+    TextureManager::init();
+    ShaderLibrary::init();
+
+
+    auto *world = new New2DTextWorld(
+        engine.getWindow()
+    );
+
+
+
+    world->setUpWorld();
+    engine.setUp(world);
+
+    world->startUpdateLoop();
+    engine.renderLoop();
+
+    engine.stop();
+    return 0;
+}
