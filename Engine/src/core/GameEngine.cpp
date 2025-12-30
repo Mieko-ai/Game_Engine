@@ -3,6 +3,8 @@
 //
 
 #include "core/GameEngine.h"
+
+#include "Resources/ImGUIManager.h"
 #include "Resources/TextureManager.h"
 #include "Resources/ShaderLibary.h"
 
@@ -59,6 +61,7 @@ void GameEngine::loop() {
             currentWorld->renderAllEntities(deltaTime);
         }
 
+        ImGUIManager::UpdateRenderFrame();
         window.swapBuffers();
         glfwPollEvents();
 

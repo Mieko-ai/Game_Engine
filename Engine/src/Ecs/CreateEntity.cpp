@@ -278,9 +278,11 @@ StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &style
         }
 
         // Optional: Name/Flags
-        if (auto n = StyleParser::get<std::string>(st, "name")) {
-            res.name = n.value();
+        if (auto n = StyleParser::get<std::string>(st, "group")) {
+            res.group = n.value();
         }
+
+
 
         if (auto texturUse = StyleParser::get<bool>(st, "useTexture")) {
             res.useTexture = texturUse.value();

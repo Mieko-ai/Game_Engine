@@ -14,7 +14,9 @@ namespace ecs {
 
         ~EcsDatenbank() = default;
 
-        SparseSet<Name> names;
+        SparseSet<Group> group;
+        SparseSet<NameTag> nameTag;
+
 
         SparseSet<Transformation> transforms;
 
@@ -31,9 +33,10 @@ namespace ecs {
 
 
         SparseSet<CollisionDetector> colliders;
+
         std::vector<CollisionEvent> CollisionEvents_Array;
 
-        SparseSet<PhysicsMaterial> physicsMaterials;
+//        SparseSet<PhysicsMaterial> physicsMaterials;
         SparseSet<Rigidbody> rigidbodies;
 
         EntityManager entityManager = EntityManager();
