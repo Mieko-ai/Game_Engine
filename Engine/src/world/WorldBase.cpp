@@ -12,6 +12,7 @@
 #include "Physiks/CollisionDetector.h"
 #include "Physiks/CollisionSystem.h"
 #include "Physiks/PhysiksSystem.h"
+#include "Resources/ImGUIManager.h"
 
 #include "Resources/TextureManager.h"
 #include "Resources/MeshLibrary.h"
@@ -118,6 +119,8 @@ void WorldBase::update(float deltaTime) {
     collisionEvents(ecs_datenbank, deltaTime);
     wallCollision(ecs_datenbank);
 
+
+    ImGUIManager::buildEcsSnapShotForDebugSystem(ecs_datenbank);
     worldWriteLock.unlock();
     inputManager.processInput();
 }

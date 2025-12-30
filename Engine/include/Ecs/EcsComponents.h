@@ -75,8 +75,11 @@ namespace ecs {
         };
     };
 
-    struct Name {
+    struct Group {
         std::string value;
+    };
+    struct NameTag {
+        std::string name;
     };
 
     struct UseTexture {

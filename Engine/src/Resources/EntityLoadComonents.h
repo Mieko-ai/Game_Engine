@@ -14,7 +14,7 @@ struct StylesheetResourses {
     std::string meshname = "quad";
     ShaderType shaderID = ShaderType::NONE;
     glm::vec4 color = glm::vec4(1.0f);
-    std::string name = "player.style";
+    std::string group = "emty";
     glm::vec3 scale = glm::vec3(1.0f);
     glm::vec4 rotation = glm::vec4(0.0f,0.0f,0.0f,1.0f);
     bool useTexture = false;

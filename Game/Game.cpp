@@ -5,6 +5,7 @@
 #include <core/GameEngine.h>
 
 #include "New2DTextWorld.h"
+#include "Resources/ImGUIManager.h"
 
 
 int main(int argc, char *argv[]) {
@@ -14,7 +15,7 @@ int main(int argc, char *argv[]) {
 
     TextureManager::init();
     ShaderLibrary::init();
-
+    ImGUIManager::Init(engine.getWindow().getGLFWwindow());
 
     auto *world = new New2DTextWorld(
         engine.getWindow()

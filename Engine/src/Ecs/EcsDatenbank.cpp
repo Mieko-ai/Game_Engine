@@ -7,7 +7,7 @@ namespace ecs {
 
     void EcsDatenbank::removeEntity(Entity e) {
         auto lock = lockForWrite();
-        names.remove(e);
+        group.remove(e);
         transforms.remove(e);
         rigidbodies.remove(e);
         useTextures.remove(e);
@@ -23,7 +23,7 @@ namespace ecs {
     }
     void EcsDatenbank::destroyEntity(Entity entityToDestroy) {
         removeEntityFrom(entityToDestroy,
-        names,
+        group,
         transforms,
         rigidbodies,
         useTextures,
@@ -41,7 +41,7 @@ namespace ecs {
 
     void EcsDatenbank::duplicateEntity(Entity entityID, Entity duplicateOf) {
         duplicate(entityID, duplicateOf,
-        names,
+        group,
         transforms,
         rigidbodies,
         useTextures,

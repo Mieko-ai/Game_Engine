@@ -28,7 +28,6 @@ LoadResult EntityLoader::loadCpuEntity(LoadRequest request) {
     }
 
 
-    //Todo Collider und Rigidbody von default entfernen
     //Collider / Rigidbody Default setzen
     CollisionDetector collider{LAYER_ENTITY, LAYER_WALL, ColliderType::Hitbox};
     Box box{
@@ -57,7 +56,7 @@ GpuLoadRequest EntityLoader::insertCPUDataAndGetGPUrequest(LoadResult result, Ec
 
     Entity id = result.entityId;
     //         std::cout << "ID: " << data.entityId << std::endl;
-    world_entities_ptr.names.insert(id, ecs::Name{result.loadedResources.name});
+    world_entities_ptr.group.insert(id, ecs::Group{result.loadedResources.group});
     world_entities_ptr.colors.insert(id, ecs::Color{result.loadedResources.color});
     world_entities_ptr.useTextures.insert(id, ecs::UseTexture{result.loadedResources.useTexture});
     ecs::Transformation transformation = {

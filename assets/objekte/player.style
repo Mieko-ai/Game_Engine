@@ -1,4 +1,4 @@
-name: player;
+group: player;
 size: 8;
 scale.x: 8;
 shader: ENTITY_SHADER;
