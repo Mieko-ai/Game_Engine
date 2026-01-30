@@ -14,6 +14,10 @@ public:
 
     ~New2DTextWorld() override = default;
 
+    void cubicBezierDrawPoints(glm::vec3 startPoint, glm::vec3 endPoint);
+
+    void grabblingHookLineTest();
+
     void update(float deltaTime) override;
 
     void changeTarget();

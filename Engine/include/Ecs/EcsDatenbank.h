@@ -2,23 +2,24 @@
 #include <mutex>
 
 #include "EcsComponents.h"
-#include "../../src/ecs/EntityManager.h"
-#include "../../src/ecs/SparseSet.h"
+#include "Ecs/SparseSet.h"
 #include <shared_mutex>
+
+#include <Ecs/TransformSparseSet.h>
 
 
 namespace ecs {
     class EcsDatenbank {
     public:
-        EcsDatenbank() = default;
+        EcsDatenbank() : transforms(parents){}; // Wichtig: Konstruktor-Initialisierung
 
-        ~EcsDatenbank() = default;
 
-        SparseSet<Group> group;
+        // Ändere den Typ hier von SparseSet<Transformation> zu TransformSparseSet
+        TransformSparseSet transforms;
+        ecs::SparseSet<ecs::Parent> parents;
+
         SparseSet<NameTag> nameTag;
-
-
-        SparseSet<Transformation> transforms;
+        SparseSet<Group> group;
 
         SparseSet<UseTexture> useTextures;
         SparseSet<TextureComponent> textures;

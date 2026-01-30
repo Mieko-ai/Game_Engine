@@ -96,10 +96,10 @@ inline glm::vec3 easeInOutQuad(glm::vec3 a, glm::vec3 b, float t, float delta) {
     float easeT = t < 0.5f ? 2.0f * t * t : -1.0f + (4.0f - 2.0f * t) * t;
     return a + (b - a) * easeT;
 }
-/*
+
 // 10. CUBIC BEZIER - Kubische Bézier-Kurve
 // Verwendet zwei Kontrollpunkte für komplexe Bewegungen
-inline glm::vec3 cubicBezier(glm::vec3 a, glm::vec3 b, glm::vec3 control1, glm::vec3 control2,
+inline glm::vec3 cubicBezierDelta(glm::vec3 a, glm::vec3 b, glm::vec3 control1, glm::vec3 control2,
                       float t, float delta) {
     t = std::clamp(t * delta, 0.0f, 1.0f);
     float u = 1.0f - t;
@@ -110,7 +110,34 @@ inline glm::vec3 cubicBezier(glm::vec3 a, glm::vec3 b, glm::vec3 control1, glm::
 
     return uuu * a + 3.0f * uu * t * control1 + 3.0f * u * tt * control2 + ttt * b;
 }
-*/
+
+inline glm::vec3 cubicBezier(
+    const glm::vec3& p0,
+    const glm::vec3& p1,
+    const glm::vec3& p2,
+    const glm::vec3& p3,
+    float t
+) {
+    float u = 1.0f - t;
+    float tt = t * t;
+    float uu = u * u;
+
+    glm::vec3 result;
+    result.x =
+        uu * u * p0.x +
+        3 * uu * t * p1.x +
+        3 * u * tt * p2.x +
+        tt * t * p3.x;
+
+    result.y =
+        uu * u * p0.y +
+        3 * uu * t * p1.y +
+        3 * u * tt * p2.y +
+        tt * t * p3.y;
+
+    return result;
+}
+
 // 11. MOVE TOWARDS - Bewegt sich mit konstanter Geschwindigkeit
 // maxDistanceDelta: maximale Distanz pro Sekunde
 inline glm::vec3 moveTowards(glm::vec3 current, glm::vec3 target, float maxDistanceDelta, float delta) {

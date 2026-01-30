@@ -5,6 +5,8 @@
 
 #include "Player.h"
 
+#include <iostream>
+
 #include "ecs/CreateEntity.h"
 #include "Resources/InputManager.h"
 #include "GrabblingHook.h"
@@ -23,7 +25,7 @@ Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos) :world(ecs_datenbank)
         pos,
         CollisionDetector(LAYER_PLAYER, LAYER_WALL, ColliderType::Hitbox),
         Box{scale, offset},
-        Rigidbody::Dynamic()); //rigigbody
+        Rigidbody::Static()); //rigigbody
 
 
     abilities.push_back(std::make_unique<GrabblingHook>(playerEntity, tagetEntiy, ecs_datenbank));

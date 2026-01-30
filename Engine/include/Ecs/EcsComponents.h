@@ -112,6 +112,9 @@ namespace ecs {
         int handle;
     };
 
+    struct Parent {
+        Entity parent;
+    };
     // Rigidbody ist strikt „wertartig“ (keine Zeiger), damit SparseSet swap-pop-freundlich bleibt.
     struct Rigidbody {
         float mass = 1.0f; // <=0 => statisch

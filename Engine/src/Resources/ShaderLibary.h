@@ -14,6 +14,7 @@ enum class ShaderType {
     NONE = -1,
     ENTITY_SHADER,
     GLOWING_2D_SHADER,
+    LINES_SHADER
 };
 
 struct ShaderResEntry {
@@ -24,7 +25,9 @@ struct ShaderResEntry {
 
 static std::vector<ShaderResEntry> SHADER_PATH_TABLE {{
     { ShaderType::ENTITY_SHADER,     "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/vertex_shader.glsl", "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/fragment_shader.glsl" },
-    { ShaderType::GLOWING_2D_SHADER, "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/vertex_shader.glsl",   "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/outlineColor_framentShader.glsl" }
+    { ShaderType::GLOWING_2D_SHADER, "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/vertex_shader.glsl",   "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/outlineColor_fragmentShader.glsl" },
+    { ShaderType::LINES_SHADER, "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/vertex_shaderLines.glsl",   "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/fragment_shaderLines.glsl" }
+
 }};
 
 

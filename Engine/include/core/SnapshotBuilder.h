@@ -3,7 +3,7 @@
 #include <atomic>
 template <typename T>
 struct RenderSync {
-    T snapshots[3];  // 3 statt 2!
+    T snapshots[3];
     std::atomic<int> currentReadIndex{0};   // welchen der Renderer liest
     std::atomic<int> currentWriteIndex{1};  // in welchen geschrieben wird
 };
