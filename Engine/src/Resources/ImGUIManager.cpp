@@ -5,7 +5,22 @@
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
+#include <deque>
 
+// Framerate Daten (static members)
+namespace {
+    std::deque<float> framerateHistory; // Speichert FPS-Werte
+    const size_t maxHistorySize = 60; // 60 Sekunden Historie
+
+    float lastMeasureTime = 0.0f;
+    float accumulatedTime = 0.0f;
+    int frameCount = 0;
+    float currentFPS = 0.0f;
+
+    float minFPS = 999999.0f;
+    float maxFPS = 0.0f;
+    float avgFPS = 0.0f;
+}
 
 
 void ImGUIManager::Init(GLFWwindow *window) {
@@ -43,6 +58,7 @@ void ImGUIManager::Render() {
 }
 
 int ImGUI_EcsEntities = false;
+int ImGUI_FramerateGraph = false;
 
 void ImGUIManager::UpdateRenderFrame() {
     ImGUIManager::NewFrame();
@@ -53,15 +69,19 @@ void ImGUIManager::UpdateRenderFrame() {
             if (ImGui::MenuItem("Ecs-Entities")) {
                 ImGUI_EcsEntities = !ImGUI_EcsEntities;
             }
+            if (ImGui::MenuItem("Framerate Logger")) {
+                ImGUI_FramerateGraph = !ImGUI_FramerateGraph;
+            }
             ImGui::EndMenu();
         }
         ImGui::EndMainMenuBar();
     }
 
-    // Debug Window (nur wenn geöffnet)
     if (ImGUI_EcsEntities) {
         renderEcsDebugWindow();
-
+    }
+    if (ImGUI_FramerateGraph) {
+        renderFramerateWindow();
     }
 
     // EINMAL Render aufrufen (für ALLE ImGui-Elemente)
@@ -77,7 +97,7 @@ void ImGUIManager::Shutdown() {
 }
 
 
-SnapshotBuilder<std::vector<ImGuiEntityAnzeige>> ImGUIManager::EcsDebugCompontsSnapshot;
+SnapshotBuilder<std::vector<ImGuiEntityAnzeige> > ImGUIManager::EcsDebugCompontsSnapshot;
 
 void ImGUIManager::fillEntityBasicInfo(ImGuiEntityAnzeige &snapShot, Entity entity, ecs::EcsDatenbank &ecs_datenbank) {
     snapShot.entity = entity;
@@ -85,13 +105,13 @@ void ImGUIManager::fillEntityBasicInfo(ImGuiEntityAnzeige &snapShot, Entity enti
     if (ecs_datenbank.nameTag.has(entity)) {
         snapShot.nameTag = ecs_datenbank.nameTag.get(entity).name;
     } else {
-        snapShot.nameTag = "";  // Leer wenn nicht vorhanden
+        snapShot.nameTag = ""; // Leer wenn nicht vorhanden
     }
 
     if (ecs_datenbank.group.has(entity)) {
         snapShot.group = ecs_datenbank.group.get(entity).value;
     } else {
-        snapShot.group = "";  // Leer wenn nicht vorhanden
+        snapShot.group = ""; // Leer wenn nicht vorhanden
     }
 }
 
@@ -99,7 +119,7 @@ void ImGUIManager::fillEntityTransform(ImGuiEntityAnzeige &snapShot, Entity enti
     if (ecs_datenbank.transforms.has(entity)) {
         snapShot.position = ecs_datenbank.transforms.get(entity).position;
     } else {
-        snapShot.position = glm::vec3(0.0f, 0.0f, 0.0f);  // Default wenn nicht vorhanden
+        snapShot.position = glm::vec3(0.0f, 0.0f, 0.0f); // Default wenn nicht vorhanden
     }
 }
 
@@ -107,11 +127,12 @@ void ImGUIManager::fillEntityPhysics(ImGuiEntityAnzeige &snapShot, Entity entity
     if (ecs_datenbank.rigidbodies.has(entity)) {
         snapShot.isGrounded = ecs_datenbank.rigidbodies.get(entity).isGrounded;
     } else {
-        snapShot.isGrounded = false;  // Default wenn nicht vorhanden
+        snapShot.isGrounded = false; // Default wenn nicht vorhanden
     }
 }
 
-void ImGUIManager::insertDataInSnapShotForDebugSystem(ImGuiEntityAnzeige &snapShot, Entity entity, ecs::EcsDatenbank &ecs_datenbank) {
+void ImGUIManager::insertDataInSnapShotForDebugSystem(ImGuiEntityAnzeige &snapShot, Entity entity,
+                                                      ecs::EcsDatenbank &ecs_datenbank) {
     fillEntityBasicInfo(snapShot, entity, ecs_datenbank);
     fillEntityTransform(snapShot, entity, ecs_datenbank);
     fillEntityPhysics(snapShot, entity, ecs_datenbank);
@@ -183,7 +204,7 @@ void ImGUIManager::renderChild(const ImGuiEntityAnzeige &entityData) {
         ImGui::Separator();
         ImGui::Text("Child:");
         ImGui::Indent();
-        renderEntityNode(*entityData.child);  // Rekursiv
+        renderEntityNode(*entityData.child); // Rekursiv
         ImGui::Unindent();
     }
 }
@@ -196,11 +217,11 @@ void ImGUIManager::renderEntityNode(const ImGuiEntityAnzeige &entityData) {
 
     // Label für Tree Node
     std::string nodeLabel = entityData.nameTag.empty()
-        ? "Entity " + std::to_string(entityData.entity)
-        : entityData.nameTag;
+                                ? "Entity " + std::to_string(entityData.entity)
+                                : entityData.nameTag;
 
     bool nodeOpen = ImGui::TreeNodeEx(
-        (void*)(intptr_t)entityData.entity,
+        (void *) (intptr_t) entityData.entity,
         flags,
         "%s",
         nodeLabel.c_str()
@@ -233,7 +254,7 @@ void ImGUIManager::renderEcsDebugWindow() {
     ImGui::Begin("ECS Debug System", &isOpen);
 
     // Snapshot holen
-    const auto& snapshot = EcsDebugCompontsSnapshot.getSnapshot();
+    const auto &snapshot = EcsDebugCompontsSnapshot.getSnapshot();
 
     // Header Info
     ImGui::Text("Total Entities: %zu", snapshot.size());
@@ -243,10 +264,135 @@ void ImGUIManager::renderEcsDebugWindow() {
     ImGui::BeginChild("EntityList", ImVec2(0, 0), true);
 
     // Alle Entities rendern
-    for (const auto& entityData : snapshot) {
+    for (const auto &entityData: snapshot) {
         renderEntityNode(entityData);
     }
 
     ImGui::EndChild();
+    ImGui::End();
+}
+
+
+void ImGUIManager::updateFramerateData() {
+    // Aktuelle Zeit holen
+    float currentTime = static_cast<float>(glfwGetTime());
+    float deltaTime = currentTime - lastMeasureTime;
+
+    accumulatedTime += deltaTime;
+    frameCount++;
+
+    // Jede Sekunde die FPS berechnen
+    if (accumulatedTime >= 1.0f) {
+        currentFPS = static_cast<float>(frameCount) / accumulatedTime;
+
+        // Zur Historie hinzufügen
+        framerateHistory.push_back(currentFPS);
+
+        // Historie auf maxHistorySize begrenzen
+        if (framerateHistory.size() > maxHistorySize) {
+            framerateHistory.pop_front();
+        }
+
+        // Min/Max/Avg berechnen
+        if (currentFPS < minFPS) minFPS = currentFPS;
+        if (currentFPS > maxFPS) maxFPS = currentFPS;
+
+        float sum = 0.0f;
+        for (float fps: framerateHistory) {
+            sum += fps;
+        }
+        avgFPS = sum / static_cast<float>(framerateHistory.size());
+
+        // Reset für nächste Messung
+        accumulatedTime = 0.0f;
+        frameCount = 0;
+    }
+
+    lastMeasureTime = currentTime;
+}
+
+void ImGUIManager::renderFramerateGraph() {
+    if (framerateHistory.empty()) return;
+
+    // Daten in Array für ImGui konvertieren
+    std::vector<float> values(framerateHistory.begin(), framerateHistory.end());
+
+    // Graph zeichnen
+    ImGui::PlotLines(
+        "##FPSGraph",
+        values.data(),
+        static_cast<int>(values.size()),
+        0,
+        nullptr,
+        0.0f,
+        maxFPS * 1.2f, // Y-Achse etwas höher als Max
+        ImVec2(0, 150) // Größe des Graphs
+    );
+
+    // Zeitachse beschriften
+    ImGui::TextDisabled("← %zu seconds ago", framerateHistory.size());
+}
+
+void ImGUIManager::renderFramerateStats() {
+    ImGui::Text("Current FPS:");
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "%.1f", currentFPS);
+
+    ImGui::Separator();
+
+    ImGui::Columns(3, "stats", false);
+
+    // Min
+    ImGui::Text("Min:");
+    ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%.1f", minFPS);
+    ImGui::NextColumn();
+
+    // Avg
+    ImGui::Text("Avg:");
+    ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "%.1f", avgFPS);
+    ImGui::NextColumn();
+
+    // Max
+    ImGui::Text("Max:");
+    ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "%.1f", maxFPS);
+
+    ImGui::Columns(1);
+
+    ImGui::Separator();
+
+    // Frame Time
+    float frameTime = currentFPS > 0 ? 1000.0f / currentFPS : 0.0f;
+    ImGui::Text("Frame Time: %.2f ms", frameTime);
+
+    ImGui::Separator();
+
+    // Reset Button
+    if (ImGui::Button("Reset Statistics")) {
+        framerateHistory.clear();
+        minFPS = 999999.0f;
+        maxFPS = 0.0f;
+        avgFPS = 0.0f;
+    }
+}
+
+void ImGUIManager::renderFramerateWindow() {
+    static bool isOpen = true;
+
+    if (!isOpen) return;
+
+    ImGui::Begin("Framerate Logger", &isOpen);
+
+    // Daten aktualisieren
+    updateFramerateData();
+
+    // Stats anzeigen
+    renderFramerateStats();
+
+    ImGui::Separator();
+
+    // Graph anzeigen
+    ImGui::Text("FPS History (last %zu seconds):", framerateHistory.size());
+    renderFramerateGraph();
+
     ImGui::End();
 }

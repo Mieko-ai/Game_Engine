@@ -60,7 +60,10 @@ private:
     static void renderGrounded(const ImGuiEntityAnzeige &entityData);
     static void renderChild(const ImGuiEntityAnzeige &entityData);
 
-
+    static void updateFramerateData();
+    static void renderFramerateGraph();
+    static void renderFramerateStats();
+    static void renderFramerateWindow();
 };
 
 

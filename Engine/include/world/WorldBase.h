@@ -1,17 +1,14 @@
 #pragma once
-#include <string>
 #include <vector>
 #include <memory>
 #include <map>
 #include <utility>
-#include <atomic>
 
 #include "core/Loaderloop.h"
 #include "core/Camera.h"
 #include "core/GameLoop.h"
 #include "core/SnapshotBuilder.h"
 
-#include "Render/Shader.h"
 #include "Render/Window.h"
 
 #include "ecs/EcsDatenbank.h"
@@ -22,15 +19,13 @@
 #include "Resources/MeshLibrary.h"
 
 
-
-
 using namespace ecs;
 class Chunk;
 
 struct RenderInstance {
     glm::mat4 modelMatrix;
     glm::vec4 tintColor;
-    int       animationFrameIndex;
+    int animationFrameIndex;
 };
 
 
@@ -38,18 +33,35 @@ struct InstanceBucket {
     std::vector<Instance3D> instances;
 };
 
-using TextureBuckets  = std::unordered_map<int, InstanceBucket>;
-using MeshBuckets     = std::unordered_map<MeshID, TextureBuckets>;
-using ShaderBuckets   = std::unordered_map<ShaderType, MeshBuckets>;
+using TextureBuckets = std::unordered_map<int, InstanceBucket>;
+using MeshBuckets = std::unordered_map<MeshID, TextureBuckets>;
+using ShaderBuckets = std::unordered_map<ShaderType, MeshBuckets>;
 
 struct RenderSnapshot {
     ShaderBuckets shaderBuckets;
-    double      deltaTime = 0;
+    double deltaTime = 0;
 };
 
+struct BoxMesh {
+    glm::vec3 topRightBehind;
+    glm::vec3 topLeftBehind;
+    glm::vec3 bottomLeftBehind;
+    glm::vec3 bottomRightBehind;
+    glm::vec3 topRight;
+    glm::vec3 topLeft;
+    glm::vec3 bottomLeft;
+    glm::vec3 bottomRight;
+};
 
+struct SphereMesh {
+    glm::vec3 position;
+    float radius;
+};
 
-
+struct LineVerticesSnapshotContent {
+    bool isShown = true;
+    std::vector<glm::vec3> lineVertices;
+};
 
 
 class WorldBase {
@@ -64,31 +76,45 @@ public:
 
     //Update
     //Ecs
-     virtual void setUpWorld();
-
+    virtual void setUpWorld();
 
     void startUpdateLoop();
+
+    void updateLoader();
+
     void physik(float delta_time, Entity entity);
+
+    void uploadHitBoxenInLineVertices();
+
     virtual void update(float deltaTime);
-    bool buildInstanceForEntity(ecs::Entity entity, Instance3D &outInstance, const EcsDatenbank &world);
+
+    bool buildInstanceForEntity(Entity entity, Instance3D &outInstance, const EcsDatenbank &world);
 
     void updateAllAnimationsAndApply(double deltaTime);
 
 
-
-
     //World
     virtual Chunk *getChunk(int cx, int cz);
-    virtual void loadChunk(int cx, int cz);
-    virtual void renderChunks();
 
+    virtual void loadChunk(int cx, int cz);
+
+    virtual void renderChunks();
 
 
     //Render
 
     void drawBatch(const Mesh &meshRef, const std::vector<Instance3D> &instanceBuffer);
-    void renderAllEntities(double deltaTime); // oder ohne virtual
-    void renderFrame();
+
+    void drawHitBox(const std::vector<glm::vec3> & vecs);
+
+
+
+
+
+    void renderHitBoxen();
+
+    void renderWorld(double deltaTime); // oder ohne virtual
+    void renderEntities();
 
     void renderFrameBigger();
 
@@ -97,6 +123,7 @@ public:
     void bindMesh(MeshID mesh_id);
 
     void addExampleSprites();
+
     void uploadInstances(unsigned int vboInstances, const Instance3D *instanceData, size_t instanceCount);
 
     glm::vec2 getEntityScreenPosition(Entity);
@@ -106,21 +133,21 @@ public:
 
     void renderallEntitiesOld();
 
-    EcsDatenbank & get_EcsDatenbank();
+    EcsDatenbank &get_EcsDatenbank();
 
 protected:
-    std::map<std::pair<int, int>, Chunk *> chunks;
+    EcsDatenbank ecs_datenbank;
+    Window &window;
 
+    std::map<std::pair<int, int>, Chunk *> chunks;
     SnapshotBuilder<RenderSnapshot> renderSnapShot;
 
-    EcsDatenbank ecs_datenbank;
+
     Loaderloop loaderloop_;
 
 
     Camera camera;
     std::unique_ptr<GameLoop> updateLoop; // Update-Schleife für diese Welt
-
-    Window &window;
 
 
     ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
@@ -136,4 +163,9 @@ protected:
 
     void insertIntoBucket(RenderSnapshot &snapshot, ShaderType shaderId, MeshID meshId, int textureId,
                           const Instance3D &instanceData);
+
+    bool showHitboxes = true;
+
+    LineVerticesSnapshotContent globalLineVerticesSnapshotContent;
+    SnapshotBuilder<LineVerticesSnapshotContent> lineVerticesSnapShot;
 };

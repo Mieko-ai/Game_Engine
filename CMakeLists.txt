@@ -98,12 +98,13 @@ add_library(GameEngine
 
         # GameEngine
         Engine/src/core/GameEngine.cpp
+        Engine/src/Ecs/TransformSparseSet.h
 )
 
 target_include_directories(GameEngine
         PUBLIC
-        Engine/Include        # Public
-        Engine/Src           # Intern
+        Engine/include
+        Engine/src
 )
 
 target_link_libraries(GameEngine
@@ -127,7 +128,7 @@ add_executable(Game
         Game/Player.cpp
         Game/GrabblingHook.cpp
         Game/Game.cpp
-        Engine/include/core/SnapshotBuilder.h
+
 )
 
 target_link_libraries(Game

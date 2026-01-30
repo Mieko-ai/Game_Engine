@@ -6,6 +6,14 @@
 #include <iostream>
 #include <thread>
 
+#include "core/Camera.h"
+#include "core/Camera.h"
+#include "core/Camera.h"
+#include "core/Camera.h"
+#include "core/Camera.h"
+#include "core/Camera.h"
+#include "core/Camera.h"
+#include "core/Camera.h"
 #include "core/GameLoop.h"
 #include "glm/fwd.hpp"
 
@@ -22,6 +30,7 @@
 #ifndef ENABLE_TEXTURE_DEBUG_LOGS
 #define ENABLE_TEXTURE_DEBUG_LOGS 0
 #endif
+
 
 
 ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
@@ -56,12 +65,10 @@ namespace {
 #endif
 
 
-WorldBase::WorldBase(Window &window) : window(window),
-                                       inputManager(window) {
+WorldBase::WorldBase(Window &window) : ecs_datenbank(), window(window), inputManager(window) {
 }
 
 void WorldBase::stop() {
-
     updateLoop->stop();
 }
 
@@ -86,13 +93,11 @@ void WorldBase::startUpdateLoop() {
     updateLoop->start();
 }
 
-
-void WorldBase::update(float deltaTime) {
+void WorldBase::updateLoader() {
     // daten im Ecs richtig einbinden vom LoaderLoop
     loaderloop_.take_ready_cpu(readyCpuResults_);
     std::vector<GpuWorldUpdate> gpuApplyUpdates;
     loaderloop_.readyGpuApplyQueue_.drain_into(gpuApplyUpdates);
-    auto worldWriteLock = ecs_datenbank.lockForWrite();
 
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
@@ -108,7 +113,173 @@ void WorldBase::update(float deltaTime) {
     }
 
     readyCpuResults_.clear();
+}
 
+
+std::vector<glm::vec3> BoxMeshToLineVertices(const Box &box, const Transformation & transformation) {
+    std::vector<glm::vec3> lineVertices;
+
+    // Halbextents berechnen (halbe Länge in jede Richtung)
+    glm::vec3 halfExtent = box.length * 0.5f;
+    glm::vec3 center = transformation.position + box.offset;
+
+    // Die 8 Eckpunkte des Quaders berechnen
+    glm::vec3 bottomLeftFront = center + glm::vec3(-halfExtent.x, -halfExtent.y, -halfExtent.z);
+    glm::vec3 bottomRightFront = center + glm::vec3(halfExtent.x, -halfExtent.y, -halfExtent.z);
+    glm::vec3 topRightFront = center + glm::vec3(halfExtent.x, halfExtent.y, -halfExtent.z);
+    glm::vec3 topLeftFront = center + glm::vec3(-halfExtent.x, halfExtent.y, -halfExtent.z);
+
+    glm::vec3 bottomLeftBack = center + glm::vec3(-halfExtent.x, -halfExtent.y, halfExtent.z);
+    glm::vec3 bottomRightBack = center + glm::vec3(halfExtent.x, -halfExtent.y, halfExtent.z);
+    glm::vec3 topRightBack = center + glm::vec3(halfExtent.x, halfExtent.y, halfExtent.z);
+    glm::vec3 topLeftBack = center + glm::vec3(-halfExtent.x, halfExtent.y, halfExtent.z);
+
+    // Vorderseite (4 Kanten)
+    lineVertices.push_back(bottomLeftFront);
+    lineVertices.push_back(bottomRightFront);
+
+    lineVertices.push_back(bottomRightFront);
+    lineVertices.push_back(topRightFront);
+
+    lineVertices.push_back(topRightFront);
+    lineVertices.push_back(topLeftFront);
+
+    lineVertices.push_back(topLeftFront);
+    lineVertices.push_back(bottomLeftFront);
+
+    // Rückseite (4 Kanten)
+    lineVertices.push_back(bottomLeftBack);
+    lineVertices.push_back(bottomRightBack);
+
+    lineVertices.push_back(bottomRightBack);
+    lineVertices.push_back(topRightBack);
+
+    lineVertices.push_back(topRightBack);
+    lineVertices.push_back(topLeftBack);
+
+    lineVertices.push_back(topLeftBack);
+    lineVertices.push_back(bottomLeftBack);
+
+    // Verbindende Kanten (4 Kanten)
+    lineVertices.push_back(bottomLeftFront);
+    lineVertices.push_back(bottomLeftBack);
+
+    lineVertices.push_back(bottomRightFront);
+    lineVertices.push_back(bottomRightBack);
+
+    lineVertices.push_back(topLeftFront);
+    lineVertices.push_back(topLeftBack);
+
+    lineVertices.push_back(topRightFront);
+    lineVertices.push_back(topRightBack);
+
+    return lineVertices;
+}
+
+std::vector<glm::vec3> SphereMeshToLineVertices(const Sphere &sphereMesh, const Transformation & transformation) {
+    std::vector<glm::vec3> lineVertices;
+
+    glm::vec3 center = transformation.position + sphereMesh.offset;
+
+    // Parameter für die Qualität des Kreises
+    const int segments = 32;
+    const float step = 2.0f * M_PI / static_cast<float>(segments);
+    
+    // Drei Hauptkreise zeichnen (in den drei Hauptebenen XY, XZ, YZ)
+    
+    // XY-Ebene (horizontaler Kreis)
+    for (int i = 0; i < segments; ++i) {
+        float angle1 = i * step;
+        float angle2 = (i + 1) * step;
+        
+        float x1 = center.x + sphereMesh.radius * std::cos(angle1);
+        float y1 = center.y + sphereMesh.radius * std::sin(angle1);
+        float z1 = center.z;
+        
+        float x2 = center.x + sphereMesh.radius * std::cos(angle2);
+        float y2 = center.y + sphereMesh.radius * std::sin(angle2);
+        float z2 = center.z;
+        
+        lineVertices.push_back(glm::vec3(x1, y1, z1));
+        lineVertices.push_back(glm::vec3(x2, y2, z2));
+    }
+    
+    // XZ-Ebene (vertikaler Kreis, vorne-hinten)
+    for (int i = 0; i < segments; ++i) {
+        float angle1 = i * step;
+        float angle2 = (i + 1) * step;
+        
+        float x1 = center.x + sphereMesh.radius * std::cos(angle1);
+        float y1 = center.y;
+        float z1 = center.z + sphereMesh.radius * std::sin(angle1);
+        
+        float x2 = center.x + sphereMesh.radius * std::cos(angle2);
+        float y2 = center.y;
+        float z2 = center.z + sphereMesh.radius * std::sin(angle2);
+        
+        lineVertices.push_back(glm::vec3(x1, y1, z1));
+        lineVertices.push_back(glm::vec3(x2, y2, z2));
+    }
+    
+    // YZ-Ebene (vertikaler Kreis, links-rechts)
+    for (int i = 0; i < segments; ++i) {
+        float angle1 = i * step;
+        float angle2 = (i + 1) * step;
+        
+        float x1 = center.x;
+        float y1 = center.y + sphereMesh.radius * std::cos(angle1);
+        float z1 = center.z + sphereMesh.radius * std::sin(angle1);
+        
+        float x2 = center.x;
+        float y2 = center.y + sphereMesh.radius * std::cos(angle2);
+        float z2 = center.z + sphereMesh.radius * std::sin(angle2);
+        
+        lineVertices.push_back(glm::vec3(x1, y1, z1));
+        lineVertices.push_back(glm::vec3(x2, y2, z2));
+    }
+    
+    return lineVertices;
+}
+
+
+void addColliderGeometryToDebugVisualization(LineVerticesSnapshotContent & hit_box_snapshot_content,Entity entity, EcsDatenbank &ecs_datenbank) {
+    CollisionDetector collider = ecs_datenbank.colliders.get(entity);
+    const Transformation & transformation = ecs_datenbank.transforms.getWorldTransformation(entity);
+    for (Box box: collider.boxes) {
+        /*START_USER_CODE*/std::vector<glm::vec3> boxVertices = BoxMeshToLineVertices(box, transformation);
+        hit_box_snapshot_content.lineVertices.insert(hit_box_snapshot_content.lineVertices.end(), boxVertices.begin(), boxVertices.end());/*END_USER_CODE*/
+    }
+    for (Sphere sphere: collider.spheres) {
+        /*START_USER_CODE*/std::vector<glm::vec3> sphereVertices = SphereMeshToLineVertices(sphere,transformation);
+        hit_box_snapshot_content.lineVertices.insert(hit_box_snapshot_content.lineVertices.end(), sphereVertices.begin(), sphereVertices.end());/*END_USER_CODE*/
+
+    }
+}
+
+void WorldBase::uploadHitBoxenInLineVertices() {
+    if (showHitboxes) {
+        globalLineVerticesSnapshotContent.isShown = true;
+        auto const colliderEntity = ecs_datenbank.colliders.entities();
+        for (Entity entity: colliderEntity) {
+            addColliderGeometryToDebugVisualization(globalLineVerticesSnapshotContent, entity, ecs_datenbank);
+        }
+    }else {
+        globalLineVerticesSnapshotContent.isShown = false;
+    }
+}
+
+void WorldBase::update(float deltaTime) {
+    auto worldWriteLock = ecs_datenbank.lockForWrite();
+
+    updateLoader();
+
+    //HitBoxen in lineVertices schreiben
+    uploadHitBoxenInLineVertices();
+
+    // Linien dem Render übergeben
+    lineVerticesSnapShot.buildSnapshot(globalLineVerticesSnapshotContent);
+    globalLineVerticesSnapshotContent.lineVertices.clear();
+    
     // für den Render daten übergabe
     updateAllAnimationsAndApply(deltaTime);
     buildSnapshot(ecs_datenbank, deltaTime);
@@ -124,7 +295,6 @@ void WorldBase::update(float deltaTime) {
     worldWriteLock.unlock();
     inputManager.processInput();
 }
-
 
 // Helfer: baut aus einer Entity ein Instance3D und hängt es an instanceBuffer an.
 // Gibt false zurück, wenn Entity nicht zeichnen soll (z.B. keine Transform)
@@ -167,7 +337,7 @@ bool WorldBase::buildInstanceForEntity(
         return false;
     }
 
-    const auto &transformComponent = world.transforms.get(entity);
+    Transformation transformComponent = world.transforms.getWorldTransformation(entity);
     instanceData.worldPosX = transformComponent.position.x;
     instanceData.worldPosY = transformComponent.position.y;
     instanceData.worldPosZ = transformComponent.position.z;
@@ -260,6 +430,10 @@ void WorldBase::loadChunk(int cx, int cz) {
     }
 }
 
+void WorldBase::renderWorld(double deltaTime) {
+    renderEntities(); // normale Szene
+    renderHitBoxen();
+}
 
 void WorldBase::renderChunks() {
     for (auto &pair: chunks) {
@@ -293,14 +467,65 @@ void WorldBase::drawBatch(
     glBindVertexArray(0);
 }
 
-// Haupt-Render-Funktion
-void WorldBase::renderAllEntities(double deltaTime) {
-    renderFrame(); // normale Szene
-    //    renderFrameBigger(gRenderSync);    // dieselben Meshes, aber größer + anderer Shader
+
+
+void WorldBase::drawHitBox(const std::vector<glm::vec3> & vecs) {
+    if (vecs.empty()) return;
+
+    unsigned int vertexArrayObject;
+    unsigned int vertexBufferObject;
+
+    glGenVertexArrays(1, &vertexArrayObject);
+    glGenBuffers(1, &vertexBufferObject);
+
+    glBindVertexArray(vertexArrayObject);
+
+    glBindBuffer(GL_ARRAY_BUFFER, vertexBufferObject);
+    glBufferData(GL_ARRAY_BUFFER,
+                 sizeof(vecs[0]) * vecs.size(),
+                 vecs.data(),
+                 GL_STATIC_DRAW);
+
+    // Position-Attribut aktivieren
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
+    glEnableVertexAttribArray(0);
+
+    // Linien-Shader binden
+    ShaderLibrary::bind(ShaderType::LINES_SHADER);
+    
+    // ViewProj-Matrix setzen
+    glm::mat4 projection = window.getProjektion();
+    glm::mat4 view = camera.GetViewMatrix();
+    glm::mat4 viewProj = projection * view;
+    
+    Shader& lineShader = ShaderLibrary::get(ShaderType::LINES_SHADER);
+    lineShader.setMat4("uViewProj", viewProj);
+
+    // Linien zeichnen mit der korrekten Anzahl von Punkten
+    glDrawArrays(GL_LINES, 0, vecs.size());
+    
+    // Ressourcen freigeben
+    glDeleteVertexArrays(1, &vertexArrayObject);
+    glDeleteBuffers(1, &vertexBufferObject);
 }
 
-void WorldBase::renderFrame() {
+
+
+void WorldBase::renderHitBoxen() {
+    LineVerticesSnapshotContent hitBoxSnapshotContent = lineVerticesSnapShot.getSnapshot();
+    if (!hitBoxSnapshotContent.isShown) return;
+    drawHitBox(hitBoxSnapshotContent.lineVertices);
+
+}
+
+// Haupt-Render-Funktion
+
+void WorldBase::renderEntities() {
     const RenderSnapshot &snapshotForRender = renderSnapShot.getSnapshot();
+    // ViewProj vorbereiten
+    glm::mat4 projection = window.getProjektion();
+    glm::mat4 view = camera.GetViewMatrix();
+    glm::mat4 viewProj = projection * view;
 
 
     for (const auto &[shaderId, meshBuckets]: snapshotForRender.shaderBuckets) {
@@ -315,12 +540,8 @@ void WorldBase::renderFrame() {
         int texLoc = glGetUniformLocation(ShaderLibrary::get(ShaderType::ENTITY_SHADER).ID, "uTexArray");
         glUniform1i(texLoc, 0);
 
-
-        // ViewProj vorbereiten
-        glm::mat4 projection = window.getProjektion();
-        glm::mat4 view = camera.GetViewMatrix();
-        glm::mat4 viewProj = projection * view;
-
+        //View und Projektion Matrix im shader seten und outline color auf standartfarbe
+        //outline color ist für outlineColor_fragmentShader und nur für 2d meshes, deren textur kleiner ist
         shader.setMat4("uViewProj", viewProj);
         shader.setVec3("outlineColorIN", glm::vec3(1.0f, 1.0f, 1.0f));
 
@@ -340,66 +561,8 @@ void WorldBase::renderFrame() {
                 if (textureReady) {
                     TextureManager::bindFromHandle(textureId, 0);
                 }
-                //       std::cout << "TextureID: " << textureId << " ready: " << textureReady << "\n";
-                //       std::cout << "TextureLayer: " << instanceBucket.instances[0].textureLayer << std::endl;
+
                 drawInstanced(instanceBucket.instances, meshRef);
-            }
-        }
-    }
-}
-
-
-void WorldBase::renderFrameBigger() {
-    const RenderSnapshot &snapshotForRender = renderSnapShot.getSnapshot();
-
-
-    for (const auto &[shaderId, meshBuckets]: snapshotForRender.shaderBuckets) {
-        Shader &Glowing_Shader = ShaderLibrary::get(shaderId);
-
-        ShaderLibrary::bind(shaderId);
-        Glowing_Shader.setVec3("outlineColorIN", glm::vec3(1.0f, 1.0f, 1.0f));
-
-        int texLoc = glGetUniformLocation(Glowing_Shader.ID, "uTexArray");
-        glUniform1i(texLoc, 0);
-
-
-        // ViewProj vorbereiten
-        glm::mat4 projection = window.getProjektion();
-        glm::mat4 view = camera.GetViewMatrix();
-        glm::mat4 viewProj = projection * view;
-
-        Glowing_Shader.setMat4("uViewProj", viewProj);
-
-
-        for (const auto &[meshId, textureBuckets]: meshBuckets) {
-            const Mesh *meshRef = MeshLibrary::get(meshId);
-            if (!meshRef) {
-                continue;
-            }
-            glBindVertexArray(meshRef->vao);
-
-            for (const auto &[textureId, instanceBucket]: textureBuckets) {
-                bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
-
-                Glowing_Shader.setBool("uUseTexture", textureReady);
-
-                if (textureReady) {
-                    TextureManager::bindFromHandle(textureId, 0);
-                }
-
-                // Instanzen WIRKLICH ändern (Referenz, nicht Kopie!)
-                // Kopie
-                std::vector<Instance3D> scaledInstances = instanceBucket.instances;
-                for (auto &instance: scaledInstances) {
-                    instance.scaleX *= 1.1f;
-                    instance.scaleY *= 1.1f;
-                    instance.scaleZ *= 1.1f;
-                }
-
-
-                // Jetzt MUSST du den Instancing Buffer updaten, sonst sieht die GPU die Änderungen nicht.
-
-                drawInstanced(scaledInstances, meshRef);
             }
         }
     }
@@ -494,6 +657,7 @@ void WorldBase::buildSnapshot(EcsDatenbank &world, double deltaTime) {
     }
     renderSnapShot.buildSnapshot(writeSnapshot);
 }
+
 // Haupt-Funktion (bleibt übersichtlich)
 bool WorldBase::addEntityToSnapshot(EcsDatenbank &world, Entity entityId, RenderSnapshot &writeSnapshot) {
     // 1. Textur-ID ermitteln
@@ -545,124 +709,7 @@ void WorldBase::insertIntoBucket(
 
     textureBucket.instances.push_back(instanceData);
 }
+
 EcsDatenbank &WorldBase::get_EcsDatenbank() {
     return ecs_datenbank;
 }
-
-
-/*
-void WorldBase::renderallEntitiesOld() {
-    Entity_shader.use();
-
-    // ViewProj vorbereiten
-    glm::mat4 projection = window.getProjektion();
-    glm::mat4 view = camera.GetViewMatrix();
-    glm::mat4 viewProj = projection * view;
-
-    Entity_shader.setMat4("uViewProj", viewProj);
-
-    // Alle Meshes durchgehen
-    const std::vector<Mesh> &allMeshes = MeshLibrary::getMeshes();
-
-    for (MeshID meshID = 0; meshID < static_cast<uint32_t>(allMeshes.size()); ++meshID) {
-        const Mesh &meshRef = allMeshes[meshID];
-        const Mesh_key meshKey{meshID};
-
-        // Alle Entities mit genau diesem Mesh sammeln
-        std::vector<ecs::Entity> entitiesForThisMesh =
-                ecs_datenbank.mesh_key.getAllEntitiesEqualTo(meshKey);
-
-        // 1. Split in zwei Kategorien:
-        //    A) untexturedEntities: entweder keine TextureComponent oder useTexture == false
-        //    B) texturedEntitiesByID[textureID] = Liste Entities
-        std::vector<ecs::Entity> untexturedEntities;
-        std::unordered_map<int, std::vector<ecs::Entity> > texturedEntitiesByID;
-
-        untexturedEntities.reserve(entitiesForThisMesh.size());
-
-        for (ecs::Entity entity: entitiesForThisMesh) {
-            bool hasTextureComp = ecs_datenbank.textures.has(entity);
-            bool hasUseTextureFlag = ecs_datenbank.useTextures.has(entity);
-            bool wantsTexture = hasUseTextureFlag && ecs_datenbank.useTextures.get(entity).value;
-
-
-            if (!hasTextureComp || !wantsTexture) {
-                // → nur Farbe
-                untexturedEntities.push_back(entity);
-                continue;
-            }
-
-            // neu:
-            TextureHandle handle = ecs_datenbank.texture_handle.get(entity).handle;
-            if (!TextureManager::isTextureReady(handle)) {
-                continue; // noch nicht geladen, skippen oder placeholder
-            }
-            int textureID = TextureManager::getTextureIDFromHandle(handle);
-
-            texturedEntitiesByID[textureID].push_back(entity);
-        }
-
-        // 2. Zuerst die untexturierten einmal zeichnen (reine Farbe)
-        {
-            std::vector<Instance3D> untexturedInstanceBuffer;
-            untexturedInstanceBuffer.reserve(untexturedEntities.size());
-
-            for (ecs::Entity entity: untexturedEntities) {
-                Instance3D instanceData;
-                if (!buildInstanceForEntity(entity, instanceData, ecs_datenbank)) {
-                    continue; // kein Transform -> skip
-                }
-
-                // Wichtig: hier explizit sagen "keine Textur benutzen"
-                instanceData.useTexture = 0;
-                instanceData.textureLayer = 0; // egal / dummy
-
-                untexturedInstanceBuffer.push_back(instanceData);
-            }
-
-            Entity_shader.setBool("uUseTexture", false);
-            //   std::cout << "Gezeichnet werder Anzahl entities: " << untexturedInstanceBuffer.size() << "\n";
-            drawBatch(meshRef, untexturedInstanceBuffer);
-        }
-
-        // 3. Dann texturierte Entities gruppiert pro textureID
-        Entity_shader.setBool("uUseTexture", true);
-
-        for (auto &pairTextureList: texturedEntitiesByID) {
-            int textureID = pairTextureList.first;
-            std::vector<ecs::Entity> &entitiesWithThatTexture = pairTextureList.second;
-
-            // GPU-Textur binden
-            TextureManager::bindTextureArray(textureID, 0);
-
-            // Instancing-Puffer für genau diese Textur
-            std::vector<Instance3D> texturedInstanceBuffer;
-            texturedInstanceBuffer.reserve(entitiesWithThatTexture.size());
-
-            for (ecs::Entity entity: entitiesWithThatTexture) {
-                Instance3D instanceData;
-                if (!buildInstanceForEntity(entity, instanceData, ecs_datenbank)) {
-                    continue; // kein Transform -> skip
-                }
-
-                // Hier Textur aktivieren
-                instanceData.useTexture = 1;
-                const TextureComponent &texComp = ecs_datenbank.textures.get(entity);
-
-                // Wir haben zwei Fälle:
-                // 1. Du hast getllAnimationLayer() schon aufgerufen (machst du am Frame-Anfang),
-                //    dann steht texComp.layerFromBase bereits auf dem aktuellen Frame-Offset.
-                // 2. texComp.baseLayer ist der Startlayer des Spritesheets.
-
-                instanceData.textureLayer = texComp.baseLayer + texComp.layerFromBase;
-                // Falls textureLayer != textureID bei dir unterschiedlich gedacht ist,
-                // passe das an. Im simpelsten Fall ist es das gleiche.
-
-                texturedInstanceBuffer.push_back(instanceData);
-            }
-
-            drawBatch(meshRef, texturedInstanceBuffer);
-        }
-    }
-}
-*/

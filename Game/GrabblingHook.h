@@ -6,8 +6,6 @@
 #define GAME_ENVIROMENT_GRABBLINGHOOK_H
 #include "Abilities.h"
 #include "ecs/EcsDatenbank.h"
-#include "ecs/EntityManager.h"
-#include "ecs/SparseSet.h"
 
 struct GrappleState {
     bool isGrappleActive = false;

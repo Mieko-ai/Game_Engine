@@ -26,6 +26,9 @@ int main(int argc, char *argv[]) {
     world->setUpWorld();
     engine.setUp(world);
 
+    std::this_thread::sleep_for(std::chrono::microseconds(100));
+
+
     world->startUpdateLoop();
     engine.renderLoop();
 

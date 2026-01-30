@@ -1,13 +1,10 @@
 #include "ecs/EcsDatenbank.h"
 
 namespace ecs {
-    void EcsDatenbank::addForce(Entity e, const glm::vec3 &f) {
-        if (auto* rb = rigidbodies.try_get(e, "1")) rb->forceAccum += f;
-    }
-
     void EcsDatenbank::removeEntity(Entity e) {
         auto lock = lockForWrite();
         group.remove(e);
+        nameTag.remove(e);
         transforms.remove(e);
         rigidbodies.remove(e);
         useTextures.remove(e);
@@ -21,39 +18,45 @@ namespace ecs {
         entityManager.destroyEntity(e);
 
     }
+
     void EcsDatenbank::destroyEntity(Entity entityToDestroy) {
         removeEntityFrom(entityToDestroy,
-        group,
-        transforms,
-        rigidbodies,
-        useTextures,
-        animations,
-        animation_states,
-        colors,
-        mesh_key,
-        shader_key,
-        texture_handle,
-        colliders
+                         group,
+                         nameTag,
+                         transforms,
+                         rigidbodies,
+                         useTextures,
+                         animations,
+                         animation_states,
+                         colors,
+                         mesh_key,
+                         shader_key,
+                         texture_handle,
+                         colliders
         );
         entityManager.destroyEntity(entityToDestroy);
 
     }
-
     void EcsDatenbank::duplicateEntity(Entity entityID, Entity duplicateOf) {
         duplicate(entityID, duplicateOf,
-        group,
-        transforms,
-        rigidbodies,
-        useTextures,
-        animations,
-        animation_states,
-        colors,
-        mesh_key,
-        shader_key,
-        texture_handle,
-        colliders
+                  group,
+                  nameTag,
+                  transforms,
+                  rigidbodies,
+                  useTextures,
+                  animations,
+                  animation_states,
+                  colors,
+                  mesh_key,
+                  shader_key,
+                  texture_handle,
+                  colliders
         );
 
+    }
+
+    void EcsDatenbank::addForce(Entity e, const glm::vec3 &f) {
+        if (auto* rb = rigidbodies.try_get(e, "1")) rb->forceAccum += f;
     }
     //
     // void EntityData::assignMesh(Entity entityId, const MeshKey& meshKey) {
