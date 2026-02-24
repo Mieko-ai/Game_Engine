@@ -1,0 +1,101 @@
+//
+// Created by Konstantin on 06.12.2025.
+//
+
+#ifndef GAME_ENVIROMENT_GRABBLINGHOOK_H
+#define GAME_ENVIROMENT_GRABBLINGHOOK_H
+#include "Abilities.h"
+#include "core/Camera.h"
+#include "ecs/EcsDatenbank.h"
+
+struct GrappleState {
+    glm::vec3 grappleVel = glm::vec3(0.0f);
+    glm::vec3 grapplePos = glm::vec3(0.0f);
+};
+
+struct renderRopeData {
+    bool isDrawn = true;
+    std::vector<glm::vec3> ropeVertices;
+};
+
+
+class GrapplingHook : public Abilities{
+public:
+    GrapplingHook(Entity& playerRef, Entity& targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera);
+
+
+    void grappleLogic(float deltaTime);
+
+    void cancel();
+
+    void useAbility() override;
+
+    void updateMeshVertex(float delta_time, RenderSnapshot &renderSnapShot);
+
+    void updateAbility(float deltaTime, RenderSnapshot &renderSnapShot) override;
+   void build_render_data(float deltaTime) override;
+private:
+    Entity* targetEntity;
+    Entity* player;
+    Camera* camera;
+    ecs::EcsDatenbank* ecs_datenbank_;
+
+
+
+//Ungenutzte Variabeln um grabbling hook smoother zu gestallten
+    float restLength = 5; // beim Aufprall gespeichert
+    float stiffness = 80.0f; // wie stark die Feder zieht (Hook Stärke)
+    float dampingFactor = 8.0f; // wie stark “Geschwindigkeit entlang des Seils” gedämpft wird
+
+    float targetSpeed = 150.0f;
+    float acceleration = 10.0f; // langsame Änderung
+
+
+
+
+//Grabble Logic
+    Entity hookHead;
+    Entity hookTarget;
+    float hookHead_speed = 150.f;
+    bool ishookHeadAttached = false;
+
+    float minDistance = 2.0f;
+    float maxRopeLength = 200.0f;
+
+
+    bool isPlayerAttached = false;
+
+
+    void checkPlayerCollision();
+    void checkHookHeadCollision();
+
+
+    float originalDistance = 0.0f;
+    float gradPerSecond = 1.0f;
+    float scalarPerSecond = 0.0f;
+    float distance30Percent = 0.f;
+    float percent60 = 0.f;
+
+    float rotateFactor = 0.0f;
+    float scalarFactor = 0.0f;
+
+    const float curveMaxPercent = 0.3f;  // Bei 30% maximale Krümmung
+    const float scalarVectorLength = 30.0f;
+    const float ropeWidth = 0.5f;
+
+//Render data und logik
+
+    MeshID ropeMeshID = -1;
+    SnapshotBuilder<MeshData> rope_vertex_builder_snapshot;
+    std::vector<uint16_t> ropeIndices;
+    std::vector<Vertex> ropeVertices;
+
+
+    void cubicBezierDrawPoints(glm::vec3 startPoint, glm::vec3 endPoint, float deltaTime);
+    void ropeIndicesCalculatePoints();
+    void createMeshForRope(const std::vector<Vertex> &ropeVertices, const std::vector<uint16_t> &ropeIndices);
+    int segmenteBerechenen(glm::vec3 start_point, glm::vec3 end_point);
+};
+
+
+#endif //GAME_ENVIROMENT_GRABBLINGHOOK_H

@@ -39,10 +39,16 @@ public:
         if (nextWrite != -1) {
             sync.currentWriteIndex.store(nextWrite, std::memory_order_release);
         }
-    }
+        hasWrittenSnapshot.store(true, std::memory_order_release);
 
+    }
+    bool hasSnapshot() const {
+        return hasWrittenSnapshot.load(std::memory_order_acquire);
+    }
 private:
     mutable RenderSync<T> sync;
+    std::atomic<bool> hasWrittenSnapshot{false};
+
 };
 
 #endif //GAME_ENGINE_SNAPSHOTBUILDER_H

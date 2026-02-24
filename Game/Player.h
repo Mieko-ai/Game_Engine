@@ -15,7 +15,7 @@ static bool input = true;
 
 class Player {
 public:
-    Player(ecs::EcsDatenbank &ecs_datenbank, glm::vec3 pos);
+    Player(ecs::EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera);
 
     void update(float deltaTime, InputManager &inputManager);
 
@@ -28,6 +28,9 @@ public:
 
     void set_taget_entiy(Entity taget_entiy);
 
+    void renderPlayer(double delta_time);
+
+    const std::vector<std::unique_ptr<Abilities>>& abilities1() const;
 
 private:
     Entity playerEntity;

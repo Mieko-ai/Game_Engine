@@ -85,7 +85,7 @@ add_executable(Game_Enviroment
         Engine/src/world/Chunk.cpp
         Engine/include/world/WorldBase.h
         Engine/src/world/WorldBase.cpp
-        "Engine/src/Resources/MeshLibary.cpp"
+        "Engine/src/Resources/MeshLibrary.cpp"
         "Engine/src/ecs/EntityManager.cpp"
         "Engine/include/Resources/MeshLibrary.h"
         Engine/include/ecs/SparseSet.h

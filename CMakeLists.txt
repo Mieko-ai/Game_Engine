@@ -88,7 +88,7 @@ add_library(GameEngine
         # Resources
         Engine/src/Resources/ImGUIManager.cpp
         Engine/src/Resources/InputManager.cpp
-        Engine/src/Resources/MeshLibary.cpp
+        Engine/src/Resources/MeshLibrary.cpp
         Engine/src/Resources/ShaderLibary.cpp
         Engine/src/Resources/TextureManager.cpp
 
@@ -99,6 +99,7 @@ add_library(GameEngine
         # GameEngine
         Engine/src/core/GameEngine.cpp
         Engine/src/Ecs/TransformSparseSet.h
+        Engine/include/core/utilities.h
 )
 
 target_include_directories(GameEngine
@@ -126,7 +127,7 @@ add_executable(Game
         Game/Abilities.cpp
         Game/New2DTextWorld.cpp
         Game/Player.cpp
-        Game/GrabblingHook.cpp
+        Game/GrapplingHook.cpp
         Game/Game.cpp
 
 )

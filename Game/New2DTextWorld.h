@@ -13,21 +13,24 @@ public:
     New2DTextWorld(Window &window);
 
     ~New2DTextWorld() override = default;
+    void setUpWorld() override;
+private:
+    int segmenteBerechenen(glm::vec3 start_point, glm::vec3 end_point);
 
     void cubicBezierDrawPoints(glm::vec3 startPoint, glm::vec3 endPoint);
 
+    void update(float deltaTime) override;
+    void render(double deltaTime) override;
+
     void grabblingHookLineTest();
 
-    void update(float deltaTime) override;
 
     void changeTarget();
 
     void playerMovement(float deltatime);
 
-    void setUpWorld() override;
 
 
-private:
 
 
     bool isColliderCollidingWithWorldAtPosition(

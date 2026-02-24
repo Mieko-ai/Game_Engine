@@ -32,7 +32,6 @@
 #endif
 
 
-
 ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
 
 #if ENABLE_TEXTURE_DEBUG_LOGS
@@ -116,7 +115,7 @@ void WorldBase::updateLoader() {
 }
 
 
-std::vector<glm::vec3> BoxMeshToLineVertices(const Box &box, const Transformation & transformation) {
+std::vector<glm::vec3> BoxMeshToLineVertices(const Box &box, const Transformation &transformation) {
     std::vector<glm::vec3> lineVertices;
 
     // Halbextents berechnen (halbe Länge in jede Richtung)
@@ -176,7 +175,7 @@ std::vector<glm::vec3> BoxMeshToLineVertices(const Box &box, const Transformatio
     return lineVertices;
 }
 
-std::vector<glm::vec3> SphereMeshToLineVertices(const Sphere &sphereMesh, const Transformation & transformation) {
+std::vector<glm::vec3> SphereMeshToLineVertices(const Sphere &sphereMesh, const Transformation &transformation) {
     std::vector<glm::vec3> lineVertices;
 
     glm::vec3 center = transformation.position + sphereMesh.offset;
@@ -184,75 +183,79 @@ std::vector<glm::vec3> SphereMeshToLineVertices(const Sphere &sphereMesh, const 
     // Parameter für die Qualität des Kreises
     const int segments = 32;
     const float step = 2.0f * M_PI / static_cast<float>(segments);
-    
+
     // Drei Hauptkreise zeichnen (in den drei Hauptebenen XY, XZ, YZ)
-    
+
     // XY-Ebene (horizontaler Kreis)
     for (int i = 0; i < segments; ++i) {
         float angle1 = i * step;
         float angle2 = (i + 1) * step;
-        
+
         float x1 = center.x + sphereMesh.radius * std::cos(angle1);
         float y1 = center.y + sphereMesh.radius * std::sin(angle1);
         float z1 = center.z;
-        
+
         float x2 = center.x + sphereMesh.radius * std::cos(angle2);
         float y2 = center.y + sphereMesh.radius * std::sin(angle2);
         float z2 = center.z;
-        
+
         lineVertices.push_back(glm::vec3(x1, y1, z1));
         lineVertices.push_back(glm::vec3(x2, y2, z2));
     }
-    
+
     // XZ-Ebene (vertikaler Kreis, vorne-hinten)
     for (int i = 0; i < segments; ++i) {
         float angle1 = i * step;
         float angle2 = (i + 1) * step;
-        
+
         float x1 = center.x + sphereMesh.radius * std::cos(angle1);
         float y1 = center.y;
         float z1 = center.z + sphereMesh.radius * std::sin(angle1);
-        
+
         float x2 = center.x + sphereMesh.radius * std::cos(angle2);
         float y2 = center.y;
         float z2 = center.z + sphereMesh.radius * std::sin(angle2);
-        
+
         lineVertices.push_back(glm::vec3(x1, y1, z1));
         lineVertices.push_back(glm::vec3(x2, y2, z2));
     }
-    
+
     // YZ-Ebene (vertikaler Kreis, links-rechts)
     for (int i = 0; i < segments; ++i) {
         float angle1 = i * step;
         float angle2 = (i + 1) * step;
-        
+
         float x1 = center.x;
         float y1 = center.y + sphereMesh.radius * std::cos(angle1);
         float z1 = center.z + sphereMesh.radius * std::sin(angle1);
-        
+
         float x2 = center.x;
         float y2 = center.y + sphereMesh.radius * std::cos(angle2);
         float z2 = center.z + sphereMesh.radius * std::sin(angle2);
-        
+
         lineVertices.push_back(glm::vec3(x1, y1, z1));
         lineVertices.push_back(glm::vec3(x2, y2, z2));
     }
-    
+
     return lineVertices;
 }
 
 
-void addColliderGeometryToDebugVisualization(LineVerticesSnapshotContent & hit_box_snapshot_content,Entity entity, EcsDatenbank &ecs_datenbank) {
+void addColliderGeometryToDebugVisualization(LineVerticesSnapshotContent &hit_box_snapshot_content, Entity entity,
+                                             EcsDatenbank &ecs_datenbank) {
     CollisionDetector collider = ecs_datenbank.colliders.get(entity);
-    const Transformation & transformation = ecs_datenbank.transforms.getWorldTransformation(entity);
+    const Transformation &transformation = ecs_datenbank.transforms.getWorldTransformation(entity);
     for (Box box: collider.boxes) {
-        /*START_USER_CODE*/std::vector<glm::vec3> boxVertices = BoxMeshToLineVertices(box, transformation);
-        hit_box_snapshot_content.lineVertices.insert(hit_box_snapshot_content.lineVertices.end(), boxVertices.begin(), boxVertices.end());/*END_USER_CODE*/
+        /*START_USER_CODE*/
+        std::vector<glm::vec3> boxVertices = BoxMeshToLineVertices(box, transformation);
+        hit_box_snapshot_content.lineVertices.insert(hit_box_snapshot_content.lineVertices.end(), boxVertices.begin(),
+                                                     boxVertices.end()); /*END_USER_CODE*/
     }
     for (Sphere sphere: collider.spheres) {
-        /*START_USER_CODE*/std::vector<glm::vec3> sphereVertices = SphereMeshToLineVertices(sphere,transformation);
-        hit_box_snapshot_content.lineVertices.insert(hit_box_snapshot_content.lineVertices.end(), sphereVertices.begin(), sphereVertices.end());/*END_USER_CODE*/
-
+        /*START_USER_CODE*/
+        std::vector<glm::vec3> sphereVertices = SphereMeshToLineVertices(sphere, transformation);
+        hit_box_snapshot_content.lineVertices.insert(hit_box_snapshot_content.lineVertices.end(),
+                                                     sphereVertices.begin(), sphereVertices.end()); /*END_USER_CODE*/
     }
 }
 
@@ -263,13 +266,15 @@ void WorldBase::uploadHitBoxenInLineVertices() {
         for (Entity entity: colliderEntity) {
             addColliderGeometryToDebugVisualization(globalLineVerticesSnapshotContent, entity, ecs_datenbank);
         }
-    }else {
+    } else {
         globalLineVerticesSnapshotContent.isShown = false;
     }
 }
 
+void WorldBase::buildSnapShot() {
+}
+
 void WorldBase::update(float deltaTime) {
-    auto worldWriteLock = ecs_datenbank.lockForWrite();
 
     updateLoader();
 
@@ -279,20 +284,20 @@ void WorldBase::update(float deltaTime) {
     // Linien dem Render übergeben
     lineVerticesSnapShot.buildSnapshot(globalLineVerticesSnapshotContent);
     globalLineVerticesSnapshotContent.lineVertices.clear();
-    
+
     // für den Render daten übergabe
     updateAllAnimationsAndApply(deltaTime);
-    buildSnapshot(ecs_datenbank, deltaTime);
-
+    addEntitiesToRenderSnapshot(ecs_datenbank, deltaTime);
 
     // physiks
     simulateGravity(ecs_datenbank, deltaTime);
     collisionEvents(ecs_datenbank, deltaTime);
     wallCollision(ecs_datenbank);
 
+    renderSnapShot.buildSnapshot(stagingRenderSnapshot);
+    stagingRenderSnapshot.shaderBuckets.clear();
 
     ImGUIManager::buildEcsSnapShotForDebugSystem(ecs_datenbank);
-    worldWriteLock.unlock();
     inputManager.processInput();
 }
 
@@ -328,8 +333,7 @@ bool WorldBase::buildInstanceForEntity(
     instanceData.textureLayer = 0;
     instanceData.useTexture = 0;
 
-    instanceData._padding0 = 0.0f;
-    instanceData._padding1 = 0.0f;
+
     // ggf. _padding2 falls du hast
 
     // Transform ist Pflicht. Ohne Transform wird nicht gezeichnet.
@@ -430,7 +434,7 @@ void WorldBase::loadChunk(int cx, int cz) {
     }
 }
 
-void WorldBase::renderWorld(double deltaTime) {
+void WorldBase::render(double deltaTime) {
     renderEntities(); // normale Szene
     renderHitBoxen();
 }
@@ -440,6 +444,7 @@ void WorldBase::renderChunks() {
         pair.second->buildMesh();
     }
 }
+
 
 // Helfer: macht Upload + Draw für eine fertige Liste Instanzen
 void WorldBase::drawBatch(
@@ -468,8 +473,7 @@ void WorldBase::drawBatch(
 }
 
 
-
-void WorldBase::drawHitBox(const std::vector<glm::vec3> & vecs) {
+void WorldBase::drawHitBox(const std::vector<glm::vec3> &vecs) {
     if (vecs.empty()) return;
 
     unsigned int vertexArrayObject;
@@ -487,35 +491,33 @@ void WorldBase::drawHitBox(const std::vector<glm::vec3> & vecs) {
                  GL_STATIC_DRAW);
 
     // Position-Attribut aktivieren
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void *) 0);
     glEnableVertexAttribArray(0);
 
     // Linien-Shader binden
     ShaderLibrary::bind(ShaderType::LINES_SHADER);
-    
+
     // ViewProj-Matrix setzen
     glm::mat4 projection = window.getProjektion();
     glm::mat4 view = camera.GetViewMatrix();
     glm::mat4 viewProj = projection * view;
-    
-    Shader& lineShader = ShaderLibrary::get(ShaderType::LINES_SHADER);
+
+    Shader &lineShader = ShaderLibrary::get(ShaderType::LINES_SHADER);
     lineShader.setMat4("uViewProj", viewProj);
 
     // Linien zeichnen mit der korrekten Anzahl von Punkten
     glDrawArrays(GL_LINES, 0, vecs.size());
-    
+
     // Ressourcen freigeben
     glDeleteVertexArrays(1, &vertexArrayObject);
     glDeleteBuffers(1, &vertexBufferObject);
 }
 
 
-
 void WorldBase::renderHitBoxen() {
     LineVerticesSnapshotContent hitBoxSnapshotContent = lineVerticesSnapShot.getSnapshot();
     if (!hitBoxSnapshotContent.isShown) return;
     drawHitBox(hitBoxSnapshotContent.lineVertices);
-
 }
 
 // Haupt-Render-Funktion
@@ -548,6 +550,8 @@ void WorldBase::renderEntities() {
 
         for (const auto &[meshId, textureBuckets]: meshBuckets) {
             const Mesh *meshRef = MeshLibrary::get(meshId);
+//           std::cout << "DrawMesh: " << meshId << std::endl; ad
+
             if (!meshRef) {
                 continue;
             }
@@ -570,19 +574,42 @@ void WorldBase::renderEntities() {
 
 
 void WorldBase::drawInstanced(const std::vector<Instance3D> &instanceBuffer, const Mesh *meshRef) {
-    uploadInstances(
-        meshRef->vboInstances,
-        instanceBuffer.data(),
-        instanceBuffer.size()
-    );
-
-    glDrawElementsInstanced(
-        GL_TRIANGLES,
-        meshRef->indexCount,
-        GL_UNSIGNED_SHORT,
-        nullptr,
-        static_cast<GLsizei>(instanceBuffer.size())
-    );
+    if (instanceBuffer.empty()) {
+        // FALL 1: World-Space Mesh
+        glDrawElements(
+            GL_TRIANGLES,
+            meshRef->indexCount,
+            GL_UNSIGNED_SHORT,
+            nullptr
+        );
+    } else if (instanceBuffer.size() == 1) {
+        // FALL 2: Ein Transform → normaler Draw
+        uploadInstances(
+            meshRef->vboInstances,
+            instanceBuffer.data(),
+            instanceBuffer.size()
+        );
+        glDrawElements(
+            GL_TRIANGLES,
+            meshRef->indexCount,
+            GL_UNSIGNED_SHORT,
+            nullptr
+        );
+    } else {
+        // FALL 3: Instancing
+        uploadInstances(
+            meshRef->vboInstances,
+            instanceBuffer.data(),
+            instanceBuffer.size()
+        );
+        glDrawElementsInstanced(
+            GL_TRIANGLES,
+            meshRef->indexCount,
+            GL_UNSIGNED_SHORT,
+            nullptr,
+            static_cast<GLsizei>(instanceBuffer.size())
+        );
+    }
 }
 
 void WorldBase::uploadInstances(GLuint vboInstances,
@@ -641,8 +668,8 @@ glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
     return glm::vec2(screenX, screenY);
 }
 
-void WorldBase::buildSnapshot(EcsDatenbank &world, double deltaTime) {
-    RenderSnapshot writeSnapshot;
+void WorldBase::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTime) {
+    RenderSnapshot &writeSnapshot = stagingRenderSnapshot;
     writeSnapshot.deltaTime = deltaTime;
 
     for (Entity entityId = 0; entityId < world.entityManager.entityCount(); ++entityId) {
@@ -655,7 +682,6 @@ void WorldBase::buildSnapshot(EcsDatenbank &world, double deltaTime) {
         }
         addEntityToSnapshot(world, entityId, writeSnapshot);
     }
-    renderSnapShot.buildSnapshot(writeSnapshot);
 }
 
 // Haupt-Funktion (bleibt übersichtlich)

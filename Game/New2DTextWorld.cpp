@@ -36,7 +36,7 @@ static glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
 
 New2DTextWorld::New2DTextWorld(Window &window)
     : WorldBase(window),
-      player(ecs_datenbank, glm::vec3(0)) {
+      player(ecs_datenbank, glm::vec3(0), camera) {
 }
 
 
@@ -77,8 +77,11 @@ void New2DTextWorld::setUpWorld() {
     }
 
     Entity e = entities[0];
-    ecs_datenbank.parents.insert(e, {player.player_entity()});
-    ecs_datenbank.shader_key.set(e) = ShaderId{ShaderType::GLOWING_2D_SHADER}; {
+    ecs_datenbank.transforms.get(e).scale = glm::vec3(1);
+  //  ecs_datenbank.parents.insert(e, {player.player_entity()});
+
+    ecs_datenbank.shader_key.set(e) = ShaderId{ShaderType::GLOWING_2D_SHADER};
+    {
         auto newObj = ecs_datenbank.entityManager.createEntity();
         CreateEntity::configureEntityandCreate(newObj,
                                                ecs_datenbank,
@@ -92,7 +95,8 @@ void New2DTextWorld::setUpWorld() {
                                                Box{glm::vec3(5), glm::vec3(0, 0, 0)}
         );
         std::cout << "Dirt: " << newObj << "\n";
-    } {
+    }
+    {
         auto newObj = ecs_datenbank.entityManager.createEntity();
         CreateEntity::configureEntityandCreate(newObj, ecs_datenbank, "assets/objekte/dirt.style", glm::vec3(5, -15, 0),
                                                Rigidbody::Static(),
@@ -106,60 +110,16 @@ void New2DTextWorld::setUpWorld() {
     }
 
 
+
     player.set_taget_entiy(entities[0]);
 }
 
 
-void New2DTextWorld::cubicBezierDrawPoints(glm::vec3 startPoint, glm::vec3 endPoint) {
-    glm::vec3 direction = endPoint - startPoint;
-    float directionLength = glm::length(direction);
-    glm::vec3 normalizedDirection = glm::normalize(direction);
-
-    // Seitlicher Vektor (2D: z = 0 angenommen)
-    glm::vec3 perpendicularOffset(
-        -normalizedDirection.y,
-        normalizedDirection.x,
-        0.0f
-    );
-
-    // Kontrollpunkte
-    glm::vec3 controlPoint1 =
-            startPoint + normalizedDirection * (directionLength * 0.3f)
-            + perpendicularOffset * (directionLength * 0.2f);
-
-    glm::vec3 controlPoint2 =
-            startPoint + normalizedDirection * (directionLength * 0.7f)
-            + perpendicularOffset * (directionLength * -0.2f);
-
-    glm::vec3 lastPoint = startPoint;
-
-    const int segmentCount =300;
-
-    for (int segmentIndex = 1; segmentIndex <= segmentCount; ++segmentIndex) {
-        float t = static_cast<float>(segmentIndex) / segmentCount;
-
-        glm::vec3 currentPoint = cubicBezier(
-            startPoint,
-            controlPoint1,
-            controlPoint2,
-            endPoint,
-            t
-        );
-
-        globalLineVerticesSnapshotContent.lineVertices.push_back(lastPoint);
-        globalLineVerticesSnapshotContent.lineVertices.push_back(currentPoint);
-
-
-        lastPoint = currentPoint;
-    }
-}
-
 void New2DTextWorld::grabblingHookLineTest() {
-    Entity targetEntity = entities[0];
     Entity playerEntity = player.player_entity();
 
     glm::vec3 playerPosition = ecs_datenbank.transforms.get(playerEntity).position;
-    glm::vec3 targetPosition = ecs_datenbank.transforms.get(targetEntity).position;
+    glm::vec3 targetPosition = playerPosition + glm::vec3(20.f, 20.f,0);
 
     //   globalLineVerticesSnapshotContent.lineVertices.push_back(playerPosition);
     //   globalLineVerticesSnapshotContent.lineVertices.push_back(targetPosition);
@@ -167,9 +127,9 @@ void New2DTextWorld::grabblingHookLineTest() {
     glm::vec3 startPoint = playerPosition;
     glm::vec3 endPoint = targetPosition;
 
-    cubicBezierDrawPoints(startPoint, endPoint);
+    //cubicBezierDrawPoints(startPoint, endPoint);
     glm::vec3 offset = glm::vec3(-2, 0, 0);
-    cubicBezierDrawPoints(startPoint + offset, endPoint - offset);
+  //  cubicBezierDrawPoints(startPoint + offset, endPoint - offset);
 }
 
 void New2DTextWorld::update(float deltaTime) {
@@ -182,10 +142,19 @@ void New2DTextWorld::update(float deltaTime) {
 
     camera.update(deltaTime, inputManager, ecs_datenbank);
 
-
+    for (const auto& ability : player.abilities1()) {
+        ability->updateAbility(deltaTime, stagingRenderSnapshot);
+    }
     grabblingHookLineTest();
 
     WorldBase::update(deltaTime);
+}
+
+void New2DTextWorld::render(double deltaTime) {
+    for (const auto& ability : player.abilities1()) {
+        ability->build_render_data(deltaTime);
+    }
+    WorldBase::render(deltaTime);
 }
 
 

@@ -58,7 +58,7 @@ void GameEngine::loop() {
 
         window.clear();
         if (currentWorld) {
-            currentWorld->renderWorld(deltaTime);
+            currentWorld->render(deltaTime);
         }
 
         ImGUIManager::UpdateRenderFrame();

@@ -1,0 +1,11 @@
+group: target;
+size: 8;
+shader: ENTITY_SHADER;
+mesh: quad;
+useTexture: true;
+color: #FF0000FF;
+texturePath: assets/textures/pfeil.png;
+textureWidth: 157;
+textureHeight: 321;
+textureFrameCount: 1;
+
