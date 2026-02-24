@@ -1,4 +1,6 @@
+/*
 #pragma once
+
 #include <vector>
 #include <unordered_map>
 #include <cstdint>
@@ -21,7 +23,7 @@ static constexpr Handle kInvalidHandle = std::numeric_limits<Handle>::max();
  * Voraussetzungen:
  * - std::hash<T> und operator== für T (oder eigene Hasher/Equal angeben)
  * - Für GPU-Ressourcen: üblicherweise "Key"-Structs deduplizieren, nicht die GL-Objekte direkt
- */
+ * /
 template <typename T, typename Hasher = std::hash<T>, typename Equal = std::equal_to<T>>
 class SharedPool {
 public:
@@ -115,3 +117,4 @@ private:
 };
 
 } // namespace Ecs
+*/

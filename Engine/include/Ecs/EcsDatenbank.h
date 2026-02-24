@@ -42,13 +42,7 @@ namespace ecs {
 
         EntityManager entityManager = EntityManager();
 
-        [[nodiscard]] std::unique_lock<std::shared_mutex> lockForWrite() const {
-            return std::unique_lock<std::shared_mutex>(worldMutex_);
-        }
 
-        [[nodiscard]] std::shared_lock<std::shared_mutex> lockForRead() const {
-            return std::shared_lock<std::shared_mutex>(worldMutex_);
-        }
 
         void removeEntity(Entity e);
 
@@ -70,7 +64,5 @@ namespace ecs {
             (componentStores.duplicate(insert_entityID, duplicateOf), ...);
         }
 
-    private:
-        mutable std::shared_mutex worldMutex_;
     };
 }

@@ -2,7 +2,7 @@
 
 namespace ecs {
     void EcsDatenbank::removeEntity(Entity e) {
-        auto lock = lockForWrite();
+       // auto lock = lockForWrite();
         group.remove(e);
         nameTag.remove(e);
         transforms.remove(e);

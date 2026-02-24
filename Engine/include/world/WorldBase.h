@@ -86,6 +86,8 @@ public:
 
     void uploadHitBoxenInLineVertices();
 
+    void buildSnapShot();
+
     virtual void update(float deltaTime);
 
     bool buildInstanceForEntity(Entity entity, Instance3D &outInstance, const EcsDatenbank &world);
@@ -98,10 +100,12 @@ public:
 
     virtual void loadChunk(int cx, int cz);
 
+
     virtual void renderChunks();
 
 
     //Render
+    virtual void render(double deltaTime);
 
     void drawBatch(const Mesh &meshRef, const std::vector<Instance3D> &instanceBuffer);
 
@@ -113,7 +117,6 @@ public:
 
     void renderHitBoxen();
 
-    void renderWorld(double deltaTime); // oder ohne virtual
     void renderEntities();
 
     void renderFrameBigger();
@@ -128,7 +131,7 @@ public:
 
     glm::vec2 getEntityScreenPosition(Entity);
 
-    void buildSnapshot(ecs::EcsDatenbank &world, double deltaTime);
+    void addEntitiesToRenderSnapshot(ecs::EcsDatenbank &world, double deltaTime);
 
 
     void renderallEntitiesOld();
@@ -140,6 +143,7 @@ protected:
     Window &window;
 
     std::map<std::pair<int, int>, Chunk *> chunks;
+    RenderSnapshot stagingRenderSnapshot;
     SnapshotBuilder<RenderSnapshot> renderSnapShot;
 
 
@@ -168,4 +172,6 @@ protected:
 
     LineVerticesSnapshotContent globalLineVerticesSnapshotContent;
     SnapshotBuilder<LineVerticesSnapshotContent> lineVerticesSnapShot;
+
+
 };

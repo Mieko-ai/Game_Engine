@@ -9,11 +9,11 @@
 
 #include "ecs/CreateEntity.h"
 #include "Resources/InputManager.h"
-#include "GrabblingHook.h"
+#include "GrapplingHook.h"
 
 using namespace ecs;
 
-Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos) :world(ecs_datenbank), playerEntity(ecs_datenbank.entityManager.createEntity()){
+Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :world(ecs_datenbank), playerEntity(ecs_datenbank.entityManager.createEntity()){
 
     auto scale = glm::vec3(5);
     auto offset = glm::vec3(0, -2, 0);
@@ -28,7 +28,7 @@ Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos) :world(ecs_datenbank)
         Rigidbody::Static()); //rigigbody
 
 
-    abilities.push_back(std::make_unique<GrabblingHook>(playerEntity, tagetEntiy, ecs_datenbank));
+    abilities.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));
     std::cout << "Player: " << playerEntity << "\n";
 
 }
@@ -42,9 +42,6 @@ void Player::update(float deltaTime, InputManager &inputManager) {
     auto &rigidbody = world.rigidbodies.get(playerEntity);
     // Kollision Boden
 
-
-    // Bodenhöhe in deinem Spiel (kann später collider-basierend sein)
-    const float groundLevel = 0.0f;
 
 
     if (inputManager.inputSprintTriggered()) {
@@ -96,10 +93,6 @@ void Player::update(float deltaTime, InputManager &inputManager) {
     if (input) {
         world.transforms.get(playerEntity).position += glm::vec3(movementDirection.x, 0, 0) * speed;
     }
-
-    for (auto& abilityPtr : abilities) {
-        abilityPtr->updateAbility(deltaTime);  // virtueller Aufruf, korrektes Verhalten
-    }
 }
 
 Entity * Player::player_entity_ptr() {
@@ -117,6 +110,12 @@ Entity & Player::taget_entiy() {
 void Player::set_taget_entiy(Entity taget_entiy) {
     tagetEntiy = taget_entiy;
 }
+
+const std::vector<std::unique_ptr<Abilities>>& Player::abilities1() const {
+    return abilities;
+}
+
+
 
 /*
 */

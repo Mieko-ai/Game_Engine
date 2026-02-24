@@ -6,6 +6,8 @@
 
 #include "glm/geometric.hpp"
 
+// https://easings.net/
+
 // 1. LERP - Lineare Interpolation
 // Bewegt sich mit konstanter Geschwindigkeit von a nach b
 // t sollte zwischen 0 und 1 liegen, aber kann mit delta * speed verwendet werden
@@ -149,4 +151,19 @@ inline glm::vec3 moveTowards(glm::vec3 current, glm::vec3 target, float maxDista
     }
 
     return current + direction / distance * maxDistanceDelta * delta;
+}
+
+inline glm::vec3 vectorFromPointToPlane(
+    const glm::vec3& point,
+    const glm::vec3& planePoint,
+    const glm::vec3& planeNormal
+) {
+    glm::vec3 vectorPointToPlanePoint = point - planePoint;
+    glm::vec3 normalizedPlaneNormal = glm::normalize(planeNormal);
+
+    float signedDistance =
+        glm::dot(vectorPointToPlanePoint, normalizedPlaneNormal);
+
+    // Kürzester Vektor vom Punkt zur Ebene
+    return -signedDistance * normalizedPlaneNormal;
 }

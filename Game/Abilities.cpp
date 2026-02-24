@@ -4,13 +4,18 @@
 
 #include "Abilities.h"
 
+#include "world/WorldBase.h"
+
 Abilities::Abilities() {
 }
 
 void Abilities::useAbility() {
 }
 
-void Abilities::updateAbility(float deltaTime) {
+void Abilities::updateAbility(float deltaTime, RenderSnapshot &renderSnapShot) {
+}
+
+void Abilities::build_render_data(float deltaTime) {
 }
 
 Abilities::~Abilities() {

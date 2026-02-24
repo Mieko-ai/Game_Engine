@@ -4,10 +4,10 @@
 
 #include "../../Engine/src/Ecs/EntityManager.h"
 #include "glm/fwd.hpp"
-#include "glm/vec4.hpp"
 
 #include "../../Engine/src/Resources/MeshLibrary.h"
 #include "../../Engine/src/Resources/ShaderLibary.h"
+#include "glm/detail/type_quat.hpp"
 
 enum class ColliderType {
     Solid, // Wand/Objekt blockiert
@@ -50,7 +50,7 @@ namespace ecs {
     // --- klassische Komponenten ---
     struct Transformation {
         glm::vec3 position{0.0f};
-        glm::vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f}; // keine Rotation
+        glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f}; // Identität
         glm::vec3 scale{1.0f};
     };
 

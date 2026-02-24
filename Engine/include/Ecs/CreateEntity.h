@@ -24,6 +24,7 @@ public:
                                          glm::vec3 pos, Options &&... options) {
         //SPieler
         LoadRequest req;
+
         req.position = pos;
         req.entityId = entity;
         req.path = StyleSheet;

@@ -1,49 +1,78 @@
-//
-// Created by Konstantin on 13.01.2026.
-//
-
 #ifndef GAME_ENGINE_TRANSFORMSPARSESET_H
 #define GAME_ENGINE_TRANSFORMSPARSESET_H
 
 #include "SparseSet.h"
+#include <glm/gtc/quaternion.hpp>
 
 namespace ecs {
 
-    /**
-     * TransformSparseSet erweitert das normale SparseSet für Transformations-Komponenten.
-     * WICHTIG: Die Klasse muss im namespace ecs stehen, damit sie die Typen Entity,
-     * Transformation und Parent ohne Präfix findet und vom System erkannt wird.
-     */
     class TransformSparseSet : public SparseSet<Transformation> {
     public:
-        // Konstruktor: Benötigt Zugriff auf das SparseSet der Parent-Komponenten
         TransformSparseSet(SparseSet<Parent>& parent) : parentSparseSet(parent) {}
 
-        // Public API: Liefert die berechnete Welt-Transformation eines Entities
         Transformation getWorldTransformation(Entity entityId) const {
             return get_WorldTrans(entityId);
         }
 
+        void setWorldTransformation(Entity entityId, const Transformation& worldTransform) {
+            if (!parentSparseSet.has(entityId)) {
+                // Kein Parent → Weltposition = lokale Position
+                this->get(entityId) = worldTransform;
+                return;
+            }
+
+            Entity parentEntityId = parentSparseSet.get(entityId).parent;
+
+            if (!this->has(parentEntityId)) {
+                // Parent existiert nicht (sollte nicht passieren, aber sicher ist sicher)
+                this->get(entityId) = worldTransform;
+                return;
+            }
+
+            // Hole Parent-Welttransformation
+            Transformation parentWorldTransform = get_WorldTrans(parentEntityId);
+
+            // Berechne lokale Transformation (inverse Operation von getWorldTransformation)
+            Transformation& localTransform = this->get(entityId);
+
+            // Inverse Rotation des Parents
+            glm::quat invParentRot = glm::inverse(parentWorldTransform.rotation);
+
+            // Position: (worldPos - parentWorldPos) rotiert mit inverser Parent-Rotation
+            glm::vec3 relativePos = worldTransform.position - parentWorldTransform.position;
+            localTransform.position = invParentRot * relativePos;
+
+            // Rotation: worldRot * inverse(parentRot)
+            localTransform.rotation = worldTransform.rotation * invParentRot;
+
+            // Scale: worldScale / parentScale (komponentenweise Division)
+            localTransform.scale = worldTransform.scale / parentWorldTransform.scale;
+        }
+
+        // Convenience-Methode für nur Position
+        void setWorldPosition(Entity entityId, const glm::vec3& worldPos) {
+            Transformation worldTransform = getWorldTransformation(entityId);
+            worldTransform.position = worldPos;
+            setWorldTransformation(entityId, worldTransform);
+        }
 
     private:
-        Transformation get_WorldTrans(Entity entityId) const{
-            // 1. Lokale Transformation holen (Nutze this->get wegen Template-Vererbung)
+
+        Transformation get_WorldTrans(Entity entityId) const {
             Transformation transform = this->get(entityId);
 
-            // 2. Prüfen, ob ein Parent existiert
             if (parentSparseSet.has(entityId)) {
                 Entity parentEntityId = parentSparseSet.get(entityId).parent;
 
-                // 3. Rekursion: Transformation des Parents berechnen
-                // Wir prüfen mit this->has, ob der Parent überhaupt eine Transformation hat
                 if (this->has(parentEntityId)) {
                     Transformation parentWorldTransform = get_WorldTrans(parentEntityId);
 
-                    // 4. Hierarchische Kombination (Positionen addieren)
-                    transform.position = parentWorldTransform.position + transform.position;
+                    // Rotiere die lokale Position mit dem Parent-Quaternion
+                    glm::vec3 rotatedLocalPos = parentWorldTransform.rotation * transform.position;
 
-                    // Falls du später Rotation/Scale einbaust:
-                    // transform.rotation = parentWorldTransform.rotation * transform.rotation;
+                    transform.position = parentWorldTransform.position + rotatedLocalPos;
+                    transform.rotation = parentWorldTransform.rotation * transform.rotation;
+                    transform.scale = parentWorldTransform.scale * transform.scale;
                 }
             }
 

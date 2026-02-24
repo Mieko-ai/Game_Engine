@@ -4,6 +4,7 @@
 
 #ifndef GAME_ENVIROMENT_ABILITIES_H
 #define GAME_ENVIROMENT_ABILITIES_H
+#include "world/WorldBase.h"
 
 
 class Abilities {
@@ -13,7 +14,8 @@ public:
 
     virtual void useAbility();
 
-    virtual void updateAbility(float deltaTime);
+    virtual void updateAbility(float deltaTime, RenderSnapshot &renderSnapShot);
+    virtual void build_render_data(float deltaTime);
 
 
     virtual ~Abilities();
