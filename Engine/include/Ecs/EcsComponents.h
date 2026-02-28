@@ -61,14 +61,14 @@ namespace ecs {
         Color() = default;
     };
 
-    struct CollisionDetector {
+    struct CollisionBody {
         ColliderType colliderType;
 
         uint32_t layer;
         uint32_t mask;
         std::vector<Box> boxes;
         std::vector<Sphere> spheres;
-        CollisionDetector(uint32_t layer, uint32_t mask, ColliderType colliderType) {
+        CollisionBody(uint32_t layer, uint32_t mask, ColliderType colliderType) {
             this->colliderType = colliderType;
             this->layer = layer;
             this->mask = mask;

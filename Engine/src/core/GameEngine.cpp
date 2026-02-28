@@ -12,7 +12,7 @@ GameEngine::GameEngine(std::string windowName) : window(1000, 700, windowName){
     window.init();
 }
 
-void GameEngine::setUp(WorldBase *world_base) {
+void GameEngine::configureWorld(WorldBase *world_base) {
     if (!window.getGLFWwindow()) return;
 
 

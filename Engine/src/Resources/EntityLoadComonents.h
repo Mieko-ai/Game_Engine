@@ -4,38 +4,80 @@
 #pragma once
 #include <string>
 
+#include "magic_enum.hpp"
 #include "ShaderLibary.h"
 #include "TextureManager.h"
 #include "Ecs/EcsComponents.h"
 #include "ecs/SparseSet.h"
 
 
+#include <optional>
+
+#include "ecs/EcsDatenbank.h"
+
+template<typename ComponentType, typename RawType>
+void addToSparseSetIfPresent(
+    ecs::SparseSet<ComponentType>& sparseSet,
+    Entity entity,
+    const std::optional<RawType>& data)
+{
+    if (data.has_value())
+        sparseSet.insert_or_assign(entity, ComponentType{*data});
+}
+
 struct StylesheetResourses {
-    std::string meshname = "quad";
-    ShaderType shaderID = ShaderType::NONE;
-    glm::vec4 color = glm::vec4(1.0f);
-    std::string group = "emty";
-    glm::vec3 scale = glm::vec3(1.0f);
-    glm::quat rotation = glm::quat(1.0f,0.0f,0.0f,0.0f);
-    bool useTexture = false;
-    TextureHandle texture_handle;
-    ecs::AnimationSet animationSet = ecs::AnimationSet{};
+    std::optional<MeshData>          meshData;
+    std::optional<ShaderType>        shaderID;
+    glm::vec4                        color    = glm::vec4(1.0f);
+    std::optional<std::string>       group;
+    std::optional<std::string>       name;
+    glm::vec3                        scale    = glm::vec3(1.0f);
+    bool                             useTexture = false;
+    std::optional<TextureHandle>     texture_handle;
+    std::optional<ecs::AnimationSet> animationSet;
 
+    void applyToDatabase(Entity entity, ecs::EcsDatenbank& database) const {
+
+        addToSparseSetIfPresent(database.shader_key,  entity, shaderID);       // ShaderType  -> ShaderId
+        addToSparseSetIfPresent(database.colors,      entity, std::optional<ecs::Color>{ecs::Color{color}});
+        addToSparseSetIfPresent(database.animations,  entity, animationSet);
+        addToSparseSetIfPresent(database.group,       entity, group);           // string -> Group
+        addToSparseSetIfPresent(database.nameTag,     entity, name);            // string -> NameTag
+
+        database.transforms.set(entity).scale = scale;
+
+        if (useTexture && texture_handle.has_value()) {
+            addToSparseSetIfPresent(database.texture_handle, entity, texture_handle); // -> Texture_Handle
+            database.useTextures.insert_or_assign(entity, ecs::UseTexture{true});
+        }
+    }
 };
 
+struct OptionsheetRessourses {
+    std::string                       styleSheet_file = "empty";
+    std::optional<glm::vec3>          scale;
+    std::optional<ecs::Rigidbody>     rigidbody;
+    std::optional<ecs::CollisionBody> collision_body;
+    bool                              visible = false;
+
+    void applyToDatabase(Entity entity, ecs::EcsDatenbank& database) const {
+        addToSparseSetIfPresent(database.rigidbodies, entity, rigidbody);
+        addToSparseSetIfPresent(database.colliders,   entity, collision_body);
+
+        if (scale.has_value())
+            database.transforms.set(entity).scale = *scale;
+    }
+};
 struct LoadRequest {
-    Entity entityId;
-    std::string path;
-    glm::vec3 position;
+    Entity entityId = kInvalidEntity;
+    std::string szene_File = "empty";
+    std::string optionSheet_File = "empty";
 };
 
-struct LoadResult {
-    Entity entityId  = ecs::kInvalidIndex;
-    StylesheetResourses loadedResources; // CPU-Daten
-    glm::vec3 position  = glm::vec3(0.0f);
-
-    ecs::CollisionDetector loadedCollider{LAYER_ENTITY, LAYER_PLAYER, ColliderType::Hitbox};
-    ecs::Rigidbody loadedRigidbody{};
+struct  LoadResult {
+    Entity entityId  = kInvalidEntity;
+    StylesheetResourses stylesheet_resources;
+    OptionsheetRessourses optionsheet_resources;
 
     std::string errorMsg = "Daten noch nicht initializiert";
 };

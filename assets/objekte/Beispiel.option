@@ -1,0 +1,33 @@
+# Referenz auf das zugehörige Style-Sheet
+stylesheet: player.style;
+
+# Sichtbarkeit
+visible: true;
+
+# Scale (optional – nur wenn abweichend vom Style)
+scale.x: 2;
+scale.y: 2;
+scale.z: 1;
+
+# Rigidbody
+rigidbody.mass: 75;
+rigidbody.useGravity: true;
+rigidbody.linearDamping: 0.05;
+
+# Collision
+collision.layer: LAYER_PLAYER;
+collision.mask: LAYER_WALL|LAYER_ENTITY|LAYER_PROJECTILE;
+collision.type: Solid;
+
+# Box-Collider (Index 0)
+collision.box.0.width: 1;
+collision.box.0.height: 2;
+collision.box.0.depth: 1;
+collision.box.0.offset.x: 0;
+collision.box.0.offset.y: 1;
+collision.box.0.offset.z: 0;
+
+# Hitbox (Index 1)
+collision.box.1.width: 0.8;
+collision.box.1.height: 1.8;
+collision.box.1.depth: 0.8;

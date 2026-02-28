@@ -2,7 +2,7 @@
 // Created by Konstantin on 14.09.2025.
 //
 
-#include "Ecs/CreateEntity.h"
+#include "CreateEntity.h"
 
 
 #include "core/StyleParser.h"
@@ -206,15 +206,125 @@ ecs::AnimationSet CreateEntity::extractAnimationSetFromStyle(const StyleMap &sty
 }
 
 
+OptionsheetRessourses CreateEntity::loadOptionsFromSheet(const std::string &stylePath) {
+    OptionsheetRessourses res;
+    StyleMap st = StyleParser::parseFile(stylePath);
 
-StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &stylePath) {
+    // Stylesheet-Referenz
+    if (auto stylesheet = StyleParser::get<std::string>(st, "stylesheet")) {
+        res.styleSheet_file = stylesheet.value();
+    }
+
+    // Visible
+    if (auto vis = StyleParser::get<bool>(st, "visible")) {
+        res.visible = vis.value();
+    }
+
+    // Scale (optional)
+    glm::vec3 scale(0.0f);
+    bool hasScale = false;
+    float axisValue = 0.0f;
+    if (readFloatOrIntAsFloat(st, "scale.x", axisValue)) { scale.x = axisValue; hasScale = true; }
+    if (readFloatOrIntAsFloat(st, "scale.y", axisValue)) { scale.y = axisValue; hasScale = true; }
+    if (readFloatOrIntAsFloat(st, "scale.z", axisValue)) { scale.z = axisValue; hasScale = true; }
+    if (hasScale) res.scale = scale;
+
+    // Rigidbody (optional)
+    {
+        ecs::Rigidbody rb;
+        bool hasRigidbody = false;
+
+        float mass = 0.0f;
+        if (readFloatOrIntAsFloat(st, "rigidbody.mass", mass)) {
+            rb.setMass(mass);
+            hasRigidbody = true;
+        }
+        if (auto gravity = StyleParser::get<bool>(st, "rigidbody.useGravity")) {
+            rb.useGravity = gravity.value();
+            hasRigidbody = true;
+        }
+        float damping = 0.0f;
+        if (readFloatOrIntAsFloat(st, "rigidbody.linearDamping", damping)) {
+            rb.linearDamping = damping;
+            hasRigidbody = true;
+        }
+        if (hasRigidbody) res.rigidbody = rb;
+    }
+
+    // CollisionBody (optional)
+    {
+        auto layerStr = StyleParser::get<std::string>(st, "collision.layer");
+        auto maskStr  = StyleParser::get<std::string>(st, "collision.mask");
+        auto typeStr  = StyleParser::get<std::string>(st, "collision.type");
+
+        if (layerStr && maskStr && typeStr) {
+            uint32_t layer = magic_enum::enum_cast<CollisionLayer>(layerStr.value()).value_or(LAYER_ENTITY);
+
+            // Mask: mehrere Layer mit | getrennt
+            uint32_t mask = 0;
+            std::stringstream maskStream(maskStr.value());
+            std::string token;
+            while (std::getline(maskStream, token, '|')) {
+                // trim whitespace
+                token.erase(remove_if(token.begin(), token.end(), ::isspace), token.end());
+                if (auto m = magic_enum::enum_cast<CollisionLayer>(token)) {
+                    mask |= static_cast<uint32_t>(m.value());
+                }
+            }
+
+            ColliderType colType = magic_enum::enum_cast<ColliderType>(typeStr.value())
+                                    .value_or(ColliderType::Solid);
+
+            ecs::CollisionBody body(layer, mask, colType);
+
+            // Boxes einlesen: collision.box.0.width usw.
+            for (int i = 0; i < 16; i++) {
+                std::string prefix = "collision.box." + std::to_string(i) + ".";
+                float w = 0, h = 0, d = 0;
+                bool hasBox = false;
+                if (readFloatOrIntAsFloat(st, prefix + "width",  w)) hasBox = true;
+                if (readFloatOrIntAsFloat(st, prefix + "height", h)) hasBox = true;
+                if (readFloatOrIntAsFloat(st, prefix + "depth",  d)) hasBox = true;
+
+                if (!hasBox) break;
+
+                Box box;
+                box.length = glm::vec3(w, h, d);
+                readFloatOrIntAsFloat(st, prefix + "offset.x", box.offset.x);
+                readFloatOrIntAsFloat(st, prefix + "offset.y", box.offset.y);
+                readFloatOrIntAsFloat(st, prefix + "offset.z", box.offset.z);
+                body.boxes.push_back(box);
+            }
+
+            // Spheres einlesen: collision.sphere.0.radius usw.
+            for (int i = 0; i < 16; i++) {
+                std::string prefix = "collision.sphere." + std::to_string(i) + ".";
+                float radius = 0.0f;
+                if (!readFloatOrIntAsFloat(st, prefix + "radius", radius)) break;
+
+                Sphere sphere;
+                sphere.radius = radius;
+                readFloatOrIntAsFloat(st, prefix + "offset.x", sphere.offset.x);
+                readFloatOrIntAsFloat(st, prefix + "offset.y", sphere.offset.y);
+                readFloatOrIntAsFloat(st, prefix + "offset.z", sphere.offset.z);
+                body.spheres.push_back(sphere);
+            }
+
+            res.collision_body = body;
+        }
+    }
+
+    return res;
+}
+StylesheetResourses CreateEntity::loadStyleFromSheet(const std::string &stylePath) {
         StylesheetResourses res;
         StyleMap st = StyleParser::parseFile(stylePath);
 
 
         // Mesh wählen
         if (auto meshName = StyleParser::get<std::string>(st, "mesh")) {
-            res.meshname = meshName.value();
+      //      res.meshname = meshName.value();
+            // todo meshvertices laden
         }
 
         //    std::cout << "hello" << std::endl;
@@ -287,17 +397,6 @@ StylesheetResourses CreateEntity::createEntityFromStyle(const std::string &style
         if (auto texturUse = StyleParser::get<bool>(st, "useTexture")) {
             res.useTexture = texturUse.value();
         }
-        /*
-    if(auto dbl = StyleParser::get<bool>(st, "doubleSided")){
-        world.renderFlags.emplace(id, RenderFlags{ .doubleSided = *dbl });
-    }
-    if(auto opF = StyleParser::get<float>(st, "opacity")){
-        world.materials.emplace(id, Material{ .opacity = *opF });
-    }
-    */
-
-
         res.animationSet = extractAnimationSetFromStyle(st);
-
         return res;
     }

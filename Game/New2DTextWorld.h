@@ -35,7 +35,7 @@ private:
 
     bool isColliderCollidingWithWorldAtPosition(
         const glm::vec3 & testPositionColliderOwner,
-        const CollisionDetector &selfCollider,
+        const CollisionBody &selfCollider,
         EcsDatenbank &world,
         ecs::Entity selfEntityId
     );

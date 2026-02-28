@@ -101,14 +101,14 @@ void WorldBase::updateLoader() {
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
             EntityLoader loader;
-            GpuLoadRequest gpuRequest = loader.insertCPUDataAndGetGPUrequest(data, ecs_datenbank);
+            GpuLoadRequest gpuRequest = loader.commitToWorld(data, ecs_datenbank);
             loaderloop_.requestGpuQueue_.push(gpuRequest);
         }
     }
 
     for (const auto &gpuUpdate: gpuApplyUpdates) {
         EntityLoader loader;
-        loader.applyGpuUpdate(gpuUpdate, ecs_datenbank);
+        loader.applyGpuResult(gpuUpdate, ecs_datenbank);
     }
 
     readyCpuResults_.clear();
@@ -243,7 +243,7 @@ std::vector<glm::vec3> SphereMeshToLineVertices(const Sphere &sphereMesh, const 
 
 void addColliderGeometryToDebugVisualization(LineVerticesSnapshotContent &hit_box_snapshot_content, Entity entity,
                                              EcsDatenbank &ecs_datenbank) {
-    CollisionDetector collider = ecs_datenbank.colliders.get(entity);
+    CollisionBody collider = ecs_datenbank.colliders.get(entity);
     const Transformation &transformation = ecs_datenbank.transforms.getWorldTransformation(entity);
     for (Box box: collider.boxes) {
         /*START_USER_CODE*/

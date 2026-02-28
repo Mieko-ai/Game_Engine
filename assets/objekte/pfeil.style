@@ -3,7 +3,7 @@ size: 8;
 shader: ENTITY_SHADER;
 mesh: quad;
 useTexture: true;
-color: #FF0000FF;
+color: #FFFFFFFF;
 texturePath: assets/textures/pfeil.png;
 textureWidth: 157;
 textureHeight: 321;

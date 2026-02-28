@@ -15,7 +15,8 @@ int main(int argc, char *argv[]) {
 
     TextureManager::init();
     ShaderLibrary::init();
-    ImGUIManager::Init(engine.getWindow().getGLFWwindow());
+    ImGUIManager::init(engine.getWindow().getGLFWwindow());
+    Loaderloop::init();
 
     auto *world = new New2DTextWorld(
         engine.getWindow()
@@ -24,7 +25,7 @@ int main(int argc, char *argv[]) {
 
 
     world->setUpWorld();
-    engine.setUp(world);
+    engine.configureWorld(world);
 
     std::this_thread::sleep_for(std::chrono::microseconds(100));
 
@@ -32,6 +33,8 @@ int main(int argc, char *argv[]) {
     world->startUpdateLoop();
     engine.renderLoop();
 
+
+    Loaderloop::shutdown();
     engine.stop();
     return 0;
 }

@@ -1,0 +1,58 @@
+#pragma once
+#include <string>
+#include "ResourceData.h"
+#include "core/StyleParser.h"
+#include "Resources/ShaderLibary.h"
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  OptionsResourceParser
+//  Orchestriert: TransformParser, PhysicsResourceParser, CollisionResourceParser
+// ─────────────────────────────────────────────────────────────────────────────
+class OptionsResourceParser {
+public:
+    OptionsheetRessourses parse(const StyleMap& styleMap) const;
+
+private:
+    std::string                      parseStylesheetReference(const StyleMap& styleMap) const;
+    bool                             parseVisibility         (const StyleMap& styleMap) const;
+    std::optional<glm::vec3>         parseScale              (const StyleMap& styleMap) const;
+    std::optional<PhysicsResource>   parsePhysics            (const StyleMap& styleMap) const;
+    std::optional<CollisionResource> parseCollision          (const StyleMap& styleMap) const;
+};
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  StyleResourceParser
+//  Orchestriert: ShaderParser, TextureParser, MaterialParser,
+//                ScaleParser, AnimationParser
+// ─────────────────────────────────────────────────────────────────────────────
+class StyleResourceParser {
+public:
+    StylesheetResourses parse(const StyleMap& styleMap) const;
+
+private:
+    ShaderType        parseShader   (const StyleMap& styleMap) const;
+    TextureResource   parseTexture  (const StyleMap& styleMap) const;
+    glm::vec4         parseColor    (const StyleMap& styleMap) const;
+    glm::vec3         parseScale    (const StyleMap& styleMap) const;
+    AnimationResource parseAnimation(const StyleMap& styleMap) const;
+    bool              parseUseTexture(const StyleMap& styleMap) const;
+    std::string       parseGroup    (const StyleMap& styleMap) const;
+};
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  ResourceLoader  –  Top-Level-Orchestrator
+//  Kennt nur Dateipfade und die beiden Parser. Keine Parsing-Details hier.
+// ─────────────────────────────────────────────────────────────────────────────
+class ResourceLoader {
+public:
+    OptionsheetRessourses loadOptions(const std::string& filePath) const;
+    StylesheetResourses   loadStyle  (const std::string& filePath) const;
+
+private:
+    StyleMap loadAndValidateFile(const std::string& filePath) const;
+
+    OptionsResourceParser m_optionsParser;
+    StyleResourceParser   m_styleParser;
+};

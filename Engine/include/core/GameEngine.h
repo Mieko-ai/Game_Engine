@@ -14,7 +14,7 @@ class GameEngine {
 public:
     GameEngine(std::string windowName);
 
-    void setUp(WorldBase* world_base);
+    void configureWorld(WorldBase* world_base);
 
     void renderLoop();
 

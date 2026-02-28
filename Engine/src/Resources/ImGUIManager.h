@@ -28,7 +28,7 @@ struct ImGuiEntityAnzeige {
 
 class ImGUIManager {
 public:
-    static void Init(GLFWwindow *window);
+    static void init(GLFWwindow *window);
 
     static void NewFrame();
 

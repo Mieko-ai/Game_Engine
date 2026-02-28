@@ -29,7 +29,7 @@ Overworld::Overworld(EcsDatenbank &world, Loaderloop &loader,
 
     EntityLoader enty_loader;
     GpuLoadRequest gpu = enty_loader.loadEntity(req, world);
-    GpuWorldUpdate gpuUpdate = enty_loader.loadGpuEntity(gpu);
+    GpuWorldUpdate gpuUpdate = enty_loader.uploadToGpu(gpu);
     enty_loader.applyGpuUpdate(gpuUpdate, world);
 
     player = newPlayer;
@@ -50,7 +50,7 @@ Overworld::Overworld(EcsDatenbank &world, Loaderloop &loader,
 
         EntityLoader loader;
         GpuLoadRequest gpu = loader.loadEntity(req, world);
-        GpuWorldUpdate gpuUpdate = loader.loadGpuEntity(gpu);
+        GpuWorldUpdate gpuUpdate = loader.uploadToGpu(gpu);
         loader.applyGpuUpdate(gpuUpdate, world);
 
         world.rigidbodies.insert_or_assign(newObj, Rigidbody::Dynamic());

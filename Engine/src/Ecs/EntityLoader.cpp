@@ -9,41 +9,24 @@
 #include <iostream>
 
 #include "Resources/TextureManager.h"
+#include "Resources/EntityRessourceLoader/ResourceLoader.h"
 
 
-LoadResult EntityLoader::loadCpuEntity(LoadRequest request) {
+LoadResult EntityLoader::prepareComponents(LoadRequest request) {
+
+    OptionsheetRessourses options = ResourceLoader{}.loadOptions(request.optionSheet_File);
+    StylesheetResourses   style   = ResourceLoader{}.loadStyle(options.styleSheet_file);
+
     LoadResult loadResult{};
-    loadResult.entityId = request.entityId;
-    loadResult.position = request.position;
-
-    // Style + Komponenten aufbauen
-    // (du hattest try/catch auskommentiert -> ich lass defensiv drin)
-    StylesheetResourses tempSheetRessources;
-    try {
-        loadResult.loadedResources = CreateEntity::createEntityFromStyle(request.path);
-    } catch (const std::exception &e) {
-        loadResult.errorMsg =
-                std::string("Fehler beim Erstellen der Entity aus '") +
-                request.path + "': " + e.what();
-    }
-
-
-    //Collider / Rigidbody Default setzen
-    CollisionDetector collider{LAYER_ENTITY, LAYER_WALL, ColliderType::Hitbox};
-    Box box{
-        loadResult.loadedResources.scale,
-        glm::vec3(0.0f)
-    };
-    collider.boxes.push_back(box);
-    loadResult.loadedCollider = collider;
-    loadResult.loadedRigidbody = Rigidbody::Static();
-
-    // TODO: Hier später Meshdaten/Texture usw. vorbereiten,
+    loadResult.optionsheet_resources = options;
+    loadResult.stylesheet_resources = style;
     loadResult.errorMsg ="";
+
+
     return loadResult;
 }
 
-GpuLoadRequest EntityLoader::insertCPUDataAndGetGPUrequest(LoadResult result, EcsDatenbank &world_entities_ptr) {
+GpuLoadRequest EntityLoader::commitToWorld(LoadResult result, EcsDatenbank &world_entities_ptr) {
     if (!result.errorMsg.empty()) {
         std::cerr << "CPU load failed for entity " << result.entityId << ": "
                 << result.errorMsg << "\n";
@@ -56,31 +39,31 @@ GpuLoadRequest EntityLoader::insertCPUDataAndGetGPUrequest(LoadResult result, Ec
 
     Entity id = result.entityId;
     //         std::cout << "ID: " << data.entityId << std::endl;
-    world_entities_ptr.group.insert(id, ecs::Group{result.loadedResources.group});
-    world_entities_ptr.colors.insert(id, ecs::Color{result.loadedResources.color});
-    world_entities_ptr.useTextures.insert(id, ecs::UseTexture{result.loadedResources.useTexture});
+    world_entities_ptr.group.insert(id, ecs::Group{result.stylesheet_resources.group});
+    world_entities_ptr.colors.insert(id, ecs::Color{result.stylesheet_resources.color});
+    world_entities_ptr.useTextures.insert(id, ecs::UseTexture{result.stylesheet_resources.useTexture});
     ecs::Transformation transformation = {
-        result.position, result.loadedResources.rotation, result.loadedResources.scale
+        result.position, result.stylesheet_resources.rotation, result.stylesheet_resources.scale
     };
     world_entities_ptr.transforms.insert(id, transformation);
     world_entities_ptr.colliders.insert(id, result.loadedCollider);
   //  world_entities_ptr.rigidbodies.insert(id, result.loadedRigidbody);
-    world_entities_ptr.shader_key.insert(id, ShaderId{result.loadedResources.shaderID});
+    world_entities_ptr.shader_key.insert(id, ShaderId{result.stylesheet_resources.shaderID});
 
     //   world.addForce(id, glm::vec3(1000.0f, 0.0f, 1000.0f));
 
-    //         std::cout << "Texture Handle: " << data.loadedResources.texture_handle << "\n";
+    //         std::cout << "Texture Handle: " << data.stylesheet_resources.texture_handle << "\n";
     GpuLoadRequest request;
     request.entityId = id;
-    request.texture_handle = result.loadedResources.texture_handle;
-    request.mesh_path = result.loadedResources.meshname;
-    request.animation_set = result.loadedResources.animationSet;
+    request.texture_handle = result.stylesheet_resources.texture_handle;
+    request.mesh_path = result.stylesheet_resources.meshname;
+    request.animation_set = result.stylesheet_resources.animationSet;
 
     return request;
 }
 
 
-GpuWorldUpdate EntityLoader::loadGpuEntity(GpuLoadRequest request) {
+GpuWorldUpdate EntityLoader::uploadToGpu(GpuLoadRequest request) {
     GpuWorldUpdate update{request.entityId};
     update.animationSet = request.animation_set;
 
@@ -110,7 +93,7 @@ GpuWorldUpdate EntityLoader::loadGpuEntity(GpuLoadRequest request) {
     return update;
 }
 
-void EntityLoader::applyGpuUpdate(const GpuWorldUpdate &update, EcsDatenbank &world_entities_ptr) {
+void EntityLoader::applyGpuResult(const GpuWorldUpdate &update, EcsDatenbank &world_entities_ptr) {
     if (!update.valid) {
         std::cerr << "Skipping GPU apply for entity " << update.entityId
                 << " because of GPU stage error: " << update.errorMsg << "\n";
@@ -152,25 +135,25 @@ void EntityLoader::applyGpuUpdate(const GpuWorldUpdate &update, EcsDatenbank &wo
     }
 }
 
-GpuLoadRequest EntityLoader::loadEntity(LoadRequest request, EcsDatenbank &world_entities_ptr) {
-    LoadResult result = loadCpuEntity(request);
+GpuLoadRequest EntityLoader::streamEntity(LoadRequest request, EcsDatenbank &world_entities_ptr) {
+    LoadResult result = prepareComponents(request);
     if (!result.errorMsg.empty()) {
         std::cerr << "Entity " << request.entityId << " could not be loaded: "
                 << result.errorMsg << "\n";
     }
-    GpuLoadRequest gpuRequest = insertCPUDataAndGetGPUrequest(result, world_entities_ptr);
+    GpuLoadRequest gpuRequest = commitToWorld(result, world_entities_ptr);
     return gpuRequest;
 }
 
-void EntityLoader::loadWholeEntity(LoadRequest request, EcsDatenbank &world_entities) {
-    LoadResult result = loadCpuEntity(request);
+void EntityLoader::loadEntityBlocking(LoadRequest request, EcsDatenbank &world_entities) {
+    LoadResult result = prepareComponents(request);
     if (!result.errorMsg.empty()) {
         std::cerr << "Entity " << request.entityId << " could not be loaded: "
                 << result.errorMsg << "\n";
     }
-    GpuLoadRequest gpuRequest = insertCPUDataAndGetGPUrequest(result, world_entities);
+    GpuLoadRequest gpuRequest = commitToWorld(result, world_entities);
     // WICHTIG: alle pending Uploads erledigen, bevor isTextureReady geprüft wird
     TextureManager::processPendingUploads();
-    GpuWorldUpdate gpuUpdate = loadGpuEntity(gpuRequest);
-    applyGpuUpdate(gpuUpdate, world_entities);
+    GpuWorldUpdate gpuUpdate = uploadToGpu(gpuRequest);
+    applyGpuResult(gpuUpdate, world_entities);
 }

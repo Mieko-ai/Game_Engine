@@ -36,9 +36,9 @@ public:
         CollisionEvent &event
     ) {
         glm::vec3 positionA = world.transforms.get(entityAA).position;
-        ecs::CollisionDetector colliderA = world.colliders.get(entityAA);
+        ecs::CollisionBody colliderA = world.colliders.get(entityAA);
         glm::vec3 positionB = world.transforms.get(entityBB).position;
-        ecs::CollisionDetector colliderB = world.colliders.get(entityBB);
+        ecs::CollisionBody colliderB = world.colliders.get(entityBB);
         // A: Boxen gegen B: Boxen + Spheres
         for (const Box &boxA: colliderA.boxes) {
             for (const Box &boxB: colliderB.boxes) {

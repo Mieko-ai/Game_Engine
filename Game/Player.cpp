@@ -7,7 +7,7 @@
 
 #include <iostream>
 
-#include "ecs/CreateEntity.h"
+#include "../trash/CreateEntity.h"
 #include "Resources/InputManager.h"
 #include "GrapplingHook.h"
 
@@ -23,7 +23,7 @@ Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :worl
         ecs_datenbank,
         "assets/objekte/player.style",
         pos,
-        CollisionDetector(LAYER_PLAYER, LAYER_WALL, ColliderType::Hitbox),
+        CollisionBody(LAYER_PLAYER, LAYER_WALL, ColliderType::Hitbox),
         Box{scale, offset},
         Rigidbody::Static()); //rigigbody
 

@@ -76,7 +76,7 @@ add_library(GameEngine
 
 
         # ECS
-        Engine/src/Ecs/CreateEntity.cpp
+        trash/CreateEntity.cpp
         Engine/src/Ecs/EcsDatenbank.cpp
         Engine/src/Ecs/EntityLoader.cpp
         Engine/src/Ecs/EntityManager.cpp

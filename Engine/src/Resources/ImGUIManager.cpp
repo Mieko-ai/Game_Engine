@@ -23,7 +23,7 @@ namespace {
 }
 
 
-void ImGUIManager::Init(GLFWwindow *window) {
+void ImGUIManager::init(GLFWwindow *window) {
     // ImGui Context erstellen
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();

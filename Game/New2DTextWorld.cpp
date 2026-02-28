@@ -65,7 +65,7 @@ void New2DTextWorld::setUpWorld() {
                                                "assets/objekte/smily.style",
                                                pos,
                                                Rigidbody::Static(),
-                                               CollisionDetector{
+                                               CollisionBody{
                                                    LAYER_ENTITY, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
                                                    ColliderType::Hitbox
                                                },
@@ -88,7 +88,7 @@ void New2DTextWorld::setUpWorld() {
                                                "assets/objekte/dirt.style",
                                                glm::vec3(0, -20, 0),
                                                Rigidbody::Static(),
-                                               CollisionDetector{
+                                               CollisionBody{
                                                    LAYER_WALL, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
                                                    ColliderType::Solid
                                                },
@@ -100,7 +100,7 @@ void New2DTextWorld::setUpWorld() {
         auto newObj = ecs_datenbank.entityManager.createEntity();
         CreateEntity::configureEntityandCreate(newObj, ecs_datenbank, "assets/objekte/dirt.style", glm::vec3(5, -15, 0),
                                                Rigidbody::Static(),
-                                               CollisionDetector{
+                                               CollisionBody{
                                                    LAYER_WALL, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
                                                    ColliderType::Solid
                                                },

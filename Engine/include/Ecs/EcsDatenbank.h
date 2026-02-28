@@ -18,29 +18,29 @@ namespace ecs {
         TransformSparseSet transforms;
         ecs::SparseSet<ecs::Parent> parents;
 
-        SparseSet<NameTag> nameTag;
         SparseSet<Group> group;
+        SparseSet<NameTag> nameTag;
 
         SparseSet<UseTexture> useTextures;
         SparseSet<TextureComponent> textures;
         SparseSet<Texture_Handle> texture_handle;
+        SparseSet<Color> colors;
+
         SparseSet<AnimationSet> animations;
         SparseSet<AnimationStateComponent> animation_states;
-        SparseSet<Color> colors;
 
 
         SparseSet<Mesh_key> mesh_key;
         SparseSet<ShaderId> shader_key;
 
 
-        SparseSet<CollisionDetector> colliders;
-
-        std::vector<CollisionEvent> CollisionEvents_Array;
-
-//        SparseSet<PhysicsMaterial> physicsMaterials;
+        SparseSet<CollisionBody> colliders;
         SparseSet<Rigidbody> rigidbodies;
 
+        //Todo soundSet
+        //TOdo ParticleEffect – falls VFX vorgesehen
         EntityManager entityManager = EntityManager();
+        std::vector<CollisionEvent> CollisionEvents_Array;
 
 
 

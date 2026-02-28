@@ -2,15 +2,17 @@
 #define ENTITYMANAGER_H
 
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 using Entity = uint64_t;
+inline constexpr uint32_t kInvalidEntity = std::numeric_limits<uint32_t>::max();
+
 using DataID = uint32_t;
 
 class EntityManager {
 public:
     Entity createEntity();
-    DataID createEntitie();
 
 
     void destroyEntity(Entity entity);

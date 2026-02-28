@@ -86,8 +86,8 @@ const float maxFallSpeed = -50.0f;
 
             if (!ecs_data.colliders.has(entityA) || !ecs_data.colliders.has(entityB)) continue;
 
-            const CollisionDetector &colliderA = ecs_data.colliders.get(entityA);
-            const CollisionDetector &colliderB = ecs_data.colliders.get(entityB);
+            const CollisionBody &colliderA = ecs_data.colliders.get(entityA);
+            const CollisionBody &colliderB = ecs_data.colliders.get(entityB);
 
             Entity solidEntity;
             Entity hitboxEntity;
