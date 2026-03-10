@@ -60,7 +60,7 @@ void New2DTextWorld::setUpWorld() {
         }
 
         auto newObj = ecs_datenbank.entityManager.createEntity();
-        CreateEntity::configureEntityandCreate(newObj,
+    /*    CreateEntity::configureEntityandCreate(newObj,
                                                ecs_datenbank,
                                                "assets/objekte/smily.style",
                                                pos,
@@ -71,6 +71,8 @@ void New2DTextWorld::setUpWorld() {
                                                },
                                                Sphere{2, glm::vec3(0)}
         );
+        */
+        CreateEntity::configureEntityandCreate(newObj, "assets/objekte/smily.option");
         std::cout << "Smily: " << newObj << "\n";
 
         entities.push_back(newObj);
@@ -83,7 +85,7 @@ void New2DTextWorld::setUpWorld() {
     ecs_datenbank.shader_key.set(e) = ShaderId{ShaderType::GLOWING_2D_SHADER};
     {
         auto newObj = ecs_datenbank.entityManager.createEntity();
-        CreateEntity::configureEntityandCreate(newObj,
+ /*       CreateEntity::configureEntityandCreate(newObj,
                                                ecs_datenbank,
                                                "assets/objekte/dirt.style",
                                                glm::vec3(0, -20, 0),
@@ -94,11 +96,14 @@ void New2DTextWorld::setUpWorld() {
                                                },
                                                Box{glm::vec3(5), glm::vec3(0, 0, 0)}
         );
+        */
+        CreateEntity::configureEntityandCreate(newObj, "assets/objekte/dirt.option");
+
         std::cout << "Dirt: " << newObj << "\n";
     }
     {
         auto newObj = ecs_datenbank.entityManager.createEntity();
-        CreateEntity::configureEntityandCreate(newObj, ecs_datenbank, "assets/objekte/dirt.style", glm::vec3(5, -15, 0),
+     /*   CreateEntity::configureEntityandCreate(newObj, ecs_datenbank, "assets/objekte/dirt.style", glm::vec3(5, -15, 0),
                                                Rigidbody::Static(),
                                                CollisionBody{
                                                    LAYER_WALL, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
@@ -106,6 +111,10 @@ void New2DTextWorld::setUpWorld() {
                                                },
                                                Box{glm::vec3(5), glm::vec3(0, 0, 0)}
         );
+
+        */
+        CreateEntity::configureEntityandCreate(newObj, "assets/objekte/dirt.option");
+
         std::cout << "Dirt: " << newObj << "\n";
     }
 

@@ -3,6 +3,7 @@
 #include "ResourceData.h"
 #include "core/StyleParser.h"
 #include "Resources/ShaderLibary.h"
+#include "Resources/EntityLoadComonents.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  OptionsResourceParser

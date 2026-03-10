@@ -33,7 +33,7 @@ struct InstanceBucket {
     std::vector<Instance3D> instances;
 };
 
-using TextureBuckets = std::unordered_map<int, InstanceBucket>;
+using TextureBuckets = std::unordered_map<TextureHandle, InstanceBucket>;
 using MeshBuckets = std::unordered_map<MeshID, TextureBuckets>;
 using ShaderBuckets = std::unordered_map<ShaderType, MeshBuckets>;
 

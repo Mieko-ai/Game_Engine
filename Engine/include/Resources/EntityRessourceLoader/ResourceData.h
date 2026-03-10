@@ -7,9 +7,8 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-#include "Ecs/Components.h"          // CollisionBody, Rigidbody, AnimationSet …
-#include "Resources/ShaderLibrary.h" // ShaderType
-#include "Resources/TextureManager.h"// TextureHandle
+#include "Ecs/EcsComponents.h"        // für CollisionLayer, ColliderType, Box, Sphere
+#include "Resources/ShaderLibary.h"   // für ShaderType
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Reine Datenklassen – keine Logik, nur Felder
@@ -22,9 +21,9 @@ struct PhysicsResource {
 };
 
 struct CollisionResource {
-    CollisionLayer          layer = LAYER_ENTITY;
-    uint32_t                mask  = 0;
-    ColliderType            type  = ColliderType::Solid;
+    CollisionLayer          layer;
+    uint32_t                mask;
+    ColliderType            type;
     std::vector<Box>        boxes;
     std::vector<Sphere>     spheres;
 };

@@ -2,8 +2,7 @@
 #include "Parsers.h"
 #include <stdexcept>
 
-#include "Resources/EntityLoadComonents.h"
-#include "Resources/ShaderLibary.h"
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ResourceLoader
@@ -33,7 +32,7 @@ StyleMap ResourceLoader::loadAndValidateFile(const std::string& filePath) const 
 
 OptionsheetRessourses OptionsResourceParser::parse(const StyleMap& styleMap) const {
     OptionsheetRessourses res;
-    res.stylesheetReference = parseStylesheetReference(styleMap);
+    res.styleSheet_file = parseStylesheetReference(styleMap);
     res.visible             = parseVisibility(styleMap);
     res.scale               = parseScale(styleMap);
     res.physics             = parsePhysics(styleMap);

@@ -91,6 +91,7 @@ add_library(GameEngine
         Engine/src/Resources/MeshLibrary.cpp
         Engine/src/Resources/ShaderLibary.cpp
         Engine/src/Resources/TextureManager.cpp
+        Engine/include/Resources/EntityRessourceLoader/ResourceLoader.cpp
 
         # World
         Engine/src/world/Chunk.cpp

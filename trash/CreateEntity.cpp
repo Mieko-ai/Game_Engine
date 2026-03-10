@@ -316,6 +316,23 @@ OptionsheetRessourses CreateEntity::loadOptionsFromSheet(const std::string &styl
 
     return res;
 }
+
+void CreateEntity::configureEntityAndLoad(std::string szene_file) {
+    LoadRequest req;
+    req.optionSheet_File = szene_file;
+
+    Loaderloop::enqueue_request(req);
+}
+
+void CreateEntity::configureEntityandCreate(Entity entity, std::string option_sheet) {
+    LoadRequest req;
+
+    req.entityId = entity;
+    req.optionSheet_File = option_sheet;
+
+    Loaderloop::enqueue_request(req);
+}
+
 StylesheetResourses CreateEntity::loadStyleFromSheet(const std::string &stylePath) {
         StylesheetResourses res;
         StyleMap st = StyleParser::parseFile(stylePath);

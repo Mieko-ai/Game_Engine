@@ -37,7 +37,7 @@ private:
         const glm::vec3 & testPositionColliderOwner,
         const CollisionBody &selfCollider,
         EcsDatenbank &world,
-        ecs::Entity selfEntityId
+        Entity selfEntityId
     );
 
     void updateGrapple(float deltaTime);

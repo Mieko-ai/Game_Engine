@@ -1,8 +1,9 @@
 # Referenz auf das zugehörige Style-Sheet
-stylesheet: player.style;
+stylesheet: assets/objekte/player.style;
 
 # Sichtbarkeit
 visible: true;
+
 
 # Scale (optional – nur wenn abweichend vom Style)
 scale.x: 2;

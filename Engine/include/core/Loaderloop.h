@@ -23,7 +23,6 @@ public:
         cancel_.store(true, std::memory_order_release);
         requestQueue_.notify_all();
         readyCpuQueue_.notify_all();
-        requestGpuQueue_.notify_all();
         if (worker_.joinable()) worker_.join();
     }
 
@@ -46,8 +45,7 @@ public:
         cancel_.store(true, std::memory_order_release);
     }
 
-    static inline ThreadSafeQueue<GpuLoadRequest>  requestGpuQueue_;
-    static inline ThreadSafeQueue<GpuWorldUpdate>  readyGpuApplyQueue_;
+
 
 private:
     static void worker_loop() {

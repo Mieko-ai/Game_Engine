@@ -18,12 +18,15 @@ GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDaten
       camera(&camera) {
 
     hookHead = ecs_datenbank.entityManager.createEntity();
-    CreateEntity::configureEntityandCreate(hookHead,
+/*    CreateEntity::configureEntityandCreate(hookHead,
                                            ecs_datenbank,
                                            "assets/objekte/pfeil.style",
                                            glm::vec3(-10, 0, 0),
                                            Rigidbody::Static()
               );
+*/
+    CreateEntity::configureEntityandCreate(hookHead, "assets/objekte/pfeil.option");
+
 }
 
 void GrapplingHook::checkPlayerCollision() {
@@ -346,7 +349,7 @@ void GrapplingHook::createMeshForRope(
     if (ropeMeshID == -1) {
         ropeMeshID = MeshLibrary::createMesh(ropeVertices, ropeIndices, true);
     } else {
-        Mesh* mesh = MeshLibrary::get(ropeMeshID);
+        Mesh* mesh = MeshLibrary::getMesh(ropeMeshID);
         if (mesh == nullptr) {
             // Mesh wurde gelöscht/ist ungültig, neu erstellen
             ropeMeshID = MeshLibrary::createMesh(ropeVertices, ropeIndices, true);

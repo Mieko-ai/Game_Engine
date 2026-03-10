@@ -107,11 +107,6 @@ namespace ecs {
         int layerFromBase;
     };
 
-
-    struct Texture_Handle {
-        int handle;
-    };
-
     struct Parent {
         Entity parent;
     };
@@ -152,24 +147,6 @@ namespace ecs {
         float friction = 0.5f; // 0..1
     };
 
-    /*
-
-        struct ShapeKey {
-            enum class Type { Box, Sphere, Composite, Convex };
-
-            Type type;
-            glm::vec3 params; // Parameter (z.B. Halbextents bei Box)
-            bool operator==(const ShapeKey &other) const {
-                return type == other.type && params == other.params;
-            }
-        };
-
-        // Kollisions-Komponente: verweist nur über Handle auf die geteilte Form
-        struct Collider_key {
-            ShapeKey shape;
-            glm::vec3 localOffset{0.0f}; // einfacher Versatz
-        };
-    */
     // Beschreibt eine einzelne Animation, z.B. "walk".
     struct AnimationClip {
         int startFrameIndex = 0; // erster Frame im SpriteSheet
@@ -189,8 +166,7 @@ namespace ecs {
     };
 
 
-    struct MovementComponent {
-    };
+
 
     // Das hier hängt dann an der Entity (als Component oder als Teil von StylesheetResourses):
     struct AnimationSet {

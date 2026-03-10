@@ -8,28 +8,15 @@
 #include "ecs/EcsDatenbank.h"
 #include "../Engine/src/ecs/EntityLoader.h"
 #include "core/Loaderloop.h"
+#include "core/Loaderloop.h"
 #include "core/StyleParser.h"
 
 class CreateEntity {
 public:
 
-    static void configureEntityAndLoad(std::string szene_file) {
+    static void configureEntityAndLoad(std::string szene_file);
 
-        LoadRequest req;
-        req.optionSheet_File = szene_file;
-
-        Loaderloop::enqueue_request(req);
-
-    }
-
-    static void configureEntityandCreate(Entity entity, std::string option_sheet) {
-        LoadRequest req;
-
-        req.entityId = entity;
-        req.optionSheet_File = option_sheet;
-
-        Loaderloop::enqueue_request(req);
-    }
+    static void configureEntityandCreate(Entity entity, std::string option_sheet);
 
     static StylesheetResourses loadStyleFromSheet(const std::string &stylePath);
 

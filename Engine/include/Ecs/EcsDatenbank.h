@@ -7,6 +7,8 @@
 
 #include <Ecs/TransformSparseSet.h>
 
+#include "Resources/TextureManager.h"
+
 
 namespace ecs {
     class EcsDatenbank {
@@ -23,14 +25,15 @@ namespace ecs {
 
         SparseSet<UseTexture> useTextures;
         SparseSet<TextureComponent> textures;
-        SparseSet<Texture_Handle> texture_handle;
+        SparseSet<TextureHandle> texture_handle;
         SparseSet<Color> colors;
 
-        SparseSet<AnimationSet> animations;
-        SparseSet<AnimationStateComponent> animation_states;
+        SparseSet<AnimationSet> animation_set;
+        SparseSet<AnimationStateComponent> animation;
 
 
         SparseSet<Mesh_key> mesh_key;
+        SparseSet<MeshHandle> mesh_handle;
         SparseSet<ShaderId> shader_key;
 
 

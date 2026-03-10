@@ -95,22 +95,13 @@ void WorldBase::startUpdateLoop() {
 void WorldBase::updateLoader() {
     // daten im Ecs richtig einbinden vom LoaderLoop
     loaderloop_.take_ready_cpu(readyCpuResults_);
-    std::vector<GpuWorldUpdate> gpuApplyUpdates;
-    loaderloop_.readyGpuApplyQueue_.drain_into(gpuApplyUpdates);
 
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
             EntityLoader loader;
-            GpuLoadRequest gpuRequest = loader.commitToWorld(data, ecs_datenbank);
-            loaderloop_.requestGpuQueue_.push(gpuRequest);
+            loader.commitToWorld(data, ecs_datenbank);
         }
     }
-
-    for (const auto &gpuUpdate: gpuApplyUpdates) {
-        EntityLoader loader;
-        loader.applyGpuResult(gpuUpdate, ecs_datenbank);
-    }
-
     readyCpuResults_.clear();
 }
 
@@ -304,7 +295,7 @@ void WorldBase::update(float deltaTime) {
 // Helfer: baut aus einer Entity ein Instance3D und hängt es an instanceBuffer an.
 // Gibt false zurück, wenn Entity nicht zeichnen soll (z.B. keine Transform)
 bool WorldBase::buildInstanceForEntity(
-    ecs::Entity entity,
+    Entity entity,
     Instance3D &outInstance,
     const EcsDatenbank &world
 ) {
@@ -375,22 +366,22 @@ bool WorldBase::buildInstanceForEntity(
 }
 
 void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
-    const auto animation_entities = ecs_datenbank.animation_states.entities();
+    const auto animation_entities = ecs_datenbank.animation.entities();
 
     for (Entity entity: animation_entities) {
-        if (!ecs_datenbank.animations.has(entity) || !ecs_datenbank.textures.has(entity)) {
+        if (!ecs_datenbank.animation_set.has(entity) || !ecs_datenbank.textures.has(entity)) {
             continue;
         }
 
-        auto &animationSet = ecs_datenbank.animations.get(entity);
-        auto &animState = ecs_datenbank.animation_states.get(entity);
+        auto &animationSet = ecs_datenbank.animation_set.get(entity);
+        auto &animState = ecs_datenbank.animation.get(entity);
 
         auto clipIt = animationSet.clips.find(animState.currentClipName);
         if (clipIt == animationSet.clips.end() && !animationSet.defaultClipName.empty()) {
             clipIt = animationSet.clips.find(animationSet.defaultClipName);
             if (clipIt != animationSet.clips.end()) {
                 animState.currentClipName = animationSet.defaultClipName;
-                ecs_datenbank.animation_states.insert_or_assign(entity, animState);
+                ecs_datenbank.animation.insert_or_assign(entity, animState);
             }
         }
 
@@ -549,7 +540,7 @@ void WorldBase::renderEntities() {
 
 
         for (const auto &[meshId, textureBuckets]: meshBuckets) {
-            const Mesh *meshRef = MeshLibrary::get(meshId);
+            const Mesh *meshRef = MeshLibrary::getMesh(meshId);
 //           std::cout << "DrawMesh: " << meshId << std::endl; ad
 
             if (!meshRef) {
@@ -557,13 +548,13 @@ void WorldBase::renderEntities() {
             }
             glBindVertexArray(meshRef->vao);
 
-            for (const auto &[textureId, instanceBucket]: textureBuckets) {
-                bool textureReady = textureId != -1 && TextureManager::isTextureReady(textureId);
+            for (const auto &[texture_handle, instanceBucket]: textureBuckets) {
+                bool textureReady = texture_handle != -1 && TextureManager::isTextureReady(texture_handle);
 
                 shader.setBool("uUseTexture", textureReady);
 
                 if (textureReady) {
-                    TextureManager::bindFromHandle(textureId, 0);
+                    TextureManager::bindFromHandle(texture_handle, 0);
                 }
 
                 drawInstanced(instanceBucket.instances, meshRef);
@@ -714,8 +705,8 @@ int WorldBase::resolveTextureId(EcsDatenbank &world, Entity entityId) {
 
     if (hasTextureHandle && useTextureFlag) {
         const auto &textureHandle = world.texture_handle.get(entityId);
-        if (TextureManager::isTextureReady(textureHandle.handle)) {
-            return textureHandle.handle;
+        if (TextureManager::isTextureReady(textureHandle)) {
+            return textureHandle;
         }
     }
 

@@ -26,7 +26,7 @@ void addToSparseSetIfPresent(
 }
 
 struct StylesheetResourses {
-    std::optional<MeshData>          meshData;
+    std::optional<MeshHandle>        mesh_handle;
     std::optional<ShaderType>        shaderID;
     glm::vec4                        color    = glm::vec4(1.0f);
     std::optional<std::string>       group;
@@ -37,12 +37,13 @@ struct StylesheetResourses {
     std::optional<ecs::AnimationSet> animationSet;
 
     void applyToDatabase(Entity entity, ecs::EcsDatenbank& database) const {
-
         addToSparseSetIfPresent(database.shader_key,  entity, shaderID);       // ShaderType  -> ShaderId
         addToSparseSetIfPresent(database.colors,      entity, std::optional<ecs::Color>{ecs::Color{color}});
-        addToSparseSetIfPresent(database.animations,  entity, animationSet);
+        addToSparseSetIfPresent(database.animation_set,  entity, animationSet);
         addToSparseSetIfPresent(database.group,       entity, group);           // string -> Group
         addToSparseSetIfPresent(database.nameTag,     entity, name);            // string -> NameTag
+        addToSparseSetIfPresent(database.mesh_handle,     entity, mesh_handle);
+
 
         database.transforms.set(entity).scale = scale;
 

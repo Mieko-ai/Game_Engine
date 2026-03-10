@@ -10,17 +10,11 @@
 
 class EntityLoader {
 public:
-    GpuLoadRequest streamEntity(LoadRequest request, ecs::EcsDatenbank &world_entities_ptr);
-
-    void loadEntityBlocking(LoadRequest request, ecs::EcsDatenbank &world_entities);
-
-
-    GpuLoadRequest commitToWorld(LoadResult result, ecs::EcsDatenbank &world_entities_ptr);
 
     LoadResult prepareComponents(LoadRequest request);
+    void commitToWorld(LoadResult result, ecs::EcsDatenbank &ecs_datenbank_ptr);
 
-    [[nodiscard]] GpuWorldUpdate uploadToGpu(GpuLoadRequest request);
-    void applyGpuResult(const GpuWorldUpdate& update, ecs::EcsDatenbank& world_entities_ptr);
+    void loadEntityBlocking(LoadRequest request, ecs::EcsDatenbank &world_entities);
 
 };
 

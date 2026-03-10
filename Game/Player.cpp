@@ -18,14 +18,8 @@ Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :worl
     auto scale = glm::vec3(5);
     auto offset = glm::vec3(0, -2, 0);
 
-    CreateEntity::configureEntityandCreate(
-        playerEntity,
-        ecs_datenbank,
-        "assets/objekte/player.style",
-        pos,
-        CollisionBody(LAYER_PLAYER, LAYER_WALL, ColliderType::Hitbox),
-        Box{scale, offset},
-        Rigidbody::Static()); //rigigbody
+    CreateEntity::configureEntityandCreate(playerEntity, "assets/objekte/player.option");
+
 
 
     abilities.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));

@@ -8,8 +8,8 @@ namespace ecs {
         transforms.remove(e);
         rigidbodies.remove(e);
         useTextures.remove(e);
-        animations.remove(e);
-        animation_states.remove(e);
+        animation_set.remove(e);
+        animation.remove(e);
         colors.remove(e);
         mesh_key.remove(e);
         shader_key.remove(e);
@@ -26,8 +26,8 @@ namespace ecs {
                          transforms,
                          rigidbodies,
                          useTextures,
-                         animations,
-                         animation_states,
+                         animation_set,
+                         animation,
                          colors,
                          mesh_key,
                          shader_key,
@@ -44,8 +44,8 @@ namespace ecs {
                   transforms,
                   rigidbodies,
                   useTextures,
-                  animations,
-                  animation_states,
+                  animation_set,
+                  animation,
                   colors,
                   mesh_key,
                   shader_key,

@@ -4,8 +4,6 @@
 
 #include <glm/vec3.hpp>
 #include "core/StyleParser.h"  // StyleMap, StyleParser::get<T>
-#include "Ecs/Components.h"    // CollisionLayer, ColliderType
-#include "Resources/ShaderLibrary.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  StyleValueReader  –  typsicherer Zugriff auf StyleMap-Einträge
