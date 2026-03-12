@@ -129,6 +129,8 @@ add_executable(Game
         Game/Player.cpp
         Game/GrapplingHook.cpp
         Game/Game.cpp
+        Engine/include/Resources/audio/audio.cpp
+        Engine/include/Resources/audio/audio.h
 
 )
 
