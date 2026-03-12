@@ -4,7 +4,7 @@
 #include <thread>
 
 #include "ThreadSafeQueue.h"
-#include "../../../trash/CreateEntity.h"
+#include "../../src/Resources/CreateEntity.h"
 #include "Ecs/EntityLoader.h"
 
 using namespace ecs;

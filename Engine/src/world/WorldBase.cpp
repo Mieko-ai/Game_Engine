@@ -7,13 +7,6 @@
 #include <thread>
 
 #include "core/Camera.h"
-#include "core/Camera.h"
-#include "core/Camera.h"
-#include "core/Camera.h"
-#include "core/Camera.h"
-#include "core/Camera.h"
-#include "core/Camera.h"
-#include "core/Camera.h"
 #include "core/GameLoop.h"
 #include "glm/fwd.hpp"
 

@@ -4,9 +4,9 @@
 
 #ifndef GAME_ENVIROMENT_CREATEENTITY_H
 #define GAME_ENVIROMENT_CREATEENTITY_H
-#include "../Engine/src/Resources/EntityLoadComonents.h"
+#include "EntityLoadComonents.h"
 #include "ecs/EcsDatenbank.h"
-#include "../Engine/src/ecs/EntityLoader.h"
+#include "../ecs/EntityLoader.h"
 #include "core/Loaderloop.h"
 #include "core/Loaderloop.h"
 #include "core/StyleParser.h"

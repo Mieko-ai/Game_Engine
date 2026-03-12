@@ -7,7 +7,7 @@
 
 #include <iostream>
 
-#include "../trash/CreateEntity.h"
+#include "../Engine/src/Resources/CreateEntity.h"
 #include "Resources/InputManager.h"
 #include "GrapplingHook.h"
 
