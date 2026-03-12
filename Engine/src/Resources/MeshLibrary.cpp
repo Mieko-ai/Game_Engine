@@ -344,8 +344,8 @@ bool MeshLibrary::isMeshReady(MeshHandle handle) {
 
 MeshID MeshLibrary::getMeshIDFromHandle(MeshHandle handle) {
     std::lock_guard<std::mutex> lock(meshMutex);
-    if (handle < 0 || handle >= runtimeInfo.size()) return 0;
-    if (!runtimeInfo[handle].ready.load(std::memory_order_acquire)) return 0;
+    if (handle < 0 || handle >= runtimeInfo.size()) return kInvalidMesh;
+    if (!runtimeInfo[handle].ready.load(std::memory_order_acquire)) return kInvalidMesh;
     return runtimeInfo[handle].meshID.load(std::memory_order_acquire);
 }
 
@@ -359,16 +359,55 @@ Mesh *MeshLibrary::getMeshFromHandle(MeshHandle handle) {
     return &meshes[id];
 }
 
-void MeshLibrary::handleLoadeRequest() {
+void MeshLibrary::handleMeshLoadRequest() {
     std::vector<loadMeshRequest> load_mesh_requests;
     meshLoadRequestQueue.drain_into(load_mesh_requests);
 
-    if (!load_mesh_requests.empty()) {
-        for (const auto &data: load_mesh_requests) {
-            std::vector<Vertex> vertices = data.meshData.vertices;
-            std::vector<uint16_t> indices = data.meshData.indices;
-            createMesh(vertices, indices, false, data.meshID);
-            giveMeshInstanceLayout(data.meshID);
+
+
+    for (const auto &data: load_mesh_requests) {
+
+
+        // Direkt in den reservierten Slot schreiben statt createMesh zu nutzen
+        Mesh mesh;
+        mesh.indexCount   = static_cast<int>(data.meshData.indices.size());
+        mesh.indexType    = IndexType::U16;
+        mesh.vboSizeBytes = data.meshData.vertices.size() * sizeof(Vertex);
+        mesh.eboSizeBytes = data.meshData.indices.size() * sizeof(uint16_t);
+
+        mesh.vao = createVAO();
+        glBindVertexArray(mesh.vao);
+        mesh.vbo = createVBO(data.meshData.vertices.data(), mesh.vboSizeBytes, false);
+        mesh.ebo = createEBO(data.meshData.indices.data(), mesh.eboSizeBytes);
+        setupVertexLayout();
+        mesh.vboInstances = createVBO(nullptr, 100500 * sizeof(Instance3D), true);
+        setupInstanceLayout();
+        glBindVertexArray(0);
+
+        // In reservierten Slot schreiben
+        {
+            std::lock_guard<std::mutex> lock(meshMutex);
+            if (data.meshID < meshes.size()) {
+                meshes[data.meshID] = std::move(mesh);
+            } else {
+            }
+        }
+
+        // Handle als ready markieren
+        bool foundHandle = false;
+        {
+            std::lock_guard<std::mutex> lock(meshMutex);
+            for (auto& [name, handle] : handleCache) {
+                if (runtimeInfo[handle].meshID.load() == data.meshID) {
+                    runtimeInfo[handle].ready.store(true, std::memory_order_release);
+
+                    foundHandle = true;
+                    break;
+                }
+            }
+        }
+        if (!foundHandle) {
+            std::cerr << "[MeshLibrary] FEHLER: Kein Handle für meshID=" << data.meshID << "\n";
         }
     }
 }

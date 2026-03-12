@@ -92,6 +92,8 @@ add_library(GameEngine
         Engine/src/Resources/ShaderLibary.cpp
         Engine/src/Resources/TextureManager.cpp
         Engine/include/Resources/EntityRessourceLoader/ResourceLoader.cpp
+        Engine/include/Resources/EntityRessourceLoader/Utility.cpp
+        Engine/include/Resources/EntityRessourceLoader/Parsers.cpp
 
         # World
         Engine/src/world/Chunk.cpp
@@ -130,9 +132,16 @@ add_executable(Game
         Game/Player.cpp
         Game/GrapplingHook.cpp
         Game/Game.cpp
+        Game/audio/AudioTest.cpp
+        Game/audio/AudioTest.h
 
 )
 
 target_link_libraries(Game
         GameEngine
+)
+add_custom_command(TARGET Game POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:Game>/assets"
 )

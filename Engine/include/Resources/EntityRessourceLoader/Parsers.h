@@ -1,6 +1,7 @@
 #pragma once
 #include "ResourceData.h"
 #include "Utility.h"
+#include "Resources/TextureManager.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Jeder Parser bekommt im Konstruktor einen StyleValueReader.
@@ -28,7 +29,7 @@ public:
     explicit PhysicsResourceParser(const StyleValueReader& reader);
 
     // Gibt nullopt zurück wenn kein "rigidbody.*" Key vorhanden ist
-    std::optional<PhysicsResource> parse() const;
+    std::optional<ecs::Rigidbody> parse() const;
 
 private:
     const StyleValueReader& m_reader;
@@ -40,7 +41,7 @@ public:
     explicit CollisionResourceParser(const StyleValueReader& reader);
 
     // Gibt nullopt zurück wenn "collision.layer/mask/type" fehlen
-    std::optional<CollisionResource> parse() const;
+    std::optional<ecs::CollisionBody> parse() const;
 
 private:
     std::vector<Box>    parseBoxes()    const;
@@ -51,7 +52,15 @@ private:
 
 
 // ─── Style-Seite ─────────────────────────────────────────────────────────────
+class MeshParser {
+public:
+    explicit MeshParser(const StyleValueReader& reader);
 
+    MeshHandle parse() const;
+
+private:
+    const StyleValueReader& m_reader;
+};
 class ShaderParser {
 public:
     explicit ShaderParser(const StyleValueReader& reader);
@@ -68,7 +77,7 @@ public:
     explicit TextureParser(const StyleValueReader& reader);
 
     // Wirft std::runtime_error wenn Parameter ungültig
-    TextureResource parse() const;
+    TextureHandle parse() const;
 
 private:
     void validate(const TextureResource& tex) const;
@@ -104,7 +113,7 @@ class AnimationParser {
 public:
     explicit AnimationParser(const StyleValueReader& reader);
 
-    AnimationResource parse(const StyleMap& styleMap) const;
+    ecs::AnimationSet parse(const StyleMap& styleMap) const;
 
 private:
     struct TempClipData {
@@ -119,7 +128,7 @@ private:
     void collectKeys(const StyleMap& styleMap,
                      std::unordered_map<std::string, TempClipData>& out) const;
 
-    AnimationClipResource buildClip(const TempClipData& data) const;
+    ecs::AnimationClip buildClip(const TempClipData& data) const;
     bool                  isValidClip(const TempClipData& data) const;
 
     const StyleValueReader& m_reader;

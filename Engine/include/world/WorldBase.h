@@ -82,6 +82,8 @@ public:
 
     void updateLoader();
 
+    void forceLoad();
+
     void physik(float delta_time, Entity entity);
 
     void uploadHitBoxenInLineVertices();
@@ -145,9 +147,6 @@ protected:
     std::map<std::pair<int, int>, Chunk *> chunks;
     RenderSnapshot stagingRenderSnapshot;
     SnapshotBuilder<RenderSnapshot> renderSnapShot;
-
-
-    Loaderloop loaderloop_;
 
 
     Camera camera;

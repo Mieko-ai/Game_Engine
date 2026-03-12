@@ -21,6 +21,7 @@ void addToSparseSetIfPresent(
     Entity entity,
     const std::optional<RawType>& data)
 {
+
     if (data.has_value())
         sparseSet.insert_or_assign(entity, ComponentType{*data});
 }
@@ -51,6 +52,12 @@ struct StylesheetResourses {
             addToSparseSetIfPresent(database.texture_handle, entity, texture_handle); // -> Texture_Handle
             database.useTextures.insert_or_assign(entity, ecs::UseTexture{true});
         }
+
+        std::cout << "[applyToDatabase] entity=" << entity
+          << " animationSet=" << (animationSet.has_value() ? "YES clips=" + std::to_string(animationSet->clips.size()) : "NO")
+          << " defaultClip=" << (animationSet.has_value() ? animationSet->defaultClipName : "-")
+          << " hasAnimInDB=" << database.animation_set.has(entity)
+          << "\n";
     }
 };
 

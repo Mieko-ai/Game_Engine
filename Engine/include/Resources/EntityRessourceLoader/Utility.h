@@ -5,6 +5,12 @@
 #include <glm/vec3.hpp>
 #include "core/StyleParser.h"  // StyleMap, StyleParser::get<T>
 
+#include <glm/glm.hpp>
+
+#include "Ecs/EcsComponents.h"
+#include "Resources/ShaderLibary.h"
+
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  StyleValueReader  –  typsicherer Zugriff auf StyleMap-Einträge
 //  Keine Engine-Abhängigkeit außer StyleParser.

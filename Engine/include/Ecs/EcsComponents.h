@@ -68,6 +68,7 @@ namespace ecs {
         uint32_t mask;
         std::vector<Box> boxes;
         std::vector<Sphere> spheres;
+        CollisionBody() = default;
         CollisionBody(uint32_t layer, uint32_t mask, ColliderType colliderType) {
             this->colliderType = colliderType;
             this->layer = layer;
@@ -113,7 +114,7 @@ namespace ecs {
     // Rigidbody ist strikt „wertartig“ (keine Zeiger), damit SparseSet swap-pop-freundlich bleibt.
     struct Rigidbody {
         float mass = 1.0f; // <=0 => statisch
-        float invMass = 1.0f; // abgeleitet; bei statisch 0
+        float invMass = 0.0f; // abgeleitet; bei statisch 0
         float linearDamping = 0.02f; // 0..1 (klein = wenig Dämpfung pro Schritt)
         bool useGravity = true;
         glm::vec3 velocity{0.0f};

@@ -35,8 +35,8 @@ OptionsheetRessourses OptionsResourceParser::parse(const StyleMap& styleMap) con
     res.styleSheet_file = parseStylesheetReference(styleMap);
     res.visible             = parseVisibility(styleMap);
     res.scale               = parseScale(styleMap);
-    res.physics             = parsePhysics(styleMap);
-    res.collision           = parseCollision(styleMap);
+    res.rigidbody           = parsePhysics(styleMap);
+    res.collision_body      = parseCollision(styleMap);
     return res;
 }
 
@@ -56,13 +56,13 @@ std::optional<glm::vec3> OptionsResourceParser::parseScale(const StyleMap& style
     return parser.parseScale();
 }
 
-std::optional<PhysicsResource> OptionsResourceParser::parsePhysics(const StyleMap& styleMap) const {
+std::optional<ecs::Rigidbody> OptionsResourceParser::parsePhysics(const StyleMap& styleMap) const {
     StyleValueReader       reader(styleMap);
     PhysicsResourceParser  parser(reader);
     return parser.parse();
 }
 
-std::optional<CollisionResource> OptionsResourceParser::parseCollision(const StyleMap& styleMap) const {
+std::optional<ecs::CollisionBody> OptionsResourceParser::parseCollision(const StyleMap& styleMap) const {
     StyleValueReader         reader(styleMap);
     CollisionResourceParser  parser(reader);
     return parser.parse();
@@ -75,14 +75,21 @@ std::optional<CollisionResource> OptionsResourceParser::parseCollision(const Sty
 
 StylesheetResourses StyleResourceParser::parse(const StyleMap& styleMap) const {
     StylesheetResourses res;
-    res.shaderID= parseShader   (styleMap);
-    res.texture    = parseTexture  (styleMap);
-    res.color      = parseColor    (styleMap);
-    res.scale      = parseScale    (styleMap);
-    res.animation  = parseAnimation(styleMap);
-    res.useTexture = parseUseTexture(styleMap);
-    res.group      = parseGroup    (styleMap);
+    res.mesh_handle = parseMesh(styleMap);
+    res.shaderID      = parseShader   (styleMap);
+    res.texture_handle= parseTexture  (styleMap);
+    res.color            = parseColor    (styleMap);
+    res.scale            = parseScale    (styleMap);
+    res.animationSet     = parseAnimation(styleMap);
+    res.useTexture       = parseUseTexture(styleMap);
+    res.group            = parseGroup    (styleMap);
     return res;
+}
+
+MeshHandle StyleResourceParser::parseMesh(const StyleMap& styleMap) const {
+    StyleValueReader reader(styleMap);
+    MeshParser     parser(reader);
+    return parser.parse();
 }
 
 ShaderType StyleResourceParser::parseShader(const StyleMap& styleMap) const {
@@ -91,7 +98,7 @@ ShaderType StyleResourceParser::parseShader(const StyleMap& styleMap) const {
     return parser.parse();
 }
 
-TextureResource StyleResourceParser::parseTexture(const StyleMap& styleMap) const {
+TextureHandle StyleResourceParser::parseTexture(const StyleMap& styleMap) const {
     StyleValueReader reader(styleMap);
     TextureParser    parser(reader);
     return parser.parse(); // wirft bei ungültigen Parametern
@@ -109,10 +116,10 @@ glm::vec3 StyleResourceParser::parseScale(const StyleMap& styleMap) const {
     return parser.parse();
 }
 
-AnimationResource StyleResourceParser::parseAnimation(const StyleMap& styleMap) const {
+ecs::AnimationSet StyleResourceParser::parseAnimation(const StyleMap& styleMap) const {
     StyleValueReader reader(styleMap);
     AnimationParser  parser(reader);
-    return parser.parse(styleMap); // AnimationParser braucht die StyleMap für Key-Iteration
+    return parser.parse(styleMap);
 }
 
 bool StyleResourceParser::parseUseTexture(const StyleMap& styleMap) const {

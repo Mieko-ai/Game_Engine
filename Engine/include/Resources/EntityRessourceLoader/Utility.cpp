@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <sstream>
 #include "magic_enum.hpp"
+#include "glm/vec4.hpp"
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  StyleValueReader
@@ -36,7 +37,7 @@ std::optional<glm::vec4> StyleValueReader::readColor(const std::string& key) con
             col->a / 255.0f
         );
     }
-    return std::nullopt;
+    return glm::vec4(1);
 }
 
 glm::vec3 StyleValueReader::readVec3(const std::string& prefix) const {

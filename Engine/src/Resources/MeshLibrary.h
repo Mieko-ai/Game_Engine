@@ -65,6 +65,7 @@ struct Instance3D {
 
 
 using MeshID = uint32_t;
+constexpr MeshID kInvalidMesh = -1;
 using MeshHandle = uint32_t;
 
 #include <atomic>
@@ -119,7 +120,7 @@ public:
     static MeshID getMeshIDFromHandle(MeshHandle handle);
     static Mesh* getMeshFromHandle(MeshHandle handle);
 
-    static void handleLoadeRequest();
+    static void handleMeshLoadRequest();
 
 private:
     //  static std::unordered_map<std::string, Mesh> meshes;

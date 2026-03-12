@@ -15,11 +15,6 @@ using namespace ecs;
 
 Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :world(ecs_datenbank), playerEntity(ecs_datenbank.entityManager.createEntity()){
 
-    auto scale = glm::vec3(5);
-    auto offset = glm::vec3(0, -2, 0);
-
-    CreateEntity::configureEntityandCreate(playerEntity, "assets/objekte/player.option");
-
 
 
     abilities.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));
@@ -31,7 +26,6 @@ Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :worl
 
 void Player::update(float deltaTime, InputManager &inputManager) {
       //PLayerMovements
-
     auto &transform = world.transforms.get(playerEntity);
     auto &rigidbody = world.rigidbodies.get(playerEntity);
     // Kollision Boden
@@ -58,9 +52,11 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
     glm::vec2 movementDirection = inputManager.getDirectionalInput();
 
-    if (rigidbody.isGrounded) {
+    if (true) { // todo rigidbody.isGrounded
         if (inputManager.inputJumpTriggered() && input) {
-            rigidbody.velocity += jumpforce;
+         //   rigidbody.velocity += jumpforce;
+            transform.position = glm::vec3(0);
+            std::cout << "hi";
         }
     }
 

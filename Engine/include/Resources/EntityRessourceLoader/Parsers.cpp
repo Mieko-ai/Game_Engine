@@ -37,10 +37,14 @@ std::optional<glm::vec3> TransformParser::parseScale() const {
 PhysicsResourceParser::PhysicsResourceParser(const StyleValueReader& reader)
     : m_reader(reader) {}
 
-std::optional<PhysicsResource> PhysicsResourceParser::parse() const {
-    PhysicsResource res;
+std::optional<ecs::Rigidbody> PhysicsResourceParser::parse() const {
+    ecs::Rigidbody res;
     bool found = false;
 
+    if (auto gravity = m_reader.readBool("rigidbody.static")) {
+        res.Static();
+        found = true;
+    }
     if (auto mass = m_reader.readNumeric("rigidbody.mass")) {
         res.mass = *mass;
         found = true;
@@ -54,7 +58,7 @@ std::optional<PhysicsResource> PhysicsResourceParser::parse() const {
         found = true;
     }
 
-    return found ? std::optional<PhysicsResource>(res) : std::nullopt;
+    return found ? std::optional<ecs::Rigidbody>(res) : std::nullopt;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -64,7 +68,7 @@ std::optional<PhysicsResource> PhysicsResourceParser::parse() const {
 CollisionResourceParser::CollisionResourceParser(const StyleValueReader& reader)
     : m_reader(reader) {}
 
-std::optional<CollisionResource> CollisionResourceParser::parse() const {
+std::optional<ecs::CollisionBody> CollisionResourceParser::parse() const {
     auto layerStr = m_reader.readString("collision.layer");
     auto maskStr  = m_reader.readString("collision.mask");
     auto typeStr  = m_reader.readString("collision.type");
@@ -72,12 +76,12 @@ std::optional<CollisionResource> CollisionResourceParser::parse() const {
     // Alle drei Pflichtfelder müssen vorhanden sein
     if (!layerStr || !maskStr || !typeStr) return std::nullopt;
 
-    CollisionResource res;
-    res.layer   = EnumConverter::toCollisionLayer(*layerStr);
-    res.mask    = EnumConverter::parseMask(*maskStr);
-    res.type    = EnumConverter::toColliderType(*typeStr);
-    res.boxes   = parseBoxes();
-    res.spheres = parseSpheres();
+    ecs::CollisionBody res;
+    res.layer           = EnumConverter::toCollisionLayer(*layerStr);
+    res.mask            = EnumConverter::parseMask(*maskStr);
+    res.colliderType    = EnumConverter::toColliderType(*typeStr);
+    res.boxes           = parseBoxes();
+    res.spheres         = parseSpheres();
 
     return res;
 }
@@ -130,6 +134,16 @@ std::vector<Sphere> CollisionResourceParser::parseSpheres() const {
 //  ShaderParser
 // ─────────────────────────────────────────────────────────────────────────────
 
+MeshParser::MeshParser(const StyleValueReader &reader) : m_reader(reader) {
+}
+
+MeshHandle MeshParser::parse() const {
+    if (auto s = m_reader.readString("mesh")) {
+        return MeshLibrary::requestMesh(*s);
+    }
+    return -1;
+}
+
 ShaderParser::ShaderParser(const StyleValueReader& reader)
     : m_reader(reader) {}
 
@@ -147,9 +161,10 @@ ShaderType ShaderParser::parse() const {
 TextureParser::TextureParser(const StyleValueReader& reader)
     : m_reader(reader) {}
 
-TextureResource TextureParser::parse() const {
-    TextureResource tex;
+TextureHandle TextureParser::parse() const {
+    TextureHandle handle;
 
+    TextureResource tex;
     if (auto path = m_reader.readString("texturePath"))       tex.path       = *path;
     if (auto h    = m_reader.readInt   ("textureHeight"))     tex.height     = *h;
     if (auto w    = m_reader.readInt   ("textureWidth"))      tex.width      = *w;
@@ -158,8 +173,8 @@ TextureResource TextureParser::parse() const {
     validate(tex);
 
     // TextureParser ist der einzige Ort, der TextureManager kennt
-    tex.handle = TextureManager::enqueueLoadRequest(tex.path, tex.width, tex.height, tex.frameCount);
-    return tex;
+    handle = TextureManager::enqueueLoadRequest(tex.path, tex.width, tex.height, tex.frameCount);
+    return handle;
 }
 
 void TextureParser::validate(const TextureResource& tex) const {
@@ -219,11 +234,12 @@ glm::vec3 ScaleParser::parse() const {
 AnimationParser::AnimationParser(const StyleValueReader& reader)
     : m_reader(reader) {}
 
-AnimationResource AnimationParser::parse(const StyleMap& styleMap) const {
+ecs::AnimationSet AnimationParser::parse(const StyleMap& styleMap) const {
     std::unordered_map<std::string, TempClipData> tempClips;
     collectKeys(styleMap, tempClips);
 
-    AnimationResource result;
+    ecs::AnimationSet result;
+
 
     for (const auto& [clipName, data] : tempClips) {
         if (!isValidClip(data)) continue;
@@ -261,8 +277,8 @@ bool AnimationParser::isValidClip(const TempClipData& data) const {
     return data.hasStartFrame && data.hasFrameCount && data.hasFps && data.frameCount > 0;
 }
 
-AnimationClipResource AnimationParser::buildClip(const TempClipData& data) const {
-    AnimationClipResource clip;
+ecs::AnimationClip AnimationParser::buildClip(const TempClipData& data) const {
+    ecs::AnimationClip clip;
     clip.startFrameIndex = data.startFrame;
     clip.frameCount      = data.frameCount;
     clip.framesPerSecond = data.fps;

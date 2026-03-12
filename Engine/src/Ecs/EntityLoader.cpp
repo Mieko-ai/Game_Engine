@@ -21,6 +21,7 @@ LoadResult EntityLoader::prepareComponents(LoadRequest request) {
     loadResult.optionsheet_resources = options;
     loadResult.stylesheet_resources = style;
     loadResult.errorMsg ="";
+    loadResult.entityId = request.entityId;
 
 
     return loadResult;

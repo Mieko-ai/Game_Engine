@@ -37,6 +37,12 @@ static glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
 New2DTextWorld::New2DTextWorld(Window &window)
     : WorldBase(window),
       player(ecs_datenbank, glm::vec3(0), camera) {
+    Entity newObj = player.player_entity();
+    CreateEntity::configureEntityandCreate(player.player_entity(), "assets/objekte/player.option");
+    forceLoad();
+    ecs_datenbank.rigidbodies.insert(player.player_entity(), Rigidbody::Static());
+    std::cout << "has transform: " << ecs_datenbank.transforms.has(newObj) << "\n";
+    std::cout << "has shader:    " << ecs_datenbank.shader_key.has(newObj) << "\n";
 }
 
 
@@ -73,6 +79,7 @@ void New2DTextWorld::setUpWorld() {
         );
         */
         CreateEntity::configureEntityandCreate(newObj, "assets/objekte/smily.option");
+        forceLoad();
         std::cout << "Smily: " << newObj << "\n";
 
         entities.push_back(newObj);
@@ -98,6 +105,7 @@ void New2DTextWorld::setUpWorld() {
         );
         */
         CreateEntity::configureEntityandCreate(newObj, "assets/objekte/dirt.option");
+        forceLoad();
 
         std::cout << "Dirt: " << newObj << "\n";
     }
@@ -114,6 +122,7 @@ void New2DTextWorld::setUpWorld() {
 
         */
         CreateEntity::configureEntityandCreate(newObj, "assets/objekte/dirt.option");
+        forceLoad();
 
         std::cout << "Dirt: " << newObj << "\n";
     }

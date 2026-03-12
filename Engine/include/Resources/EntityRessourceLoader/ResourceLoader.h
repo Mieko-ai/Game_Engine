@@ -14,11 +14,11 @@ public:
     OptionsheetRessourses parse(const StyleMap& styleMap) const;
 
 private:
-    std::string                      parseStylesheetReference(const StyleMap& styleMap) const;
-    bool                             parseVisibility         (const StyleMap& styleMap) const;
-    std::optional<glm::vec3>         parseScale              (const StyleMap& styleMap) const;
-    std::optional<PhysicsResource>   parsePhysics            (const StyleMap& styleMap) const;
-    std::optional<CollisionResource> parseCollision          (const StyleMap& styleMap) const;
+    std::string                       parseStylesheetReference(const StyleMap& styleMap) const;
+    bool                              parseVisibility         (const StyleMap& styleMap) const;
+    std::optional<glm::vec3>          parseScale              (const StyleMap& styleMap) const;
+    std::optional<ecs::Rigidbody>     parsePhysics            (const StyleMap& styleMap) const;
+    std::optional<ecs::CollisionBody> parseCollision          (const StyleMap& styleMap) const;
 };
 
 
@@ -29,14 +29,18 @@ private:
 // ─────────────────────────────────────────────────────────────────────────────
 class StyleResourceParser {
 public:
+
     StylesheetResourses parse(const StyleMap& styleMap) const;
 
 private:
+    MeshHandle        parseMesh(const StyleMap & pairs) const;
+
     ShaderType        parseShader   (const StyleMap& styleMap) const;
-    TextureResource   parseTexture  (const StyleMap& styleMap) const;
+    TextureHandle     parseTexture  (const StyleMap& styleMap) const;
     glm::vec4         parseColor    (const StyleMap& styleMap) const;
     glm::vec3         parseScale    (const StyleMap& styleMap) const;
-    AnimationResource parseAnimation(const StyleMap& styleMap) const;
+
+    ecs::AnimationSet parseAnimation(const StyleMap& styleMap) const;
     bool              parseUseTexture(const StyleMap& styleMap) const;
     std::string       parseGroup    (const StyleMap& styleMap) const;
 };

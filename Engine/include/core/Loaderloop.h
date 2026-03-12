@@ -40,6 +40,11 @@ public:
     static void take_ready_cpu(std::vector<LoadResult>& out) {
         readyCpuQueue_.drain_into(out);
     }
+    static void waitUntilDone() {
+        while (pendingRequestCount_.load(std::memory_order_acquire) > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
 
     static void stop() {
         cancel_.store(true, std::memory_order_release);

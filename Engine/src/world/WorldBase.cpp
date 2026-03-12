@@ -94,13 +94,24 @@ void WorldBase::startUpdateLoop() {
 
 void WorldBase::updateLoader() {
     // daten im Ecs richtig einbinden vom LoaderLoop
-    loaderloop_.take_ready_cpu(readyCpuResults_);
+    Loaderloop::take_ready_cpu(readyCpuResults_);
 
     if (!readyCpuResults_.empty()) {
         for (const auto &data: readyCpuResults_) {
             EntityLoader loader;
             loader.commitToWorld(data, ecs_datenbank);
         }
+    }
+    readyCpuResults_.clear();
+}
+
+void WorldBase::forceLoad() {
+    Loaderloop::waitUntilDone();          // blockiert bis alle Jobs fertig
+    Loaderloop::take_ready_cpu(readyCpuResults_);  // drain (non-blocking)
+
+    for (const auto& data : readyCpuResults_) {
+        EntityLoader loader;
+        loader.commitToWorld(data, ecs_datenbank);
     }
     readyCpuResults_.clear();
 }
@@ -281,7 +292,7 @@ void WorldBase::update(float deltaTime) {
     addEntitiesToRenderSnapshot(ecs_datenbank, deltaTime);
 
     // physiks
-    simulateGravity(ecs_datenbank, deltaTime);
+ //   simulateGravity(ecs_datenbank, deltaTime);
     collisionEvents(ecs_datenbank, deltaTime);
     wallCollision(ecs_datenbank);
 
@@ -367,8 +378,8 @@ bool WorldBase::buildInstanceForEntity(
 
 void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
     const auto animation_entities = ecs_datenbank.animation.entities();
-
     for (Entity entity: animation_entities) {
+
         if (!ecs_datenbank.animation_set.has(entity) || !ecs_datenbank.textures.has(entity)) {
             continue;
         }
@@ -428,6 +439,9 @@ void WorldBase::loadChunk(int cx, int cz) {
 void WorldBase::render(double deltaTime) {
     renderEntities(); // normale Szene
     renderHitBoxen();
+    MeshLibrary::handleMeshLoadRequest();
+    TextureManager::processPendingUploads();  // ← neu
+
 }
 
 void WorldBase::renderChunks() {
@@ -666,11 +680,19 @@ void WorldBase::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTim
     for (Entity entityId = 0; entityId < world.entityManager.entityCount(); ++entityId) {
         if (!world.entityManager.isAlive(entityId)) continue;
 
-        if (!world.transforms.has(entityId) ||
-            !world.mesh_key.has(entityId) ||
-            !world.shader_key.has(entityId)) {
-            continue;
+
+        if (!world.shader_key.has(entityId)) continue;
+        if (!world.mesh_key.has(entityId)) {
+            if (world.mesh_handle.has(entityId)) {
+                MeshHandle mesh_handle = world.mesh_handle.get(entityId);
+                if (!MeshLibrary::isMeshReady(mesh_handle)) continue;  // ← statt < 0 check
+
+                MeshID mesh_id = MeshLibrary::getMeshIDFromHandle(mesh_handle);
+                world.mesh_key.insert(entityId, Mesh_key{mesh_id});
+            } else continue;
         }
+        if (!world.texture_handle.has(entityId)) continue;
+
         addEntityToSnapshot(world, entityId, writeSnapshot);
     }
 }
@@ -686,6 +708,7 @@ bool WorldBase::addEntityToSnapshot(EcsDatenbank &world, Entity entityId, Render
     if (!buildInstanceForEntity(entityId, instanceData, world)) {
         return false;
     }
+
 
     // 3. Render-Keys holen
     ShaderType shaderId = world.shader_key.get(entityId).value;
