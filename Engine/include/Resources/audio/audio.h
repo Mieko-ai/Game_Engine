@@ -52,10 +52,11 @@ public:
     static void unload_all();
 
     // ── Wiedergabe ────────────────────────────────────────────
-    /// Spielt einen Sound ab. Gibt false zurück, wenn der Sound noch nicht geladen ist.
+    /// Spielt einen Sound ab. Falls der Sound noch lädt, wird automatisch
+    /// gewartet und sobald er fertig ist abgespielt (non-blocking für den Aufrufer).
     static bool play_sound(SoundID id, bool loop = false);
 
-    /// Spielt einen Sound an einer 3-D-Position ab.
+    /// Wie play_sound, aber mit 3-D-Position.
     static bool play_sound_at(SoundID id, glm::vec3 pos, bool loop = false);
 
     /// Stoppt einen laufenden Sound.
@@ -108,7 +109,15 @@ private:
         bool                 valid = false;
     };
 
-    // ── Interne Hilfsmethoden (Mutex muss bereits gehalten werden) ──
+    // ── Interne Hilfsmethoden ─────────────────────────────────
+
+    /// Spielt sofort ab – Mutex muss NICHT gehalten werden (nimmt selbst Lock).
+    static bool _do_play(SoundID id, bool loop, bool spatial, glm::vec3 pos);
+
+    /// Startet einen detached Thread der wartet und dann _do_play aufruft.
+    static void _defer_play(SoundID id, bool loop, bool spatial, glm::vec3 pos);
+
+    /// Hilfsmethoden – Mutex muss bereits vom Aufrufer gehalten werden.
     static bool _is_ready_nolock    (SoundID  id);
     static bool _is_set_ready_nolock(SoundSet set);
 

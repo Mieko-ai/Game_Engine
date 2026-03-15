@@ -6,6 +6,7 @@
 
 #include "New2DTextWorld.h"
 #include "Resources/ImGUIManager.h"
+#include "Resources/audio/audio.h"
 
 
 int main(int argc, char *argv[]) {
@@ -16,7 +17,14 @@ int main(int argc, char *argv[]) {
     TextureManager::init();
     ShaderLibrary::init();
     ImGUIManager::Init(engine.getWindow().getGLFWwindow());
+    bool ok = audio::init();
+    printf("audio init: %s\n", ok ? "OK" : "FEHLER");
 
+    SoundID bgm = audio::load_sound("assets/audio/0012.wav");
+    printf("load_sound ID: %u (INVALID=%u)\n", bgm, INVALID_SOUND_ID);
+
+    bool played = audio::play_sound(bgm, true);
+    printf("play_sound: %s\n", played ? "OK" : "FEHLER");
     auto *world = new New2DTextWorld(
         engine.getWindow()
     );
