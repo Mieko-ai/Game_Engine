@@ -42,7 +42,11 @@ add_library(magic_enum INTERFACE)
 target_include_directories(magic_enum INTERFACE
         lib/magic_enum
 )
-
+#--------- audio --------
+add_library(audio INTERFACE)
+target_include_directories(audio INTERFACE
+        lib/audio
+)
 # -------- ImGui --------
 set(IMGUI_DIR lib/ImGUI/imgui-master)
 
@@ -116,7 +120,9 @@ target_link_libraries(GameEngine
         imgui
         stb
         magic_enum          # magic_enum zu Engine hinzufügen
+        audio
         opengl32
+
 )
 
 # =========================================================
