@@ -1,16 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(Game_Engine)
 
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # =========================================================
 # Third Party
 # =========================================================
-
-
-
 
 # -------- GLAD --------
 add_library(glad
@@ -30,7 +26,7 @@ target_include_directories(glm INTERFACE
 add_subdirectory(lib/glfw)
 
 # -------- stb --------
-add_library(stb
+add_library(stb STATIC
         lib/stb/stb_image_impl.cpp
 )
 target_include_directories(stb PUBLIC
@@ -42,15 +38,20 @@ add_library(magic_enum INTERFACE)
 target_include_directories(magic_enum INTERFACE
         lib/magic_enum
 )
-#--------- audio --------
-add_library(audio INTERFACE)
-target_include_directories(audio INTERFACE
+
+# -------- miniaudio --------
+# Kompiliert die Implementierung genau einmal in einer eigenen TU
+add_library(miniaudio STATIC
+        lib/audio/miniaudio_impl.cpp
+)
+target_include_directories(miniaudio PUBLIC
         lib/audio
 )
+
 # -------- ImGui --------
 set(IMGUI_DIR lib/ImGUI/imgui-master)
 
-add_library(imgui
+add_library(imgui STATIC
         ${IMGUI_DIR}/imgui.cpp
         ${IMGUI_DIR}/imgui_draw.cpp
         ${IMGUI_DIR}/imgui_tables.cpp
@@ -59,25 +60,23 @@ add_library(imgui
         ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
         ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
 )
-
 target_include_directories(imgui PUBLIC
         ${IMGUI_DIR}
         ${IMGUI_DIR}/backends
 )
-
-target_link_libraries(imgui
+target_link_libraries(imgui PUBLIC
         glfw
         glad
-        magic_enum  # magic_enum zu ImGui hinzufügen
+        magic_enum
 )
 
 # =========================================================
 # Engine (Library)
 # =========================================================
-add_library(GameEngine
+add_library(GameEngine STATIC
         # Core
         Engine/src/core/GameLoop.cpp
-
+        Engine/src/core/GameEngine.cpp
 
         # ECS
         Engine/src/Ecs/CreateEntity.cpp
@@ -96,50 +95,45 @@ add_library(GameEngine
         Engine/src/Resources/ShaderLibary.cpp
         Engine/src/Resources/TextureManager.cpp
 
+        # Audio  ← gehört zur Engine, nicht zum Game
+        Engine/include/Resources/audio/audio.cpp
+
         # World
         Engine/src/world/Chunk.cpp
         Engine/src/world/WorldBase.cpp
-
-        # GameEngine
-        Engine/src/core/GameEngine.cpp
-        Engine/src/Ecs/TransformSparseSet.h
-        Engine/include/core/utilities.h
 )
 
-target_include_directories(GameEngine
-        PUBLIC
+target_include_directories(GameEngine PUBLIC
         Engine/include
         Engine/src
 )
 
-target_link_libraries(GameEngine
-        PUBLIC
-        glm                  # Game braucht glm
+target_link_libraries(GameEngine PUBLIC
+        glm
         glfw
         glad
         imgui
         stb
-        magic_enum          # magic_enum zu Engine hinzufügen
-        audio
+        magic_enum
+        miniaudio       # ← STATIC-Library statt INTERFACE
         opengl32
-
 )
 
 # =========================================================
 # Game (Executable)
 # =========================================================
-
 add_executable(Game
         Game/Abilities.cpp
         Game/New2DTextWorld.cpp
         Game/Player.cpp
         Game/GrapplingHook.cpp
         Game/Game.cpp
-        Engine/include/Resources/audio/audio.cpp
-        Engine/include/Resources/audio/audio.h
-
 )
 
-target_link_libraries(Game
+target_link_libraries(Game PRIVATE
         GameEngine
+)
+
+set_target_properties(Game PROPERTIES
+        VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
