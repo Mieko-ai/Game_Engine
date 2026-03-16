@@ -16,7 +16,8 @@ public:
 private:
     std::string                       parseStylesheetReference(const StyleMap& styleMap) const;
     bool                              parseVisibility         (const StyleMap& styleMap) const;
-    std::optional<glm::vec3>          parseScale              (const StyleMap& styleMap) const;
+
+    glm::vec3 parseScale(const StyleMap &styleMap) const;
     std::optional<ecs::Rigidbody>     parsePhysics            (const StyleMap& styleMap) const;
     std::optional<ecs::CollisionBody> parseCollision          (const StyleMap& styleMap) const;
 };

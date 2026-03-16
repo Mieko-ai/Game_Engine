@@ -25,7 +25,7 @@ namespace ecs {
 
         SparseSet<UseTexture> useTextures;
         SparseSet<TextureComponent> textures;
-        SparseSet<TextureHandle> texture_handle;
+//        SparseSet<TextureHandle> texture_handle;
         SparseSet<Color> colors;
 
         SparseSet<AnimationSet> animation_set;

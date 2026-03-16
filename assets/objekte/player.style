@@ -1,6 +1,5 @@
 group: player;
-size: 8;
-scale.x: 8;
+scale: 8;
 shader: ENTITY_SHADER;
 mesh: quad;
 useTexture: true;

@@ -50,10 +50,10 @@ bool OptionsResourceParser::parseVisibility(const StyleMap& styleMap) const {
     return reader.readBool("visible").value_or(true);
 }
 
-std::optional<glm::vec3> OptionsResourceParser::parseScale(const StyleMap& styleMap) const {
+glm::vec3 OptionsResourceParser::parseScale(const StyleMap& styleMap) const {
     StyleValueReader reader(styleMap);
-    TransformParser  parser(reader);
-    return parser.parseScale();
+    ScaleParser  parser(reader);
+    return parser.parse();
 }
 
 std::optional<ecs::Rigidbody> OptionsResourceParser::parsePhysics(const StyleMap& styleMap) const {

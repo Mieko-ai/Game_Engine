@@ -17,7 +17,7 @@ public:
     explicit TransformParser(const StyleValueReader& reader);
 
     // Liest "scale", "scale.x/y/z" und baut daraus einen vec3
-    std::optional<glm::vec3> parseScale() const;
+    glm::vec3 parseScale() const;
 
 private:
     const StyleValueReader& m_reader;

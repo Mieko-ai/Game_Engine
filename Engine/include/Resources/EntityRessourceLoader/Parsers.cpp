@@ -12,7 +12,7 @@
 TransformParser::TransformParser(const StyleValueReader& reader)
     : m_reader(reader) {}
 
-std::optional<glm::vec3> TransformParser::parseScale() const {
+glm::vec3 TransformParser::parseScale() const {
     glm::vec3 scale(1.0f);
     bool found = false;
 
@@ -27,7 +27,7 @@ std::optional<glm::vec3> TransformParser::parseScale() const {
     if (auto y = m_reader.readNumeric("scale.y")) { scale.y = *y; found = true; }
     if (auto z = m_reader.readNumeric("scale.z")) { scale.z = *z; found = true; }
 
-    return found ? std::optional<glm::vec3>(scale) : std::nullopt;
+    return scale;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -250,6 +250,7 @@ ecs::AnimationSet AnimationParser::parse(const StyleMap& styleMap) const {
             result.defaultClipName = clipName;
         }
     }
+    result.currentClipName = result.defaultClipName;
     return result;
 }
 

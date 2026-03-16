@@ -25,8 +25,6 @@
 #endif
 
 
-ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
-
 #if ENABLE_TEXTURE_DEBUG_LOGS
 namespace {
     void logTextureDebugState(const ecs::EcsDatenbank &world, ecs::Entity entity) {
@@ -370,21 +368,30 @@ bool WorldBase::buildInstanceForEntity(
 }
 
 void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
-    const auto animation_entities = ecs_datenbank.animation.entities();
+    const auto animation_entities = ecs_datenbank.animation_set.entities();
+    std::cout << "[AnimUpdate] Checking " << animation_entities.size() << " entities\n";
+
     for (Entity entity: animation_entities) {
+        auto &animationSet = ecs_datenbank.animation_set.get(entity);  // ← Direkt hier
+
+        std::cout << "  entity=" << entity
+                  << " has_animation_set=" << ecs_datenbank.animation_set.has(entity)
+                  << " has_textures=" << ecs_datenbank.textures.has(entity) << "\n";
+        // Debug-Ausgabe
+        std::cout << "[AnimUpdate] entity=" << entity
+                  << " clip=" << animationSet.currentClipName << "\n";
 
         if (!ecs_datenbank.animation_set.has(entity) || !ecs_datenbank.textures.has(entity)) {
             continue;
         }
 
-        auto &animationSet = ecs_datenbank.animation_set.get(entity);
         auto &animState = ecs_datenbank.animation.get(entity);
 
-        auto clipIt = animationSet.clips.find(animState.currentClipName);
+        auto clipIt = animationSet.clips.find(animationSet.currentClipName);
         if (clipIt == animationSet.clips.end() && !animationSet.defaultClipName.empty()) {
             clipIt = animationSet.clips.find(animationSet.defaultClipName);
             if (clipIt != animationSet.clips.end()) {
-                animState.currentClipName = animationSet.defaultClipName;
+                animationSet.currentClipName = animationSet.defaultClipName;
                 ecs_datenbank.animation.insert_or_assign(entity, animState);
             }
         }
@@ -398,18 +405,29 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
             continue;
         }
 
+        // ✅ FIX: deltaTime verwenden, nicht glfwGetTime()
+        animState.currentTime += deltaTime;
+
         double fps = clip.framesPerSecond;
         int frameCount = clip.frameCount;
         int startFrameIndex = clip.startFrameIndex;
-        int localFrameIndex = int(glfwGetTime() * fps) % frameCount;
+
+        // Berechne Frame basierend auf akkumulierter Zeit
+        int localFrameIndex = static_cast<int>(animState.currentTime * fps) % frameCount;
         int layerFromBase = startFrameIndex + localFrameIndex;
+
+        std::cout <<" time=" << animationSet.currentTime
+                                  << " frame=" << localFrameIndex << "/" << frameCount
+                                  << " layer=" << layerFromBase << "\n";
 
         auto texComp = ecs_datenbank.textures.get(entity);
         texComp.layerFromBase = layerFromBase;
         ecs_datenbank.textures.insert_or_assign(entity, texComp);
+
+        // ✅ AnimState auch speichern (wichtig!)
+        ecs_datenbank.animation.insert_or_assign(entity, animState);
     }
 }
-
 
 Chunk *WorldBase::getChunk(int cx, int cz) {
     auto key = std::make_pair(cx, cz);
@@ -684,7 +702,7 @@ void WorldBase::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTim
                 world.mesh_key.insert(entityId, Mesh_key{mesh_id});
             } else continue;
         }
-        if (!world.texture_handle.has(entityId)) continue;
+        if (!world.textures.has(entityId)) continue;
 
         addEntityToSnapshot(world, entityId, writeSnapshot);
     }
@@ -715,12 +733,12 @@ bool WorldBase::addEntityToSnapshot(EcsDatenbank &world, Entity entityId, Render
 
 
 int WorldBase::resolveTextureId(EcsDatenbank &world, Entity entityId) {
-    bool hasTextureHandle = world.texture_handle.has(entityId);
+    bool hasTextureHandle = world.textures.has(entityId);
     bool hasUseTextureComponent = world.useTextures.has(entityId);
     bool useTextureFlag = hasUseTextureComponent ? world.useTextures.get(entityId).value : true;
 
     if (hasTextureHandle && useTextureFlag) {
-        const auto &textureHandle = world.texture_handle.get(entityId);
+        const auto &textureHandle = world.textures.get(entityId).handle;
         if (TextureManager::isTextureReady(textureHandle)) {
             return textureHandle;
         }

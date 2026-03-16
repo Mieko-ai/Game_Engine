@@ -8,6 +8,7 @@
 #include "../../Engine/src/Resources/MeshLibrary.h"
 #include "../../Engine/src/Resources/ShaderLibary.h"
 #include "glm/detail/type_quat.hpp"
+#include "Resources/TextureManager.h"
 
 enum class ColliderType {
     Solid, // Wand/Objekt blockiert
@@ -100,13 +101,11 @@ namespace ecs {
         int baseLayer; // Layer-Offset im Array
         int layerFromBase;
         int frameCountTotal; // wie viele Frames im ganzen Sheet
+        TextureHandle handle;
     };
 
 
-    struct Animation_to_GPU {
-        Entity entity;
-        int layerFromBase;
-    };
+
 
     struct Parent {
         Entity parent;
@@ -171,11 +170,12 @@ namespace ecs {
 
     // Das hier hängt dann an der Entity (als Component oder als Teil von StylesheetResourses):
     struct AnimationSet {
-        // Key = "idle", "walk", ...
         std::unordered_map<std::string, AnimationClip> clips;
-
-        // Optional: welche Animation läuft standardmäßig
         std::string defaultClipName;
+
+        // ✅ Aktueller Zustand
+        std::string currentClipName;     // "walk"
+        float currentTime = 0.0f;        // Sekunden seit Start der Animation
     };
 
 

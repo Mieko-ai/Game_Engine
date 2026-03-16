@@ -153,8 +153,7 @@ protected:
     std::unique_ptr<GameLoop> updateLoop; // Update-Schleife für diese Welt
 
 
-    ThreadSafeQueue<ecs::Animation_to_GPU> animationLayer_to_GPU_Entity;
-    std::vector<ecs::Animation_to_GPU> animationUpdates_;
+
     std::vector<LoadResult> readyCpuResults_;
 
 

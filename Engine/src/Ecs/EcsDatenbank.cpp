@@ -13,7 +13,7 @@ namespace ecs {
         colors.remove(e);
         mesh_key.remove(e);
         shader_key.remove(e);
-        texture_handle.remove(e);
+        //texture_handle.remove(e);
         colliders.remove(e);
         entityManager.destroyEntity(e);
 
@@ -31,7 +31,7 @@ namespace ecs {
                          colors,
                          mesh_key,
                          shader_key,
-                         texture_handle,
+                         //texture_handle,
                          colliders
         );
         entityManager.destroyEntity(entityToDestroy);
@@ -49,7 +49,7 @@ namespace ecs {
                   colors,
                   mesh_key,
                   shader_key,
-                  texture_handle,
+                  //texture_handle,
                   colliders
         );
 
