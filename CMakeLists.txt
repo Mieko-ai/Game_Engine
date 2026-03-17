@@ -1,16 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(Game_Engine)
 
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # =========================================================
 # Third Party
 # =========================================================
-
-
-
 
 # -------- GLAD --------
 add_library(glad
@@ -43,6 +39,19 @@ target_include_directories(magic_enum INTERFACE
         lib/magic_enum
 )
 
+# -------- libvpx (VP8/VP9 Video Codec) --------
+set(LIBVPX_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/lib/libvpx/include")
+set(LIBVPX_LIB_DIR "${CMAKE_SOURCE_DIR}/lib/libvpx/lib")
+
+add_library(libvpx INTERFACE)
+target_include_directories(libvpx INTERFACE
+        ${LIBVPX_INCLUDE_DIR}
+)
+target_link_directories(libvpx INTERFACE
+        ${LIBVPX_LIB_DIR}
+)
+target_link_libraries(libvpx INTERFACE vpx)
+
 # -------- ImGui --------
 set(IMGUI_DIR lib/ImGUI/imgui-master)
 
@@ -64,7 +73,7 @@ target_include_directories(imgui PUBLIC
 target_link_libraries(imgui
         glfw
         glad
-        magic_enum  # magic_enum zu ImGui hinzufügen
+        magic_enum
 )
 
 # =========================================================
@@ -73,7 +82,6 @@ target_link_libraries(imgui
 add_library(GameEngine
         # Core
         Engine/src/core/GameLoop.cpp
-
 
         # ECS
         Engine/src/Resources/CreateEntity.cpp
@@ -113,12 +121,13 @@ target_include_directories(GameEngine
 
 target_link_libraries(GameEngine
         PUBLIC
-        glm                  # Game braucht glm
+        glm
         glfw
         glad
         imgui
         stb
-        magic_enum          # magic_enum zu Engine hinzufügen
+        libvpx
+        magic_enum
         opengl32
 )
 
@@ -132,14 +141,14 @@ add_executable(Game
         Game/Player.cpp
         Game/GrapplingHook.cpp
         Game/Game.cpp
-        Game/audio/AudioTest.cpp
-        Game/audio/AudioTest.h
-
+        lib/video/CutscenePlayer.cpp
+        lib/video/CutscenePlayer.h
 )
 
 target_link_libraries(Game
         GameEngine
 )
+
 add_custom_command(TARGET Game POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets"

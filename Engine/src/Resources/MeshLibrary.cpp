@@ -34,7 +34,7 @@ MeshID MeshLibrary::createMeshID(Mesh mesh, const std::string &mesh_name) {
 MeshID MeshLibrary::insert_and_assign_Mesh(Mesh mesh, const std::string &mesh_name) {
     int new_id;
     if (auto it = names.find(mesh_name); it != names.end())
-        return new_id;
+         return new_id;
     new_id = static_cast<int>(meshes.size());
     meshes.emplace_back(std::move(mesh));
     names.emplace(mesh_name, new_id);

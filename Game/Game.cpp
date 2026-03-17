@@ -18,6 +18,7 @@ int main(int argc, char *argv[]) {
     ImGUIManager::init(engine.getWindow().getGLFWwindow());
     Loaderloop::init();
 
+
     auto *world = new New2DTextWorld(
         engine.getWindow()
     );
