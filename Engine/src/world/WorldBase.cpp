@@ -368,63 +368,51 @@ bool WorldBase::buildInstanceForEntity(
 }
 
 void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
-    const auto animation_entities = ecs_datenbank.animation_set.entities();
-    std::cout << "[AnimUpdate] Checking " << animation_entities.size() << " entities\n";
+    const auto animation_entities = ecs_datenbank.animation.entities();
 
-    for (Entity entity: animation_entities) {
-        auto &animationSet = ecs_datenbank.animation_set.get(entity);  // ← Direkt hier
-
-        std::cout << "  entity=" << entity
-                  << " has_animation_set=" << ecs_datenbank.animation_set.has(entity)
-                  << " has_textures=" << ecs_datenbank.textures.has(entity) << "\n";
-        // Debug-Ausgabe
-        std::cout << "[AnimUpdate] entity=" << entity
-                  << " clip=" << animationSet.currentClipName << "\n";
-
-        if (!ecs_datenbank.animation_set.has(entity) || !ecs_datenbank.textures.has(entity)) {
+    for (Entity entity : animation_entities) {
+        if (!ecs_datenbank.textures.has(entity)) {
             continue;
         }
 
         auto &animState = ecs_datenbank.animation.get(entity);
 
-        auto clipIt = animationSet.clips.find(animationSet.currentClipName);
-        if (clipIt == animationSet.clips.end() && !animationSet.defaultClipName.empty()) {
-            clipIt = animationSet.clips.find(animationSet.defaultClipName);
-            if (clipIt != animationSet.clips.end()) {
-                animationSet.currentClipName = animationSet.defaultClipName;
-                ecs_datenbank.animation.insert_or_assign(entity, animState);
+        auto clipIt = animState.clips.find(animState.currentClipName);
+
+        if (clipIt == animState.clips.end()) {
+            if (animState.defaultClipName.empty()) {
+                continue;  // Keine Animation möglich
             }
+            clipIt = animState.clips.find(animState.defaultClipName);
+            if (clipIt == animState.clips.end()) {
+                continue;  // Default clip auch nicht da
+            }
+            animState.currentClipName = animState.defaultClipName;
         }
 
-        if (clipIt == animationSet.clips.end()) {
-            continue;
-        }
+        const AnimationClip &clip = clipIt->second;
 
-        const auto &clip = clipIt->second;
         if (clip.frameCount <= 0) {
             continue;
         }
 
-        // ✅ FIX: deltaTime verwenden, nicht glfwGetTime()
         animState.currentTime += deltaTime;
 
-        double fps = clip.framesPerSecond;
-        int frameCount = clip.frameCount;
-        int startFrameIndex = clip.startFrameIndex;
+        const double frameDuration = clip.frameCount / clip.framesPerSecond;
 
-        // Berechne Frame basierend auf akkumulierter Zeit
-        int localFrameIndex = static_cast<int>(animState.currentTime * fps) % frameCount;
-        int layerFromBase = startFrameIndex + localFrameIndex;
 
-        std::cout <<" time=" << animationSet.currentTime
-                                  << " frame=" << localFrameIndex << "/" << frameCount
-                                  << " layer=" << layerFromBase << "\n";
+        if (animState.currentTime >= frameDuration) {
+            animState.currentTime = std::fmod(animState.currentTime, frameDuration);
+        }
 
-        auto texComp = ecs_datenbank.textures.get(entity);
+
+        const int localFrameIndex = static_cast<int>(animState.currentTime * clip.framesPerSecond);
+        const int layerFromBase = clip.startFrameIndex + localFrameIndex;
+
+        auto &texComp = ecs_datenbank.textures.get(entity);
         texComp.layerFromBase = layerFromBase;
         ecs_datenbank.textures.insert_or_assign(entity, texComp);
 
-        // ✅ AnimState auch speichern (wichtig!)
         ecs_datenbank.animation.insert_or_assign(entity, animState);
     }
 }

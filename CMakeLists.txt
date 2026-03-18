@@ -42,15 +42,14 @@ target_include_directories(magic_enum INTERFACE
 # -------- libvpx (VP8/VP9 Video Codec) --------
 set(LIBVPX_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/lib/libvpx/include")
 set(LIBVPX_LIB_DIR "${CMAKE_SOURCE_DIR}/lib/libvpx/lib")
+set(LIBVPX_BIN_DIR "${CMAKE_SOURCE_DIR}/lib/libvpx/bin")
+
+# Finde die vpx library
+find_library(VPX_LIBRARY NAMES vpx PATHS ${LIBVPX_LIB_DIR} NO_DEFAULT_PATH REQUIRED)
 
 add_library(libvpx INTERFACE)
-target_include_directories(libvpx INTERFACE
-        ${LIBVPX_INCLUDE_DIR}
-)
-target_link_directories(libvpx INTERFACE
-        ${LIBVPX_LIB_DIR}
-)
-target_link_libraries(libvpx INTERFACE vpx)
+target_include_directories(libvpx INTERFACE ${LIBVPX_INCLUDE_DIR})
+target_link_libraries(libvpx INTERFACE ${VPX_LIBRARY})
 
 # -------- ImGui --------
 set(IMGUI_DIR lib/ImGUI/imgui-master)
@@ -111,12 +110,16 @@ add_library(GameEngine
         Engine/src/core/GameEngine.cpp
         Engine/src/Ecs/TransformSparseSet.h
         Engine/include/core/utilities.h
+
+        # Video
+        lib/video/CutscenePlayer.cpp
 )
 
 target_include_directories(GameEngine
         PUBLIC
         Engine/include
         Engine/src
+        lib/video
 )
 
 target_link_libraries(GameEngine
@@ -141,16 +144,28 @@ add_executable(Game
         Game/Player.cpp
         Game/GrapplingHook.cpp
         Game/Game.cpp
-        lib/video/CutscenePlayer.cpp
-        lib/video/CutscenePlayer.h
 )
 
 target_link_libraries(Game
         GameEngine
 )
 
+# ===== Copy Assets =====
 add_custom_command(TARGET Game POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:Game>/assets"
+        COMMENT "Copying assets"
 )
+
+# ===== Copy libvpx DLLs =====
+if(EXISTS ${LIBVPX_BIN_DIR})
+    add_custom_command(TARGET Game POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${LIBVPX_BIN_DIR}"
+            "$<TARGET_FILE_DIR:Game>"
+            COMMENT "Copying libvpx DLLs"
+    )
+else()
+    message(WARNING "libvpx bin directory not found: ${LIBVPX_BIN_DIR}")
+endif()

@@ -38,7 +38,7 @@ struct StylesheetResourses {
     void applyToDatabase(Entity entity, ecs::EcsDatenbank &database) const {
         addToSparseSetIfPresent(database.shader_key, entity, shaderID); // ShaderType  -> ShaderId
         addToSparseSetIfPresent(database.colors, entity, std::optional<ecs::Color>{ecs::Color{color}});
-        addToSparseSetIfPresent(database.animation_set, entity, animationSet);
+        addToSparseSetIfPresent(database.animation, entity, animationSet);
         addToSparseSetIfPresent(database.group, entity, group); // string -> Group
         addToSparseSetIfPresent(database.nameTag, entity, name); // string -> NameTag
         addToSparseSetIfPresent(database.mesh_handle, entity, mesh_handle);

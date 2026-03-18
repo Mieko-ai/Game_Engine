@@ -28,8 +28,8 @@ namespace ecs {
 //        SparseSet<TextureHandle> texture_handle;
         SparseSet<Color> colors;
 
-        SparseSet<AnimationSet> animation_set;
-        SparseSet<AnimationStateComponent> animation;
+        SparseSet<AnimationSet> animation;
+     //   SparseSet<AnimationStateComponent> animation_old;
 
 
         SparseSet<Mesh_key> mesh_key;

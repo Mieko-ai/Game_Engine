@@ -22,7 +22,6 @@ namespace ecs {
     template<typename T>
     class SparseSet {
     public:
-
         // --- Abfragen ---
         bool has(Entity entityId) const noexcept {
             return entityId < sparseIndexByEntity.size()
@@ -35,7 +34,10 @@ namespace ecs {
 
         T &get(Entity entityId) {
             uint32_t denseIndex = index_for(entityId);
-            assert(denseIndex != kInvalidEntity && "SparseSet::get(): Komponente fehlt");
+            if (denseIndex == kInvalidEntity) {
+                std::cerr << "SparseSet::get(): Komponente fehlt - Type: " << typeid(T).name() << std::endl;
+                assert(false);
+            }
             return denseComponents[denseIndex];
         }
 
@@ -218,7 +220,6 @@ namespace ecs {
             return entitiesWithSameComponent;
         }
 
-
     private:
         // Liefert dichten Index oder kInvalidEntity – ohne Seiteneffekte
         uint32_t index_for(Entity entityId) const noexcept {
@@ -233,6 +234,7 @@ namespace ecs {
                 sparseIndexByEntity.resize(static_cast<size_t>(entityId) + 1u, kInvalidEntity);
             }
         }
+
         std::vector<uint32_t> sparseIndexByEntity; // Entity -> Index im dichten Array, sonst kInvalidEntity
         std::vector<Entity> denseEntities; // Dichtes Array der Entities (parallel zu Komponenten)
         std::vector<T> denseComponents; // Dichtes Array der Komponenten
