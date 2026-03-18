@@ -69,6 +69,23 @@ target_link_libraries(imgui PUBLIC
         glad
         magic_enum
 )
+# -------- FFmpeg --------
+set(FFMPEG_DIR ${CMAKE_SOURCE_DIR}/lib/ffmpeg)
+
+add_library(ffmpeg INTERFACE
+        lib/video/Videoplayer.cpp
+        lib/video/Videoplayer.h)
+target_include_directories(ffmpeg INTERFACE
+        ${FFMPEG_DIR}/include
+)
+target_link_libraries(ffmpeg INTERFACE
+        ${FFMPEG_DIR}/lib/avcodec.lib
+        ${FFMPEG_DIR}/lib/avformat.lib
+        ${FFMPEG_DIR}/lib/avutil.lib
+        ${FFMPEG_DIR}/lib/swscale.lib
+        ${FFMPEG_DIR}/lib/swresample.lib
+)
+
 
 # =========================================================
 # Engine (Library)
@@ -115,7 +132,8 @@ target_link_libraries(GameEngine PUBLIC
         imgui
         stb
         magic_enum
-        miniaudio       # ← STATIC-Library statt INTERFACE
+        miniaudio
+        ffmpeg
         opengl32
 )
 
