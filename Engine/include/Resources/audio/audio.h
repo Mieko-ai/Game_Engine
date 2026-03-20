@@ -31,7 +31,7 @@ class audio {
 public:
     // ── Lifecycle ────────────────────────────────────────────
     static bool init();
-    static void unInit();
+    static void Shutdown();
 
     // ── SoundSets (Gruppen / Kanäle) ─────────────────────────
     /// Erstellt eine neue SoundSet-Gruppe. Gibt INVALID_SOUND_SET bei Fehler zurück.

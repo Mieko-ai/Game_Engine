@@ -2,7 +2,7 @@
 // audio.cpp  –  Implementierung des Audio-Systems
 //
 
-#include "audio.h"
+#include "../../../include/Resources/audio/audio.h"
 
 #include <algorithm>   // std::remove
 #include <cassert>
@@ -46,7 +46,7 @@ bool audio::init()
     return true;
 }
 
-void audio::unInit()
+void audio::Shutdown()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_initialized) return;

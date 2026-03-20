@@ -69,6 +69,21 @@ target_link_libraries(imgui PUBLIC
         glad
         magic_enum
 )
+# -------- FFmpeg --------
+set(FFMPEG_DIR ${CMAKE_SOURCE_DIR}/lib/ffmpeg)
+
+add_library(ffmpeg INTERFACE)
+target_include_directories(ffmpeg INTERFACE
+        ${FFMPEG_DIR}/include
+)
+target_link_libraries(ffmpeg INTERFACE
+        ${FFMPEG_DIR}/bin/avcodec-62.dll
+        ${FFMPEG_DIR}/bin/avformat-62.dll
+        ${FFMPEG_DIR}/bin/avutil-60.dll
+        ${FFMPEG_DIR}/bin/swscale-9.dll
+        ${FFMPEG_DIR}/bin/swresample-6.dll
+)
+
 
 # =========================================================
 # Engine (Library)
@@ -95,8 +110,11 @@ add_library(GameEngine STATIC
         Engine/src/Resources/ShaderLibary.cpp
         Engine/src/Resources/TextureManager.cpp
 
-        # Audio  ← gehört zur Engine, nicht zum Game
-        Engine/include/Resources/audio/audio.cpp
+        # Audio
+        Engine/src/Resources/audio/audio.cpp
+
+        #Video
+        Engine/src/Resources/video/Videoplayer.cpp
 
         # World
         Engine/src/world/Chunk.cpp
@@ -115,7 +133,8 @@ target_link_libraries(GameEngine PUBLIC
         imgui
         stb
         magic_enum
-        miniaudio       # ← STATIC-Library statt INTERFACE
+        miniaudio
+        ffmpeg
         opengl32
 )
 
@@ -136,4 +155,20 @@ target_link_libraries(Game PRIVATE
 
 set_target_properties(Game PROPERTIES
         VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+
+add_custom_command(TARGET Game POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${FFMPEG_DIR}/bin/avcodec-62.dll
+        ${FFMPEG_DIR}/bin/avformat-62.dll
+        ${FFMPEG_DIR}/bin/avutil-60.dll
+        ${FFMPEG_DIR}/bin/swscale-9.dll
+        ${FFMPEG_DIR}/bin/swresample-6.dll
+        $<TARGET_FILE_DIR:Game>
+)
+
+add_custom_command(TARGET Game POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:Game>/assets"
 )
