@@ -103,6 +103,10 @@ private:
     // ── Callback ───────────────────────────────────────────────────────────
     static std::function<void()> m_onFinished;
 
+    // ── Fade-Out Animation ─────────────────────────────────────────────────
+    static double m_fadeOutTime;
+    static const double m_fadeOutDuration;
+
     // ── Private Methoden ───────────────────────────────────────────────────
     static void          initOpenGL();
     static void          destroyOpenGL();

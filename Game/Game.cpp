@@ -34,7 +34,7 @@ int main(int argc, char *argv[]) {
 
 
 
-    SoundID bgm = audio::load_sound("assets/audio/0012.wav");
+    SoundID bgm = audio::load_sound("assets/audio/title_screen.wav");
     printf("load_sound ID: %u (INVALID=%u)\n", bgm, INVALID_SOUND_ID);
 
     bool played = audio::play_sound(bgm, true);
