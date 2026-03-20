@@ -29,8 +29,12 @@ std::atomic<bool>                        VideoPlayer::m_stopLoader   { false };
 
 std::function<void()>                    VideoPlayer::m_onFinished;
 
+// NEU: Fade-Out Animation
+double                                   VideoPlayer::m_fadeOutTime  = 0.0;
+const double                             VideoPlayer::m_fadeOutDuration = 1.0; // 1 Sekunde Fade-Out
+
 // =========================================================
-// Shader Quellcode (RGB — swscale konvertiert für uns)
+// Shader Quellcode (mit Alpha-Support für Fade-Out)
 // =========================================================
 
 static const char* VERT_SRC = R"(
@@ -49,8 +53,10 @@ static const char* FRAG_SRC = R"(
 in  vec2      vUV;
 out vec4      FragColor;
 uniform sampler2D uTexture;
+uniform float uAlpha;
 void main() {
-    FragColor = texture(uTexture, vUV);
+    vec4 texColor = texture(uTexture, vUV);
+    FragColor = vec4(texColor.rgb, texColor.a * uAlpha);
 }
 )";
 
@@ -97,6 +103,7 @@ void VideoPlayer::play() {
     initOpenGL();
     m_currentIdx  = 0;
     m_elapsedTime = 0.0;
+    m_fadeOutTime = 0.0;
     m_state       = State::Loading;
 }
 
@@ -116,6 +123,7 @@ void VideoPlayer::stop() {
 
     m_currentIdx  = -1;
     m_elapsedTime = 0.0;
+    m_fadeOutTime = 0.0;
     m_state       = State::Idle;
 
     destroyOpenGL();
@@ -127,8 +135,17 @@ void VideoPlayer::setLoop(bool loop) {
 }
 
 void VideoPlayer::update(float deltaTime) {
-    if (m_state == State::Idle || m_state == State::Finished)
+    if (m_state == State::Idle)
         return;
+
+    // Fade-Out Animation abspielen
+    if (m_state == State::Finished) {
+        m_fadeOutTime += deltaTime;
+        if (m_fadeOutTime >= m_fadeOutDuration) {
+            m_state = State::Idle;
+        }
+        return;
+    }
 
     // Warten bis aktuelles Video geladen ist
     if (m_state == State::Loading) {
@@ -152,9 +169,18 @@ void VideoPlayer::update(float deltaTime) {
 
     m_elapsedTime -= m_frameDuration;
 
-    VideoContext* ctx = m_contexts[m_currentIdx];
+    // Kurzer Lock — nur Pointer kopieren
+    VideoContext* ctx = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_currentIdx >= 0 && m_currentIdx < (int)m_contexts.size()) {
+            ctx = m_contexts[m_currentIdx];
+        }
+    }
+
     if (!ctx) return;
 
+    // Dekodieren OHNE Lock
     bool hasMore = decodeNextFrame(ctx);
     if (hasMore) {
         uploadFrame(ctx);
@@ -176,18 +202,31 @@ void VideoPlayer::render() {
     }
 
     glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
     glUseProgram(m_shaderID);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_textureID);
     glUniform1i(glGetUniformLocation(m_shaderID, "uTexture"), 0);
+
+    // Alpha für Fade-Out
+    float alpha = 1.0f;
+    if (m_state == State::Finished) {
+        alpha = 1.0f - (float)(m_fadeOutTime / m_fadeOutDuration);
+    }
+    glUniform1f(glGetUniformLocation(m_shaderID, "uAlpha"), alpha);
+
     glBindVertexArray(m_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
+
+    glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
 }
 
 bool VideoPlayer::isFinished() {
-    return m_state == State::Finished;
+    return m_state == State::Idle && m_fadeOutTime >= m_fadeOutDuration;
 }
 
 void VideoPlayer::setOnFinished(std::function<void()> callback) {
@@ -208,6 +247,7 @@ void VideoPlayer::shutdown() {
     m_filepaths.clear();
     destroyOpenGL();
 }
+
 // =========================================================
 // Private — OpenGL
 // =========================================================
@@ -392,36 +432,41 @@ void VideoPlayer::uploadFrame(VideoContext* ctx) {
 }
 
 void VideoPlayer::advanceQueue() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+
     // Aktuellen Kontext freigeben
-    freeContext(m_contexts[m_currentIdx]);
-    m_contexts[m_currentIdx] = nullptr;
+    if (m_currentIdx >= 0 && m_currentIdx < (int)m_contexts.size()) {
+        if (m_contexts[m_currentIdx]) {
+            freeContext(m_contexts[m_currentIdx]);
+            m_contexts[m_currentIdx] = nullptr;
+        }
+    }
 
     m_currentIdx++;
 
-    std::lock_guard<std::mutex> lock(m_mutex);
-
-    // Loop — zurück zum Anfang
+    // Loop — zurück zum Anfang (endlos solange m_loop == true)
     if (m_loop && m_currentIdx >= (int)m_filepaths.size()) {
         m_currentIdx = 0;
-        // Kontexte neu laden
+        // Kontexte auf nullptr setzen → Loader-Thread lädt sie neu
         m_contexts.assign(m_filepaths.size(), nullptr);
-        m_stopLoader   = false;
-        m_loaderThread = std::thread(&VideoPlayer::loaderThreadFunc);
-        m_state        = State::Loading;
+        m_cv.notify_all();
+        m_state = State::Loading;
+        m_elapsedTime = 0.0;
         return;
     }
 
-    // Queue fertig
+    // Queue fertig (loop = false)
     if (m_currentIdx >= (int)m_contexts.size()) {
         m_state = State::Finished;
+        m_fadeOutTime = 0.0;
         if (m_onFinished)
             m_onFinished();
         return;
     }
 
-    // Nächstes Video — evtl. noch nicht geladen
+    // Nächstes Video laden
     m_elapsedTime = 0.0;
-    m_state       = State::Loading;
+    m_state = State::Loading;
 }
 
 // =========================================================
@@ -429,25 +474,47 @@ void VideoPlayer::advanceQueue() {
 // =========================================================
 
 void VideoPlayer::loaderThreadFunc() {
-    for (int i = 0; i < (int)m_filepaths.size(); i++) {
-        if (m_stopLoader) return;
+    while (!m_stopLoader) {
+        int idxToLoad = -1;
+        std::string fileToLoad;
 
-        VideoContext* ctx = loadVideo(m_filepaths[i]);
-
+        // Finde das nächste Video das geladen werden muss
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            if (i < (int)m_contexts.size())
-                m_contexts[i] = ctx;
+            for (int i = 0; i < (int)m_filepaths.size(); i++) {
+                if (!m_contexts[i]) {
+                    idxToLoad = i;
+                    fileToLoad = m_filepaths[i];
+                    break;
+                }
+            }
+        }
+
+        // Nichts zu laden — warten
+        if (idxToLoad < 0) {
+            std::unique_lock<std::mutex> lock(m_mutex);
+            // Einfach 100ms warten ohne Predicate
+            m_cv.wait_for(lock, std::chrono::milliseconds(100));
+            continue;
+        }
+
+        if (m_stopLoader) return;
+
+        // Lade das Video AUSSERHALB des Locks (blocking operation)
+        VideoContext* ctx = loadVideo(fileToLoad);
+
+        // Speichere in den Kontext-Array
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (m_stopLoader) {
+                if (ctx) freeContext(ctx);
+                return;
+            }
+            if (idxToLoad < (int)m_contexts.size()) {
+                m_contexts[idxToLoad] = ctx;
+            }
         }
 
         m_cv.notify_all();
-
-        // Kurz warten damit das aktuelle Video Zeit hat zu starten
-        // bevor das nächste aggressiv geladen wird
-        std::unique_lock<std::mutex> lock(m_mutex);
-        m_cv.wait_for(lock, std::chrono::milliseconds(100),
-                      [i]{ return m_stopLoader.load() ||
-                                  (i < (int)m_contexts.size() &&
-                                   m_contexts[i] != nullptr); });
     }
 }
