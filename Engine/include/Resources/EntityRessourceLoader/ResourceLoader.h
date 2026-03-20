@@ -49,15 +49,23 @@ private:
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ResourceLoader  –  Top-Level-Orchestrator
-//  Kennt nur Dateipfade und die beiden Parser. Keine Parsing-Details hier.
+//  Kennt nur Dateipfade und die Parser. Keine Parsing-Details hier.
 // ─────────────────────────────────────────────────────────────────────────────
 class ResourceLoader {
 public:
     OptionsheetRessourses loadOptions(const std::string& filePath) const;
     StylesheetResourses   loadStyle  (const std::string& filePath) const;
+    SceneResources        loadSzenen (const std::string& filePath) const;
 
 private:
     StyleMap loadAndValidateFile(const std::string& filePath) const;
+
+    // Direkt-Parsing für .scene Dateien (flat-sequential format)
+    SceneResources parseSzeneFile(const std::string& filePath) const;
+
+    // Hilfsmethoden für Datei-Parsing
+    std::string trim(const std::string& str) const;
+    bool parseLine(const std::string& line, std::string& key, std::string& value) const;
 
     OptionsResourceParser m_optionsParser;
     StyleResourceParser   m_styleParser;

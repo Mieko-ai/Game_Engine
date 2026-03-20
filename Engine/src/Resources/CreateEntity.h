@@ -6,34 +6,13 @@
 #define GAME_ENVIROMENT_CREATEENTITY_H
 #include "EntityLoadComonents.h"
 #include "ecs/EcsDatenbank.h"
-#include "../ecs/EntityLoader.h"
-#include "core/Loaderloop.h"
-#include "core/Loaderloop.h"
-#include "core/StyleParser.h"
 
 class CreateEntity {
 public:
 
-    static void configureEntityAndLoad(std::string szene_file);
+    static void loadScene(std::string szene_file);
 
-    static void configureEntityandCreate(Entity entity, std::string option_sheet, glm::vec3 positiion);
-
-    static StylesheetResourses loadStyleFromSheet(const std::string &stylePath);
-
-
-
-private:
-    static bool readFloatOrIntAsFloat(const StyleMap &styleMap, const std::string &keyName, float &outValue);
-
-    static bool stringStartsWith(const std::string &full, const std::string &prefix);
-
-    static bool splitOnce(const std::string &text, char delimiter, std::string &leftOut, std::string &rightOut);
-
-    static ecs::AnimationSet extractAnimationSetFromStyle(const StyleMap &styleMap);
-
-    OptionsheetRessourses loadOptionsFromSheet(const std::string &stylePath);
-
-    static glm::vec3 extractScaleFromStyle(const StyleMap &styleMap, float value);
+    static void loadEntity_Option(Entity entity, std::string option_sheet, glm::vec3 positiion);
 };
 
 

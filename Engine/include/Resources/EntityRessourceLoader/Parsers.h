@@ -133,3 +133,44 @@ private:
 
     const StyleValueReader& m_reader;
 };
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Scene-Parser  –  NEU
+//  Für .scene Dateien
+// ─────────────────────────────────────────────────────────────────────────────
+
+class SceneParser {
+public:
+    explicit SceneParser(const StyleValueReader& reader);
+
+    // Liest "scene.name"
+    std::string parseSceneName() const;
+
+    // Liest "scene.gravity.x/y/z"
+    glm::vec3 parseGravity() const;
+
+private:
+    const StyleValueReader& m_reader;
+};
+
+
+class SceneEntitiesParser {
+public:
+    explicit SceneEntitiesParser(const StyleMap& styleMap);
+
+    // Parsiert alle [entity] Blöcke aus der .scene Datei
+    // Gibt vector mit EntityDescription zurück
+    std::vector<EntityDescription> parse() const;
+
+private:
+    struct EntityBlock {
+        std::string name;
+        StyleMap properties;
+    };
+
+    std::vector<EntityBlock> extractEntityBlocks() const;
+    EntityDescription buildEntityFromBlock(const EntityBlock& block) const;
+
+    const StyleMap& m_styleMap;
+};

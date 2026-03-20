@@ -138,6 +138,7 @@ MeshParser::MeshParser(const StyleValueReader &reader) : m_reader(reader) {
 }
 
 MeshHandle MeshParser::parse() const {
+
     if (auto s = m_reader.readString("mesh")) {
         return MeshLibrary::requestMesh(*s);
     }
@@ -284,4 +285,91 @@ ecs::AnimationClip AnimationParser::buildClip(const TempClipData& data) const {
     clip.frameCount      = data.frameCount;
     clip.framesPerSecond = data.fps;
     return clip;
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SceneParser  –  NEU
+// ─────────────────────────────────────────────────────────────────────────────
+
+SceneParser::SceneParser(const StyleValueReader& reader)
+    : m_reader(reader) {}
+
+std::string SceneParser::parseSceneName() const {
+    if (auto name = m_reader.readString("scene.name")) {
+        return *name;
+    }
+    return "Unnamed Scene";
+}
+
+glm::vec3 SceneParser::parseGravity() const {
+    glm::vec3 gravity(0.0f, -9.8f, 0.0f); // Default: Erde-ähnlich
+
+    if (auto x = m_reader.readNumeric("scene.gravity.x")) gravity.x = *x;
+    if (auto y = m_reader.readNumeric("scene.gravity.y")) gravity.y = *y;
+    if (auto z = m_reader.readNumeric("scene.gravity.z")) gravity.z = *z;
+
+    return gravity;
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SceneEntitiesParser  –  NEU
+// ─────────────────────────────────────────────────────────────────────────────
+SceneEntitiesParser::SceneEntitiesParser(const StyleMap& styleMap)
+    : m_styleMap(styleMap) {}
+
+std::vector<EntityDescription> SceneEntitiesParser::parse() const {
+    auto blocks = extractEntityBlocks();
+    std::vector<EntityDescription> result;
+    result.reserve(blocks.size());
+    for (const auto& block : blocks)
+        result.push_back(buildEntityFromBlock(block));
+    return result;
+}
+
+std::vector<SceneEntitiesParser::EntityBlock> SceneEntitiesParser::extractEntityBlocks() const {
+    // Sammle alle Entity-Properties gruppiert nach Prefix
+    std::unordered_map<std::string, StyleMap> entityMaps;
+    std::vector<std::string> order; // Reihenfolge merken
+
+    for (const auto& [key, value] : m_styleMap) {
+        if (key.rfind("scene.", 0) == 0 || key == "name") continue;
+
+        size_t dotPos = key.find('.');
+        if (dotPos == std::string::npos) continue;
+
+        std::string entityName = key.substr(0, dotPos);
+        std::string property   = key.substr(dotPos + 1);
+
+        if (entityMaps.find(entityName) == entityMaps.end())
+            order.push_back(entityName);
+
+        entityMaps[entityName][property] = value;
+    }
+
+    std::vector<EntityBlock> blocks;
+    blocks.reserve(order.size());
+    for (const auto& name : order)
+        blocks.push_back({ name, entityMaps.at(name) });
+    return blocks;
+}
+
+EntityDescription SceneEntitiesParser::buildEntityFromBlock(const EntityBlock& block) const {
+    StyleValueReader reader(block.properties);
+    EntityDescription entity;
+
+    entity.entityName  = block.name;
+    entity.optionFile  = reader.readString("option").value_or("");
+    entity.position.x  = reader.readNumeric("position.x").value_or(0.0f);
+    entity.position.y  = reader.readNumeric("position.y").value_or(0.0f);
+    entity.position.z  = reader.readNumeric("position.z").value_or(0.0f);
+    entity.rotation.x  = reader.readNumeric("rotation.x").value_or(0.0f);
+    entity.rotation.y  = reader.readNumeric("rotation.y").value_or(0.0f);
+    entity.rotation.z  = reader.readNumeric("rotation.z").value_or(0.0f);
+    entity.scale.x     = reader.readNumeric("scale.x").value_or(1.0f);
+    entity.scale.y     = reader.readNumeric("scale.y").value_or(1.0f);
+    entity.scale.z     = reader.readNumeric("scale.z").value_or(1.0f);
+
+    return entity;
 }

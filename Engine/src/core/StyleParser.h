@@ -18,7 +18,7 @@ using StyleMap   = std::unordered_map<std::string, StyleValue>;
 
 namespace detail {
     inline std::string trim(std::string s){
-        auto issp=[](int c){return std::isspace(c);};
+        auto issp=[](int c){ return std::isspace(c) || c == '\r'; };
         while(!s.empty() && issp(s.front())) s.erase(s.begin());
         while(!s.empty() && issp(s.back()))  s.pop_back();
         return s;

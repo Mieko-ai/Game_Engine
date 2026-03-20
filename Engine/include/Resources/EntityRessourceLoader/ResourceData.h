@@ -68,3 +68,23 @@ struct OptionsResources {
     std::optional<PhysicsResource>  physics;
     std::optional<CollisionResource> collision;
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  EntityDescription – Ein Entity aus einer .scene Datei
+// ─────────────────────────────────────────────────────────────────────────────
+struct EntityDescription {
+    std::string entityName;          // z.B. "wall_02"
+    std::string optionFile;          // z.B. "assets/objekte/wall_02.option"
+    glm::vec3   position  = glm::vec3(0.0f);
+    glm::vec3   rotation  = glm::vec3(0.0f);  // Euler angles in radians
+    glm::vec3   scale     = glm::vec3(1.0f);
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SceneResources – Alle Daten aus einer .scene Datei
+// ─────────────────────────────────────────────────────────────────────────────
+struct SceneResources {
+    std::string sceneName;
+    glm::vec3   gravity = glm::vec3(0.0f, -9.8f, 0.0f);
+    std::vector<EntityDescription> entities;
+};

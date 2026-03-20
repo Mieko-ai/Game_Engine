@@ -18,14 +18,14 @@ GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDaten
       camera(&camera) {
 
     hookHead = ecs_datenbank.entityManager.createEntity();
-/*    CreateEntity::configureEntityandCreate(hookHead,
+/*    CreateEntity::loadEntity_Option(hookHead,
                                            ecs_datenbank,
                                            "assets/objekte/pfeil.style",
                                            glm::vec3(-10, 0, 0),
                                            Rigidbody::Static()
               );
 */
-    CreateEntity::configureEntityandCreate(hookHead, "assets/objekte/pfeil.option");
+    CreateEntity::loadEntity_Option(hookHead, "assets/objekte/pfeil.option", glm::vec3(0));
 
 }
 

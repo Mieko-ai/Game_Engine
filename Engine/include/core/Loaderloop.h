@@ -6,6 +6,8 @@
 #include "ThreadSafeQueue.h"
 #include "../../src/Resources/CreateEntity.h"
 #include "Ecs/EntityLoader.h"
+#include "Resources/EntityRessourceLoader/ResourceData.h"
+#include "Resources/EntityRessourceLoader/ResourceLoader.h"
 
 using namespace ecs;
 
@@ -62,13 +64,25 @@ private:
 
             //Todo MeshVertices berechnen + Mehrere oder nur ein entitie laden --> trennen
             // Szene oder optionsheet_resources
-            EntityLoader load_entity;
+            EntityLoader entity_loader;
             if (requestFromQueue.optionSheet_File != "empty") {
-                LoadResult computedResult = load_entity.prepareComponents(requestFromQueue);
+                LoadResult computedResult = entity_loader.prepareComponents(requestFromQueue);
                 readyCpuQueue_.push(std::move(computedResult));
             }
+            // In Loaderloop::worker_loop()
             if (requestFromQueue.szene_File != "empty") {
+                ResourceLoader loader;
+                SceneResources scene = loader.loadSzenen(requestFromQueue.szene_File);
 
+                for (const auto& entityDesc : scene.entities) {
+                    LoadRequest entityReq;
+                    entityReq.optionSheet_File = entityDesc.optionFile;
+                    entityReq.entityId = requestFromQueue.entityId;
+
+                    LoadResult result = entity_loader.prepareComponents(entityReq);
+                    // ... speichere Transform wenn nötig ...
+                    readyCpuQueue_.push(std::move(result));
+                }
             }
 
             pendingRequestCount_.fetch_sub(1, std::memory_order_relaxed);
