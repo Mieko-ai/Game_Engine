@@ -86,7 +86,8 @@ public:
         MeshID meshID,
         std::optional<std::vector<Vertex>> vertices = std::nullopt,
         std::optional<std::vector<uint16_t>> indices = std::nullopt
-    );private:
+    );
+private:
   //  static std::unordered_map<std::string, Mesh> meshes;
 
     static std::vector<Mesh> meshes;

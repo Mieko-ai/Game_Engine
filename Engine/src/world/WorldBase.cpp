@@ -25,6 +25,7 @@
 #include "Resources/TextureManager.h"
 #include "Resources/MeshLibrary.h"
 #include "Resources/ShaderLibary.h"
+#include "Resources/video/Videoplayer.h"
 
 
 #ifndef ENABLE_TEXTURE_DEBUG_LOGS
