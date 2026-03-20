@@ -16,7 +16,7 @@ public:
 
     static void configureEntityAndLoad(std::string szene_file);
 
-    static void configureEntityandCreate(Entity entity, std::string option_sheet);
+    static void configureEntityandCreate(Entity entity, std::string option_sheet, glm::vec3 positiion);
 
     static StylesheetResourses loadStyleFromSheet(const std::string &stylePath);
 

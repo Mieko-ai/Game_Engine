@@ -16,7 +16,7 @@ public:
         pendingRequestCount_.store(0);
         cancel_.store(false, std::memory_order_release);
         //todo threadpool durch worker = array
-        worker_ = std::thread([]{ worker_loop(); });
+        worker_ = std::thread([] { worker_loop(); });
     }
 
     static void shutdown() {
@@ -26,7 +26,7 @@ public:
         if (worker_.joinable()) worker_.join();
     }
 
-    static bool enqueue_request(const LoadRequest& newRequest) {
+    static bool enqueue_request(const LoadRequest &newRequest) {
         if (!can_accept_request()) return false;
         pendingRequestCount_.fetch_add(1, std::memory_order_relaxed);
         requestQueue_.push(newRequest);
@@ -37,9 +37,10 @@ public:
         return pendingRequestCount_.load(std::memory_order_relaxed) < maxRequestsInFlight_;
     }
 
-    static void take_ready_cpu(std::vector<LoadResult>& out) {
+    static void take_ready_cpu(std::vector<LoadResult> &out) {
         readyCpuQueue_.drain_into(out);
     }
+
     static void waitUntilDone() {
         while (pendingRequestCount_.load(std::memory_order_acquire) > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -49,8 +50,6 @@ public:
     static void stop() {
         cancel_.store(true, std::memory_order_release);
     }
-
-
 
 private:
     static void worker_loop() {
@@ -64,17 +63,22 @@ private:
             //Todo MeshVertices berechnen + Mehrere oder nur ein entitie laden --> trennen
             // Szene oder optionsheet_resources
             EntityLoader load_entity;
-            LoadResult computedResult = load_entity.prepareComponents(requestFromQueue);
-            readyCpuQueue_.push(std::move(computedResult));
+            if (requestFromQueue.optionSheet_File != "empty") {
+                LoadResult computedResult = load_entity.prepareComponents(requestFromQueue);
+                readyCpuQueue_.push(std::move(computedResult));
+            }
+            if (requestFromQueue.szene_File != "empty") {
+
+            }
 
             pendingRequestCount_.fetch_sub(1, std::memory_order_relaxed);
         }
     }
 
-    static inline std::atomic_bool           cancel_              = false;
-    static inline std::size_t                maxRequestsInFlight_ = 64;
-    static inline std::atomic<std::size_t>   pendingRequestCount_ = 0;
-    static inline std::thread                worker_;
+    static inline std::atomic_bool cancel_ = false;
+    static inline std::size_t maxRequestsInFlight_ = 64;
+    static inline std::atomic<std::size_t> pendingRequestCount_ = 0;
+    static inline std::thread worker_;
     static inline ThreadSafeQueue<LoadRequest> requestQueue_;
-    static inline ThreadSafeQueue<LoadResult>  readyCpuQueue_;
+    static inline ThreadSafeQueue<LoadResult> readyCpuQueue_;
 };

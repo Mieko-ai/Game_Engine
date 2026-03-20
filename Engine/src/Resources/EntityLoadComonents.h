@@ -80,12 +80,14 @@ struct OptionsheetRessourses {
 
 struct LoadRequest {
     Entity entityId = kInvalidEntity;
+    std::optional<glm::vec3> pos;
     std::string szene_File = "empty";
     std::string optionSheet_File = "empty";
 };
 
 struct LoadResult {
     Entity entityId = kInvalidEntity;
+    std::optional<glm::vec3> pos;
     StylesheetResourses stylesheet_resources;
     OptionsheetRessourses optionsheet_resources;
 

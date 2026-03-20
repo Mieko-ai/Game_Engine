@@ -324,7 +324,7 @@ void CreateEntity::configureEntityAndLoad(std::string szene_file) {
     Loaderloop::enqueue_request(req);
 }
 
-void CreateEntity::configureEntityandCreate(Entity entity, std::string option_sheet) {
+void CreateEntity::configureEntityandCreate(unsigned long long entity, ::std::string option_sheet, glm::vec3 positiion) {
     LoadRequest req;
 
     req.entityId = entity;

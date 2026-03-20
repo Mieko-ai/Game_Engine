@@ -22,7 +22,9 @@ LoadResult EntityLoader::prepareComponents(LoadRequest request) {
     loadResult.stylesheet_resources = style;
     loadResult.errorMsg ="";
     loadResult.entityId = request.entityId;
-
+    if (request.pos.has_value()) {
+        loadResult.pos = request.pos.value();
+    }
 
     return loadResult;
 }
@@ -31,6 +33,9 @@ void EntityLoader::commitToWorld(LoadResult result, EcsDatenbank &ecs_datenbank_
     Entity entity = result.entityId;
     result.stylesheet_resources.applyToDatabase(entity, ecs_datenbank_ptr);
     result.optionsheet_resources.applyToDatabase(entity, ecs_datenbank_ptr);
+    if (result.pos.has_value()) {
+        ecs_datenbank_ptr.transforms.get(entity).position = result.pos.value();
+    }
 }
 
 void EntityLoader::loadEntityBlocking(LoadRequest request, EcsDatenbank &world_entities) {
