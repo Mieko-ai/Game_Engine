@@ -30,7 +30,7 @@ public:
     static void queue(const std::vector<std::string>& filepaths, bool loop = false);
 
     // Einzelnes Video hinten anhängen (auch während Wiedergabe)
-    static void queue(const std::string& filepath);
+    static void queueAdd(const std::string& filepath);
 
     static void play();
     static void stop();
@@ -42,6 +42,8 @@ public:
     static void render();
     static bool isFinished();
     static void setOnFinished(std::function<void()> callback);
+
+    static void shutdown();
 
 private:
 

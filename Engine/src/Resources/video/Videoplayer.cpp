@@ -1,4 +1,4 @@
-#include "VideoPlayer.h"
+#include "../../../include/Resources/video/VideoPlayer.h"
 #include <glad/glad.h>
 #include <cstring>
 #include <stdexcept>
@@ -70,11 +70,24 @@ void VideoPlayer::queue(const std::vector<std::string>& filepaths, bool loop) {
     m_loaderThread = std::thread(&VideoPlayer::loaderThreadFunc);
 }
 
-void VideoPlayer::queue(const std::string& filepath) {
+void VideoPlayer::queueAdd(const std::string& filepath) {
     std::lock_guard<std::mutex> lock(m_mutex);
+    int idx = (int)m_filepaths.size();
     m_filepaths.push_back(filepath);
     m_contexts.push_back(nullptr);
-    m_cv.notify_all(); // Loader-Thread wecken falls er wartet
+
+    // Loader-Thread starten falls er nicht läuft
+    if (!m_loaderThread.joinable()) {
+        m_stopLoader = false;
+        m_loaderThread = std::thread([idx]() {
+            VideoContext* ctx = loadVideo(m_filepaths[idx]);
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_contexts[idx] = ctx;
+            m_cv.notify_all();
+        });
+    } else {
+        m_cv.notify_all(); // laufenden Thread wecken
+    }
 }
 
 void VideoPlayer::play() {
@@ -182,6 +195,19 @@ void VideoPlayer::setOnFinished(std::function<void()> callback) {
     m_onFinished = std::move(callback);
 }
 
+void VideoPlayer::shutdown() {
+    m_stopLoader = true;
+    m_cv.notify_all();
+    if (m_loaderThread.joinable())
+        m_loaderThread.join();
+
+    for (auto* ctx : m_contexts)
+        if (ctx) freeContext(ctx);
+
+    m_contexts.clear();
+    m_filepaths.clear();
+    destroyOpenGL();
+}
 // =========================================================
 // Private — OpenGL
 // =========================================================
@@ -308,10 +334,11 @@ VideoPlayer::VideoContext* VideoPlayer::loadVideo(const std::string& filepath) {
     ctx->frameRGB = av_frame_alloc();
     ctx->packet   = av_packet_alloc();
 
-    int bufSize = av_image_get_buffer_size(AV_PIX_FMT_RGB24, ctx->width, ctx->height, 1);
+    int bufSize = ctx->width * ctx->height * 3; // RGB24 = 3 Bytes pro Pixel
     uint8_t* buf = (uint8_t*)av_malloc(bufSize);
-    av_image_fill_arrays(ctx->frameRGB->data, ctx->frameRGB->linesize,
-                         buf, AV_PIX_FMT_RGB24, ctx->width, ctx->height, 1);
+    ctx->frameRGB->data[0]     = buf;
+    ctx->frameRGB->linesize[0] = ctx->width * 3;
+
 
     ctx->ready = true;
     return ctx;
