@@ -9,23 +9,19 @@
 //  TransformParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-TransformParser::TransformParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+TransformParser::TransformParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 glm::vec3 TransformParser::parseScale() const {
     glm::vec3 scale(1.0f);
-    bool found = false;
 
-    // Uniformer Scale überschreibt den Standardwert
     if (auto uniform = m_reader.readNumeric("scale")) {
         scale = glm::vec3(*uniform);
-        found = true;
     }
 
-    // Einzelne Achsen überschreiben den uniformen Wert
-    if (auto x = m_reader.readNumeric("scale.x")) { scale.x = *x; found = true; }
-    if (auto y = m_reader.readNumeric("scale.y")) { scale.y = *y; found = true; }
-    if (auto z = m_reader.readNumeric("scale.z")) { scale.z = *z; found = true; }
+    if (auto x = m_reader.readNumeric("scale.x")) scale.x = *x;
+    if (auto y = m_reader.readNumeric("scale.y")) scale.y = *y;
+    if (auto z = m_reader.readNumeric("scale.z")) scale.z = *z;
 
     return scale;
 }
@@ -34,14 +30,14 @@ glm::vec3 TransformParser::parseScale() const {
 //  PhysicsResourceParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-PhysicsResourceParser::PhysicsResourceParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+PhysicsResourceParser::PhysicsResourceParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 std::optional<ecs::Rigidbody> PhysicsResourceParser::parse() const {
     ecs::Rigidbody res;
     bool found = false;
 
-    if (auto gravity = m_reader.readBool("rigidbody.static")) {
+    if (auto v = m_reader.readBool("rigidbody.static")) {
         res.Static();
         found = true;
     }
@@ -65,23 +61,22 @@ std::optional<ecs::Rigidbody> PhysicsResourceParser::parse() const {
 //  CollisionResourceParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-CollisionResourceParser::CollisionResourceParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+CollisionResourceParser::CollisionResourceParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 std::optional<ecs::CollisionBody> CollisionResourceParser::parse() const {
     auto layerStr = m_reader.readString("collision.layer");
     auto maskStr  = m_reader.readString("collision.mask");
     auto typeStr  = m_reader.readString("collision.type");
 
-    // Alle drei Pflichtfelder müssen vorhanden sein
     if (!layerStr || !maskStr || !typeStr) return std::nullopt;
 
     ecs::CollisionBody res;
-    res.layer           = EnumConverter::toCollisionLayer(*layerStr);
-    res.mask            = EnumConverter::parseMask(*maskStr);
-    res.colliderType    = EnumConverter::toColliderType(*typeStr);
-    res.boxes           = parseBoxes();
-    res.spheres         = parseSpheres();
+    res.layer        = EnumConverter::toCollisionLayer(*layerStr);
+    res.mask         = EnumConverter::parseMask(*maskStr);
+    res.colliderType = EnumConverter::toColliderType(*typeStr);
+    res.boxes        = parseBoxes();
+    res.spheres      = parseSpheres();
 
     return res;
 }
@@ -96,7 +91,6 @@ std::vector<Box> CollisionResourceParser::parseBoxes() const {
         auto h = m_reader.readNumeric(prefix + "height");
         auto d = m_reader.readNumeric(prefix + "depth");
 
-        // Kein einziger Wert → keine weiteren Boxen
         if (!w && !h && !d) break;
 
         Box box;
@@ -131,22 +125,25 @@ std::vector<Sphere> CollisionResourceParser::parseSpheres() const {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  ShaderParser
+//  MeshParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-MeshParser::MeshParser(const StyleValueReader &reader) : m_reader(reader) {
-}
+MeshParser::MeshParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 MeshHandle MeshParser::parse() const {
-
     if (auto s = m_reader.readString("mesh")) {
         return MeshLibrary::requestMesh(*s);
     }
     return -1;
 }
 
-ShaderParser::ShaderParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+// ─────────────────────────────────────────────────────────────────────────────
+//  ShaderParser
+// ─────────────────────────────────────────────────────────────────────────────
+
+ShaderParser::ShaderParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 ShaderType ShaderParser::parse() const {
     if (auto s = m_reader.readString("shader")) {
@@ -159,12 +156,10 @@ ShaderType ShaderParser::parse() const {
 //  TextureParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-TextureParser::TextureParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+TextureParser::TextureParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 TextureHandle TextureParser::parse() const {
-    TextureHandle handle;
-
     TextureResource tex;
     if (auto path = m_reader.readString("texturePath"))       tex.path       = *path;
     if (auto h    = m_reader.readInt   ("textureHeight"))     tex.height     = *h;
@@ -173,18 +168,16 @@ TextureHandle TextureParser::parse() const {
 
     validate(tex);
 
-    // TextureParser ist der einzige Ort, der TextureManager kennt
-    handle = TextureManager::enqueueLoadRequest(tex.path, tex.width, tex.height, tex.frameCount);
-    return handle;
+    return TextureManager::enqueueLoadRequest(tex.path, tex.width, tex.height, tex.frameCount);
 }
 
 void TextureParser::validate(const TextureResource& tex) const {
     if (tex.path.empty() || tex.width <= 0 || tex.height <= 0 || tex.frameCount <= 0) {
         std::cerr << "Fehler: Ungültige Texturparameter! "
-                  << "(Pfad='" << tex.path       << "', "
-                  << "Breite=" << tex.width      << ", "
-                  << "Höhe="   << tex.height     << ", "
-                  << "Frames=" << tex.frameCount << ")\n";
+                  << "(Pfad='"  << tex.path       << "', "
+                  << "Breite="  << tex.width      << ", "
+                  << "Höhe="    << tex.height     << ", "
+                  << "Frames="  << tex.frameCount << ")\n";
         throw std::runtime_error("Ungültige Texturparameter übergeben.");
     }
 }
@@ -193,25 +186,24 @@ void TextureParser::validate(const TextureResource& tex) const {
 //  MaterialParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-MaterialParser::MaterialParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+MaterialParser::MaterialParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 glm::vec4 MaterialParser::parseColor() const {
     if (auto color = m_reader.readColor("color")) {
         return *color;
     }
-    return glm::vec4(1.0f); // Default: weiß
+    return glm::vec4(1.0f);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ScaleParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-ScaleParser::ScaleParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+ScaleParser::ScaleParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 glm::vec3 ScaleParser::parse() const {
-    // Basiswert aus "size"
     float baseSize = 1.0f;
     if (auto sizeF = m_reader.readNumeric("size")) {
         baseSize = *sizeF;
@@ -219,7 +211,6 @@ glm::vec3 ScaleParser::parse() const {
 
     glm::vec3 scale(baseSize);
 
-    // Achsen-Overrides aus "scale.*"
     if (auto uniform = m_reader.readNumeric("scale"))   scale = glm::vec3(*uniform);
     if (auto x       = m_reader.readNumeric("scale.x")) scale.x = *x;
     if (auto y       = m_reader.readNumeric("scale.y")) scale.y = *y;
@@ -232,15 +223,14 @@ glm::vec3 ScaleParser::parse() const {
 //  AnimationParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-AnimationParser::AnimationParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+AnimationParser::AnimationParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 ecs::AnimationSet AnimationParser::parse(const StyleMap& styleMap) const {
     std::unordered_map<std::string, TempClipData> tempClips;
     collectKeys(styleMap, tempClips);
 
     ecs::AnimationSet result;
-
 
     for (const auto& [clipName, data] : tempClips) {
         if (!isValidClip(data)) continue;
@@ -271,7 +261,6 @@ void AnimationParser::collectKeys(const StyleMap& styleMap,
         } else if (property == "fps") {
             if (auto v = m_reader.readInt(fullKey)) { clip.fps = static_cast<float>(*v); clip.hasFps = true; }
         }
-        // Unbekannte Properties werden ignoriert
     }
 }
 
@@ -287,13 +276,12 @@ ecs::AnimationClip AnimationParser::buildClip(const TempClipData& data) const {
     return clip;
 }
 
-
 // ─────────────────────────────────────────────────────────────────────────────
-//  SceneParser  –  NEU
+//  SceneParser
 // ─────────────────────────────────────────────────────────────────────────────
 
-SceneParser::SceneParser(const StyleValueReader& reader)
-    : m_reader(reader) {}
+SceneParser::SceneParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
 
 std::string SceneParser::parseSceneName() const {
     if (auto name = m_reader.readString("scene.name")) {
@@ -303,7 +291,7 @@ std::string SceneParser::parseSceneName() const {
 }
 
 glm::vec3 SceneParser::parseGravity() const {
-    glm::vec3 gravity(0.0f, -9.8f, 0.0f); // Default: Erde-ähnlich
+    glm::vec3 gravity(0.0f, -9.8f, 0.0f);
 
     if (auto x = m_reader.readNumeric("scene.gravity.x")) gravity.x = *x;
     if (auto y = m_reader.readNumeric("scene.gravity.y")) gravity.y = *y;
@@ -312,64 +300,46 @@ glm::vec3 SceneParser::parseGravity() const {
     return gravity;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  SceneEntitiesParser
+// ─────────────────────────────────────────────────────────────────────────────
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  SceneEntitiesParser  –  NEU
-// ─────────────────────────────────────────────────────────────────────────────
-SceneEntitiesParser::SceneEntitiesParser(const StyleMap& styleMap)
-    : m_styleMap(styleMap) {}
+SceneEntitiesParser::SceneEntitiesParser(StyleMap styleMap)
+    : m_styleMap(std::move(styleMap)) {}
 
 std::vector<EntityDescription> SceneEntitiesParser::parse() const {
-    auto blocks = extractEntityBlocks();
     std::vector<EntityDescription> result;
-    result.reserve(blocks.size());
-    for (const auto& block : blocks)
-        result.push_back(buildEntityFromBlock(block));
+
+    for (int i = 0; i < 256; i++) {
+        const std::string key = "entity." + std::to_string(i);
+        auto it = m_styleMap.find(key);
+        if (it == m_styleMap.end()) break;
+
+        // it->second ist std::variant → std::get nötig
+        const std::string& entityName = std::get<std::string>(it->second);
+        if (entityName.empty()) continue;
+
+        result.push_back(buildEntity(entityName));
+    }
     return result;
 }
 
-std::vector<SceneEntitiesParser::EntityBlock> SceneEntitiesParser::extractEntityBlocks() const {
-    // Sammle alle Entity-Properties gruppiert nach Prefix
-    std::unordered_map<std::string, StyleMap> entityMaps;
-    std::vector<std::string> order; // Reihenfolge merken
+EntityDescription SceneEntitiesParser::buildEntity(const std::string& name) const {
+    StyleValueReader reader(m_styleMap);
+    const std::string p = name + ".";
 
-    for (const auto& [key, value] : m_styleMap) {
-        if (key.rfind("scene.", 0) == 0 || key == "name") continue;
-
-        size_t dotPos = key.find('.');
-        if (dotPos == std::string::npos) continue;
-
-        std::string entityName = key.substr(0, dotPos);
-        std::string property   = key.substr(dotPos + 1);
-
-        if (entityMaps.find(entityName) == entityMaps.end())
-            order.push_back(entityName);
-
-        entityMaps[entityName][property] = value;
-    }
-
-    std::vector<EntityBlock> blocks;
-    blocks.reserve(order.size());
-    for (const auto& name : order)
-        blocks.push_back({ name, entityMaps.at(name) });
-    return blocks;
-}
-
-EntityDescription SceneEntitiesParser::buildEntityFromBlock(const EntityBlock& block) const {
-    StyleValueReader reader(block.properties);
     EntityDescription entity;
-
-    entity.entityName  = block.name;
-    entity.optionFile  = reader.readString("option").value_or("");
-    entity.position.x  = reader.readNumeric("position.x").value_or(0.0f);
-    entity.position.y  = reader.readNumeric("position.y").value_or(0.0f);
-    entity.position.z  = reader.readNumeric("position.z").value_or(0.0f);
-    entity.rotation.x  = reader.readNumeric("rotation.x").value_or(0.0f);
-    entity.rotation.y  = reader.readNumeric("rotation.y").value_or(0.0f);
-    entity.rotation.z  = reader.readNumeric("rotation.z").value_or(0.0f);
-    entity.scale.x     = reader.readNumeric("scale.x").value_or(1.0f);
-    entity.scale.y     = reader.readNumeric("scale.y").value_or(1.0f);
-    entity.scale.z     = reader.readNumeric("scale.z").value_or(1.0f);
+    entity.entityName  = name;
+    entity.optionFile  = reader.readString (p + "option"    ).value_or("");
+    entity.position.x  = reader.readNumeric(p + "position.x").value_or(0.0f);
+    entity.position.y  = reader.readNumeric(p + "position.y").value_or(0.0f);
+    entity.position.z  = reader.readNumeric(p + "position.z").value_or(0.0f);
+    entity.rotation.x  = reader.readNumeric(p + "rotation.x").value_or(0.0f);
+    entity.rotation.y  = reader.readNumeric(p + "rotation.y").value_or(0.0f);
+    entity.rotation.z  = reader.readNumeric(p + "rotation.z").value_or(0.0f);
+    entity.scale.x     = reader.readNumeric(p + "scale.x"   ).value_or(1.0f);
+    entity.scale.y     = reader.readNumeric(p + "scale.y"   ).value_or(1.0f);
+    entity.scale.z     = reader.readNumeric(p + "scale.z"   ).value_or(1.0f);
 
     return entity;
 }

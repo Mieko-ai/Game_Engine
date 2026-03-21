@@ -3,7 +3,7 @@ scene.gravity.x: 0;
 scene.gravity.y: -9.8;
 scene.gravity.z: 0;
 
-name: wall_01;
+entity.0: wall_01;
 wall_01.option: assets/objekte/TestSzene/wall_01.option;
 wall_01.position.x: 4.5;
 wall_01.position.y: 8;
@@ -12,7 +12,7 @@ wall_01.rotation.x: 0;
 wall_01.rotation.y: 0;
 wall_01.rotation.z: 0;
 
-name: wall_02;
+entity.1: wall_02;
 wall_02.option: assets/objekte/TestSzene/wall_01.option;
 wall_02.position.x: 8.5;
 wall_02.position.y: 8;
@@ -21,7 +21,7 @@ wall_02.rotation.x: 0;
 wall_02.rotation.y: 0;
 wall_02.rotation.z: 0;
 
-name: wall_03;
+entity.2: wall_03;
 wall_03.option: assets/objekte/TestSzene/wall_03.option;
 wall_03.position.x: 6.5;
 wall_03.position.y: 17.5;
