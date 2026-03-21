@@ -56,39 +56,38 @@ public:
 private:
     static void worker_loop() {
         while (!cancel_.load(std::memory_order_acquire)) {
-            LoadRequest requestFromQueue{};
-            if (!requestQueue_.wait_and_pop(requestFromQueue, cancel_)) {
-                break;
-            }
+            LoadRequest req{};
+            if (!requestQueue_.wait_and_pop(req, cancel_)) break;
 
-
-            //Todo MeshVertices berechnen + Mehrere oder nur ein entitie laden --> trennen
-            // Szene oder optionsheet_resources
             EntityLoader entity_loader;
-            if (requestFromQueue.optionSheet_File != "empty") {
-                LoadResult computedResult = entity_loader.prepareComponents(requestFromQueue);
-                readyCpuQueue_.push(std::move(computedResult));
-            }
-            // In Loaderloop::worker_loop()
-            if (requestFromQueue.szene_File != "empty") {
+
+            if (req.szene_File != "empty") {
+                // ── Scene-Pfad ──────────────────────────────────────────
                 ResourceLoader loader;
-                SceneResources scene = loader.loadSzenen(requestFromQueue.szene_File);
+                SceneResources scene = loader.loadSzenen(req.szene_File);
 
                 for (const auto& entityDesc : scene.entities) {
-                    LoadRequest entityReq;
+                    LoadRequest entityReq;   // ← frischer Request, keine alten Werte
                     entityReq.optionSheet_File = entityDesc.optionFile;
-                    entityReq.entityId = requestFromQueue.entityId;
+                    entityReq.pos               = entityDesc.position;
+//                    entityReq.rotation         = entityDesc.rotation;
+//                    entityReq.scale            = entityDesc.scale;
+                    // entityId muss hier neu vergeben werden!
+                    entityReq.entityId = -1;
 
                     LoadResult result = entity_loader.prepareComponents(entityReq);
-                    // ... speichere Transform wenn nötig ...
                     readyCpuQueue_.push(std::move(result));
                 }
+            }
+            else if (req.optionSheet_File != "empty") {
+                // ── Einzel-Entity-Pfad ───────────────────────────────────
+                LoadResult result = entity_loader.prepareComponents(req);
+                readyCpuQueue_.push(std::move(result));
             }
 
             pendingRequestCount_.fetch_sub(1, std::memory_order_relaxed);
         }
     }
-
     static inline std::atomic_bool cancel_ = false;
     static inline std::size_t maxRequestsInFlight_ = 64;
     static inline std::atomic<std::size_t> pendingRequestCount_ = 0;

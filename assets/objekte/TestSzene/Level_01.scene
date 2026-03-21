@@ -5,7 +5,7 @@ scene.gravity.z: 0;
 
 entity.0: wall_01;
 wall_01.option: assets/objekte/TestSzene/wall_01.option;
-wall_01.position.x: 4.5;
+wall_01.position.x: 50;
 wall_01.position.y: 8;
 wall_01.position.z: 0;
 wall_01.rotation.x: 0;

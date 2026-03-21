@@ -183,10 +183,11 @@ void New2DTextWorld::update(float deltaTime) {
 }
 
 void New2DTextWorld::render(double deltaTime) {
+    WorldBase::render(deltaTime);
+
     for (const auto& ability : player.abilities1()) {
         ability->build_render_data(deltaTime);
     }
-    WorldBase::render(deltaTime);
 }
 
 

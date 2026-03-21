@@ -13,18 +13,23 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  StyleValueReader  –  typsicherer Zugriff auf StyleMap-Einträge
-//  Keine Engine-Abhängigkeit außer StyleParser.
+//  Speichert die Map by value → kein dangling reference möglich,
+//  egal wie lange der Reader lebt oder wohin er kopiert/moved wird.
 // ─────────────────────────────────────────────────────────────────────────────
 class StyleValueReader {
 public:
-    explicit StyleValueReader(const StyleMap& styleMap);
+    explicit StyleValueReader(const StyleMap& styleMap)
+        : m_map(styleMap) {}          // kopiert die Map einmal
 
-    std::optional<float>       readFloat (const std::string& key) const;
-    std::optional<int>         readInt   (const std::string& key) const;
-    std::optional<bool>        readBool  (const std::string& key) const;
-    std::optional<std::string> readString(const std::string& key) const;
-    std::optional<glm::vec4>   readColor (const std::string& key) const;
-    glm::vec3                  readVec3  (const std::string& prefix) const;
+    explicit StyleValueReader(StyleMap&& styleMap)
+        : m_map(std::move(styleMap)) {} // move-Konstruktor: kein Copy-Overhead
+
+    std::optional<float>       readFloat  (const std::string& key) const;
+    std::optional<int>         readInt    (const std::string& key) const;
+    std::optional<bool>        readBool   (const std::string& key) const;
+    std::optional<std::string> readString (const std::string& key) const;
+    std::optional<glm::vec4>   readColor  (const std::string& key) const;
+    glm::vec3                  readVec3   (const std::string& prefix) const;
 
     // Liest float oder int – was auch immer im File steht
     std::optional<float>       readNumeric(const std::string& key) const;
@@ -32,18 +37,17 @@ public:
     bool exists(const std::string& key) const;
 
 private:
-    const StyleMap& m_map;
+    StyleMap m_map;   // ← by value, kein &
 };
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  KeyParser  –  String-Operationen für Style-Keys
-//  Keine Engine-Abhängigkeit.
 // ─────────────────────────────────────────────────────────────────────────────
 class KeyParser {
 public:
     static bool startsWith(const std::string& full, const std::string& prefix);
 
-    // Gibt true zurück wenn delimiter gefunden wurde
     static bool splitOnce(const std::string& text,
                           char              delimiter,
                           std::string&      leftOut,
@@ -58,15 +62,15 @@ public:
     static int extractCollisionIndex(const std::string& key);
 };
 
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  EnumConverter  –  String → Enum
-//  Kapselt magic_enum komplett.
 // ─────────────────────────────────────────────────────────────────────────────
 class EnumConverter {
 public:
-    static ShaderType     toShaderType   (const std::string& s);
-    static CollisionLayer toCollisionLayer(const std::string& s);
-    static ColliderType   toColliderType  (const std::string& s);
+    static ShaderType      toShaderType    (const std::string& s);
+    static CollisionLayer  toCollisionLayer(const std::string& s);
+    static ColliderType    toColliderType  (const std::string& s);
 
     // Parst "LAYER_PLAYER|LAYER_WALL" zu kombinierter Maske
     static uint32_t parseMask(const std::string& maskString);

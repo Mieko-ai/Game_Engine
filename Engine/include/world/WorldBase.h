@@ -159,7 +159,7 @@ protected:
 
     InputManager inputManager;
 
-    bool addEntityToSnapshot(EcsDatenbank &world, Entity entity, RenderSnapshot &writeSnapshot);
+    bool addEntityToSnapshot(EcsDatenbank &world, Entity entityId, RenderSnapshot &writeSnapshot, int textureId);
 
     int resolveTextureId(EcsDatenbank &world, Entity entityId);
 

@@ -4,7 +4,6 @@
 #include "core/StyleParser.h"
 #include "Resources/ShaderLibary.h"
 #include "Resources/EntityLoadComonents.h"
-
 // ─────────────────────────────────────────────────────────────────────────────
 //  OptionsResourceParser
 //  Orchestriert: TransformParser, PhysicsResourceParser, CollisionResourceParser

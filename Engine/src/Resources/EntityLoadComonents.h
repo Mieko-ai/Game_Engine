@@ -45,7 +45,6 @@ struct StylesheetResourses {
         database.transforms.set(entity).scale *= scale;
 
         if (useTexture && texture_handle.has_value()) {
-            // ✅ Erstelle TextureComponent mit dem Handle
             ecs::TextureComponent texComp;
             texComp.handle = *texture_handle;
             texComp.baseLayer = TextureManager::getBaseLayerFromHandle(*texture_handle);

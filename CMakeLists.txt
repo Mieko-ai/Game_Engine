@@ -113,6 +113,7 @@ add_library(GameEngine
 
         # Video
         lib/video/CutscenePlayer.cpp
+        Engine/include/Resources/EntityRessourceLoader/RessourceDebugger.h
 )
 
 target_include_directories(GameEngine

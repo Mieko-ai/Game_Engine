@@ -7,10 +7,8 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  StyleValueReader
+//  Konstruktoren sind inline im Header definiert (by value + move).
 // ─────────────────────────────────────────────────────────────────────────────
-
-StyleValueReader::StyleValueReader(const StyleMap& styleMap)
-    : m_map(styleMap) {}
 
 std::optional<float> StyleValueReader::readFloat(const std::string& key) const {
     return StyleParser::get<float>(m_map, key);
@@ -49,8 +47,8 @@ glm::vec3 StyleValueReader::readVec3(const std::string& prefix) const {
 }
 
 std::optional<float> StyleValueReader::readNumeric(const std::string& key) const {
-    if (auto f = readFloat(key))  return *f;
-    if (auto i = readInt(key))    return static_cast<float>(*i);
+    if (auto f = readFloat(key)) return *f;
+    if (auto i = readInt(key))   return static_cast<float>(*i);
     return std::nullopt;
 }
 
@@ -81,16 +79,13 @@ bool KeyParser::splitOnce(const std::string& text,
 bool KeyParser::extractAnimationKeyParts(const std::string& fullKey,
                                           std::string&       clipName,
                                           std::string&       property) {
-    // Erwartet: "animation.<clipName>.<property>"
     const std::string prefix = "animation.";
     if (!startsWith(fullKey, prefix)) return false;
-
     const std::string afterPrefix = fullKey.substr(prefix.size());
     return splitOnce(afterPrefix, '.', clipName, property);
 }
 
 int KeyParser::extractCollisionIndex(const std::string& key) {
-    // Erwartet z.B. "collision.box.3.width" → gibt 3 zurück
     std::string left, right;
     if (!splitOnce(key, '.', left, right)) return -1;  // "collision"
     if (!splitOnce(right, '.', left, right)) return -1; // "box"
@@ -121,7 +116,6 @@ uint32_t EnumConverter::parseMask(const std::string& maskString) {
     std::string token;
 
     while (std::getline(ss, token, '|')) {
-        // Whitespace entfernen
         token.erase(std::remove_if(token.begin(), token.end(), ::isspace), token.end());
         if (auto layer = magic_enum::enum_cast<CollisionLayer>(token)) {
             mask |= static_cast<uint32_t>(layer.value());

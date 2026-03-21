@@ -359,7 +359,10 @@ bool WorldBase::buildInstanceForEntity(
     }
 
     if (world.textures.has(entity)) {
-        instanceData.textureLayer = world.textures.get(entity).layerFromBase + world.textures.get(entity).baseLayer;
+        const auto &texComp = world.textures.get(entity);
+        int baseLayer    = TextureManager::getBaseLayerFromHandle(texComp.handle);
+        int layerFromBase = texComp.layerFromBase;
+        instanceData.textureLayer = baseLayer + layerFromBase;
     }
 
 
@@ -409,7 +412,7 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
         const int localFrameIndex = static_cast<int>(animState.currentTime * clip.framesPerSecond);
         const int layerFromBase = clip.startFrameIndex + localFrameIndex;
 
-        auto &texComp = ecs_datenbank.textures.get(entity);
+        auto texComp = ecs_datenbank.textures.get(entity);  // Kopie, kein &
         texComp.layerFromBase = layerFromBase;
         ecs_datenbank.textures.insert_or_assign(entity, texComp);
 
@@ -436,11 +439,12 @@ void WorldBase::loadChunk(int cx, int cz) {
 }
 
 void WorldBase::render(double deltaTime) {
+
+    MeshLibrary::handleMeshLoadRequest();
+    TextureManager::processPendingUploads();
+
     renderEntities(); // normale Szene
     renderHitBoxen();
-    MeshLibrary::handleMeshLoadRequest();
-    TextureManager::processPendingUploads();  // ← neu
-
 }
 
 void WorldBase::renderChunks() {
@@ -564,6 +568,11 @@ void WorldBase::renderEntities() {
             for (const auto &[texture_handle, instanceBucket]: textureBuckets) {
                 bool textureReady = texture_handle != -1 && TextureManager::isTextureReady(texture_handle);
 
+                bool useTexture = true;
+                if (!textureReady || texture_handle == -2) {
+                    useTexture = false;
+                }
+                std::cout << "TextureHandle: " << texture_handle << " TextureReady: " << textureReady << " TextureID: " << TextureManager::getTextureIDFromHandle(texture_handle) << std::endl;
                 shader.setBool("uUseTexture", textureReady);
 
                 if (textureReady) {
@@ -678,44 +687,38 @@ void WorldBase::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTim
 
     for (Entity entityId = 0; entityId < world.entityManager.entityCount(); ++entityId) {
         if (!world.entityManager.isAlive(entityId)) continue;
-
-
         if (!world.shader_key.has(entityId)) continue;
+
         if (!world.mesh_key.has(entityId)) {
             if (world.mesh_handle.has(entityId)) {
                 MeshHandle mesh_handle = world.mesh_handle.get(entityId);
-                if (!MeshLibrary::isMeshReady(mesh_handle)) continue;  // ← statt < 0 check
-
+                if (!MeshLibrary::isMeshReady(mesh_handle)) continue;
                 MeshID mesh_id = MeshLibrary::getMeshIDFromHandle(mesh_handle);
                 world.mesh_key.insert(entityId, Mesh_key{mesh_id});
             } else continue;
         }
-        if (!world.textures.has(entityId)) continue;
 
-        addEntityToSnapshot(world, entityId, writeSnapshot);
+        if (world.textures.has(entityId)) {
+            int textureHandle = resolveTextureId(world, entityId);
+            if (textureHandle == -1) continue;  // Textur noch nicht fertig
+            addEntityToSnapshot(world, entityId, writeSnapshot, textureHandle);
+        } else {
+            addEntityToSnapshot(world, entityId, writeSnapshot, -2);  // kein Textur-Skip
+        }
     }
 }
-
 // Haupt-Funktion (bleibt übersichtlich)
-bool WorldBase::addEntityToSnapshot(EcsDatenbank &world, Entity entityId, RenderSnapshot &writeSnapshot) {
-    // 1. Textur-ID ermitteln
-    int textureId = resolveTextureId(world, entityId);
-
-    // 2. Instance-Daten bauen
+bool WorldBase::addEntityToSnapshot(EcsDatenbank& world, Entity entityId,
+                                     RenderSnapshot& writeSnapshot, int textureId) {
+    // kein resolveTextureId mehr hier
     Instance3D instanceData{};
     instanceData.useTexture = 1;
-    if (!buildInstanceForEntity(entityId, instanceData, world)) {
-        return false;
-    }
+    if (!buildInstanceForEntity(entityId, instanceData, world)) return false;
 
-
-    // 3. Render-Keys holen
     ShaderType shaderId = world.shader_key.get(entityId).value;
-    MeshID meshId = world.mesh_key.get(entityId).value;
+    MeshID     meshId   = world.mesh_key.get(entityId).value;
 
-    // 4. In den passenden Bucket einsortieren
     insertIntoBucket(writeSnapshot, shaderId, meshId, textureId, instanceData);
-
     return true;
 }
 

@@ -4,28 +4,32 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "RessourceDebugger.h"
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ResourceLoader
 // ─────────────────────────────────────────────────────────────────────────────
 
 OptionsheetRessourses ResourceLoader::loadOptions(const std::string& filePath) const {
+    ResourceDebugger::record(ResourceKind::Option, filePath);
+
     StyleMap styleMap = loadAndValidateFile(filePath);
     return m_optionsParser.parse(styleMap);
 }
-
 StylesheetResourses ResourceLoader::loadStyle(const std::string& filePath) const {
+    ResourceDebugger::record(ResourceKind::Style, filePath);
+
     StyleMap styleMap = loadAndValidateFile(filePath);
-    std::cerr << "[loadStyle] " << filePath << " – " << styleMap.size() << " keys\n";
-    for (const auto& [k, v] : styleMap)
-        std::cerr << "  " << k << "\n";
+
     return m_styleParser.parse(styleMap);
 }
 
 SceneResources ResourceLoader::loadSzenen(const std::string& filePath) const {
+    ResourceDebugger::record(ResourceKind::Scene, filePath);
+
     StyleMap styleMap = loadAndValidateFile(filePath);
 
-    // Geschweifte Klammern verhindern Most Vexing Parse
     SceneParser         sceneParser{StyleValueReader{styleMap}};
     SceneEntitiesParser entitiesParser{styleMap};
 
@@ -33,6 +37,13 @@ SceneResources ResourceLoader::loadSzenen(const std::string& filePath) const {
     result.sceneName = sceneParser.parseSceneName();
     result.gravity   = sceneParser.parseGravity();
     result.entities  = entitiesParser.parse();
+
+    // Jede Entity in der Scene einzeln tracken
+    for (const auto& entity : result.entities) {
+        ResourceDebugger::record(ResourceKind::Entity,
+            result.sceneName + "/" + entity.entityName);
+    }
+
     return result;
 }
 
