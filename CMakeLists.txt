@@ -1,8 +1,16 @@
 cmake_minimum_required(VERSION 3.16)
 project(Game_Engine)
 
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# =========================================================
+# Third Party
+# =========================================================
+
+
+
 
 # -------- GLAD --------
 add_library(glad
@@ -35,9 +43,19 @@ target_include_directories(magic_enum INTERFACE
         lib/magic_enum
 )
 
+# -------- miniaudio --------
+# Kompiliert die Implementierung genau einmal in einer eigenen TU
+add_library(miniaudio STATIC
+        lib/audio/miniaudio_impl.cpp
+)
+target_include_directories(miniaudio PUBLIC
+        lib/audio
+)
+
 # -------- ImGui --------
 set(IMGUI_DIR lib/ImGUI/imgui-master)
-add_library(imgui
+
+add_library(imgui STATIC
         ${IMGUI_DIR}/imgui.cpp
         ${IMGUI_DIR}/imgui_draw.cpp
         ${IMGUI_DIR}/imgui_tables.cpp
@@ -46,11 +64,13 @@ add_library(imgui
         ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
         ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
 )
+
 target_include_directories(imgui PUBLIC
         ${IMGUI_DIR}
         ${IMGUI_DIR}/backends
 )
-target_link_libraries(imgui PUBLIC
+
+target_link_libraries(imgui
         glfw
         glad
         magic_enum
@@ -70,11 +90,7 @@ target_link_libraries(ffmpeg INTERFACE
         ${FFMPEG_DIR}/lib/swresample.lib
 )
 
-# -------- miniaudio (header only) --------
-add_library(miniaudio INTERFACE)
-target_include_directories(miniaudio INTERFACE
-        lib/miniaudio
-)
+
 
 # =========================================================
 # Engine (Library)
@@ -82,10 +98,10 @@ target_include_directories(miniaudio INTERFACE
 add_library(GameEngine
         # Core
         Engine/src/core/GameLoop.cpp
-        Engine/src/core/GameEngine.cpp
+
 
         # ECS
-        Engine/src/Resources/CreateEntity.cpp
+        Engine/src/Ecs/CreateEntity.cpp
         Engine/src/Ecs/EcsDatenbank.cpp
         Engine/src/Ecs/EntityLoader.cpp
         Engine/src/Ecs/EntityManager.cpp
@@ -104,21 +120,26 @@ add_library(GameEngine
         Engine/include/Resources/EntityRessourceLoader/Utility.cpp
         Engine/include/Resources/EntityRessourceLoader/Parsers.cpp
 
+        # Audio
+        Engine/src/Resources/audio/audio.cpp
+
+        #Video
+        Engine/src/Resources/video/Videoplayer.cpp
+
         # World
         Engine/src/world/Chunk.cpp
         Engine/src/world/WorldBase.cpp
-
-        # Video
-     #   Engine/src/Resources/VideoPlayer.cpp
 )
 
-target_include_directories(GameEngine PUBLIC
+target_include_directories(GameEngine
+        PUBLIC
         Engine/include
         Engine/src
 )
 
-target_link_libraries(GameEngine PUBLIC
-        glm
+target_link_libraries(GameEngine
+        PUBLIC
+        glm                  # Game braucht glm
         glfw
         glad
         imgui
@@ -145,18 +166,18 @@ target_link_libraries(Game
         GameEngine
 )
 
-# ===== Assets kopieren =====
+add_custom_command(TARGET Game POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${FFMPEG_DIR}/bin/avcodec-62.dll
+        ${FFMPEG_DIR}/bin/avformat-62.dll
+        ${FFMPEG_DIR}/bin/avutil-60.dll
+        ${FFMPEG_DIR}/bin/swscale-9.dll
+        ${FFMPEG_DIR}/bin/swresample-6.dll
+        $<TARGET_FILE_DIR:Game>
+)
+
 add_custom_command(TARGET Game POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:Game>/assets"
-        COMMENT "Copying assets"
-)
-
-# ===== FFmpeg DLLs kopieren =====
-add_custom_command(TARGET Game POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${FFMPEG_DIR}/bin"
-        "$<TARGET_FILE_DIR:Game>"
-        COMMENT "Copying FFmpeg DLLs"
 )

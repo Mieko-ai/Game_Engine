@@ -7,6 +7,7 @@
 #include "Resources/ImGUIManager.h"
 #include "Resources/TextureManager.h"
 #include "Resources/ShaderLibary.h"
+#include "Resources/video/Videoplayer.h"
 
 GameEngine::GameEngine(std::string windowName) : window(1000, 700, windowName){
     window.init();
@@ -61,6 +62,8 @@ void GameEngine::loop() {
             currentWorld->render(deltaTime);
         }
 
+        VideoPlayer::update((float) (deltaTime)); //Todo passenden ort für Videoplayer update finden
+        VideoPlayer::render(); //Todo passenden ort für videoplayer finden
         ImGUIManager::UpdateRenderFrame();
         window.swapBuffers();
         glfwPollEvents();
