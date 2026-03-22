@@ -39,7 +39,6 @@ void EntityLoader::commitToWorld(LoadResult result, EcsDatenbank &ecs_datenbank_
     if (result.pos.has_value()) {
         ecs_datenbank_ptr.transforms.get(entity).position = result.pos.value();
     }
-    std::cout << "TextureHandle: " << result.stylesheet_resources.texture_handle.value() << "\tTextureID: " << TextureManager::getTextureIDFromHandle(result.stylesheet_resources.texture_handle.value()) << std::endl;
 }
 
 void EntityLoader::loadEntityBlocking(LoadRequest request, EcsDatenbank &world_entities) {

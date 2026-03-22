@@ -572,7 +572,6 @@ void WorldBase::renderEntities() {
                 if (!textureReady || texture_handle == -2) {
                     useTexture = false;
                 }
-                std::cout << "TextureHandle: " << texture_handle << " TextureReady: " << textureReady << " TextureID: " << TextureManager::getTextureIDFromHandle(texture_handle) << std::endl;
                 shader.setBool("uUseTexture", textureReady);
 
                 if (textureReady) {

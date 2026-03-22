@@ -167,12 +167,6 @@ TextureHandle TextureParser::parse() const {
     if (auto fc   = m_reader.readInt   ("textureFrameCount")) tex.frameCount = *fc;
 
     validate(tex);
-    std::cerr << "Texturparameter! "
-              << "(Pfad='"  << tex.path       << "', "
-              << "Breite="  << tex.width      << ", "
-              << "Höhe="    << tex.height     << ", "
-              << "Frames="  << tex.frameCount << ")\n";
-    std::cout << "Texture Path: " << tex.path << std::endl;
     return TextureManager::enqueueLoadRequest(tex.path, tex.width, tex.height, tex.frameCount);
 }
 
