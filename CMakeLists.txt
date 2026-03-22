@@ -4,10 +4,6 @@ project(Game_Engine)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# =========================================================
-# Third Party
-# =========================================================
-
 # -------- GLAD --------
 add_library(glad
         lib/glad/src/glad.c
@@ -39,21 +35,8 @@ target_include_directories(magic_enum INTERFACE
         lib/magic_enum
 )
 
-# -------- libvpx (VP8/VP9 Video Codec) --------
-set(LIBVPX_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/lib/libvpx/include")
-set(LIBVPX_LIB_DIR "${CMAKE_SOURCE_DIR}/lib/libvpx/lib")
-set(LIBVPX_BIN_DIR "${CMAKE_SOURCE_DIR}/lib/libvpx/bin")
-
-# Finde die vpx library
-find_library(VPX_LIBRARY NAMES vpx PATHS ${LIBVPX_LIB_DIR} NO_DEFAULT_PATH REQUIRED)
-
-add_library(libvpx INTERFACE)
-target_include_directories(libvpx INTERFACE ${LIBVPX_INCLUDE_DIR})
-target_link_libraries(libvpx INTERFACE ${VPX_LIBRARY})
-
 # -------- ImGui --------
 set(IMGUI_DIR lib/ImGUI/imgui-master)
-
 add_library(imgui
         ${IMGUI_DIR}/imgui.cpp
         ${IMGUI_DIR}/imgui_draw.cpp
@@ -63,16 +46,34 @@ add_library(imgui
         ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
         ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
 )
-
 target_include_directories(imgui PUBLIC
         ${IMGUI_DIR}
         ${IMGUI_DIR}/backends
 )
-
-target_link_libraries(imgui
+target_link_libraries(imgui PUBLIC
         glfw
         glad
         magic_enum
+)
+
+# -------- FFmpeg --------
+set(FFMPEG_DIR "${CMAKE_SOURCE_DIR}/lib/ffmpeg")
+add_library(ffmpeg INTERFACE)
+target_include_directories(ffmpeg INTERFACE
+        ${FFMPEG_DIR}/include
+)
+target_link_libraries(ffmpeg INTERFACE
+        ${FFMPEG_DIR}/lib/avcodec.lib
+        ${FFMPEG_DIR}/lib/avformat.lib
+        ${FFMPEG_DIR}/lib/avutil.lib
+        ${FFMPEG_DIR}/lib/swscale.lib
+        ${FFMPEG_DIR}/lib/swresample.lib
+)
+
+# -------- miniaudio (header only) --------
+add_library(miniaudio INTERFACE)
+target_include_directories(miniaudio INTERFACE
+        lib/miniaudio
 )
 
 # =========================================================
@@ -81,6 +82,7 @@ target_link_libraries(imgui
 add_library(GameEngine
         # Core
         Engine/src/core/GameLoop.cpp
+        Engine/src/core/GameEngine.cpp
 
         # ECS
         Engine/src/Resources/CreateEntity.cpp
@@ -106,52 +108,44 @@ add_library(GameEngine
         Engine/src/world/Chunk.cpp
         Engine/src/world/WorldBase.cpp
 
-        # GameEngine
-        Engine/src/core/GameEngine.cpp
-        Engine/src/Ecs/TransformSparseSet.h
-        Engine/include/core/utilities.h
-
         # Video
-        lib/video/CutscenePlayer.cpp
-        Engine/include/Resources/EntityRessourceLoader/RessourceDebugger.h
+     #   Engine/src/Resources/VideoPlayer.cpp
 )
 
-target_include_directories(GameEngine
-        PUBLIC
+target_include_directories(GameEngine PUBLIC
         Engine/include
         Engine/src
-        lib/video
 )
 
-target_link_libraries(GameEngine
-        PUBLIC
+target_link_libraries(GameEngine PUBLIC
         glm
         glfw
         glad
         imgui
         stb
-        libvpx
         magic_enum
+        ffmpeg
+        miniaudio
         opengl32
 )
 
 # =========================================================
 # Game (Executable)
 # =========================================================
-
 add_executable(Game
         Game/Abilities.cpp
         Game/New2DTextWorld.cpp
         Game/Player.cpp
         Game/GrapplingHook.cpp
         Game/Game.cpp
+
 )
 
 target_link_libraries(Game
         GameEngine
 )
 
-# ===== Copy Assets =====
+# ===== Assets kopieren =====
 add_custom_command(TARGET Game POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets"
@@ -159,14 +153,10 @@ add_custom_command(TARGET Game POST_BUILD
         COMMENT "Copying assets"
 )
 
-# ===== Copy libvpx DLLs =====
-if(EXISTS ${LIBVPX_BIN_DIR})
-    add_custom_command(TARGET Game POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${LIBVPX_BIN_DIR}"
-            "$<TARGET_FILE_DIR:Game>"
-            COMMENT "Copying libvpx DLLs"
-    )
-else()
-    message(WARNING "libvpx bin directory not found: ${LIBVPX_BIN_DIR}")
-endif()
+# ===== FFmpeg DLLs kopieren =====
+add_custom_command(TARGET Game POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${FFMPEG_DIR}/bin"
+        "$<TARGET_FILE_DIR:Game>"
+        COMMENT "Copying FFmpeg DLLs"
+)

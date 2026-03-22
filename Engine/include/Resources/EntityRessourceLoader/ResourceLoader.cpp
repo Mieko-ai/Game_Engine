@@ -4,21 +4,17 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "RessourceDebugger.h"
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ResourceLoader
 // ─────────────────────────────────────────────────────────────────────────────
 
 OptionsheetRessourses ResourceLoader::loadOptions(const std::string& filePath) const {
-    ResourceDebugger::record(ResourceKind::Option, filePath);
 
     StyleMap styleMap = loadAndValidateFile(filePath);
     return m_optionsParser.parse(styleMap);
 }
 StylesheetResourses ResourceLoader::loadStyle(const std::string& filePath) const {
-    ResourceDebugger::record(ResourceKind::Style, filePath);
 
     StyleMap styleMap = loadAndValidateFile(filePath);
 
@@ -26,7 +22,6 @@ StylesheetResourses ResourceLoader::loadStyle(const std::string& filePath) const
 }
 
 SceneResources ResourceLoader::loadSzenen(const std::string& filePath) const {
-    ResourceDebugger::record(ResourceKind::Scene, filePath);
 
     StyleMap styleMap = loadAndValidateFile(filePath);
 
@@ -38,11 +33,6 @@ SceneResources ResourceLoader::loadSzenen(const std::string& filePath) const {
     result.gravity   = sceneParser.parseGravity();
     result.entities  = entitiesParser.parse();
 
-    // Jede Entity in der Scene einzeln tracken
-    for (const auto& entity : result.entities) {
-        ResourceDebugger::record(ResourceKind::Entity,
-            result.sceneName + "/" + entity.entityName);
-    }
 
     return result;
 }
@@ -57,7 +47,7 @@ StyleMap ResourceLoader::loadAndValidateFile(const std::string& filePath) const 
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  OptionsResourceParser
-// ─────────────────────────────────────────────────────────────────────────────
+// ──────────────────────────────────────────────────────────────   ───────────────
 
 OptionsheetRessourses OptionsResourceParser::parse(const StyleMap& styleMap) const {
     OptionsheetRessourses res;
