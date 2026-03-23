@@ -284,7 +284,7 @@ void WorldBase::update(float deltaTime) {
     addEntitiesToRenderSnapshot(ecs_datenbank, deltaTime);
 
     // physiks
- //   simulateGravity(ecs_datenbank, deltaTime);
+  //  simulateGravity(ecs_datenbank, deltaTime);
     collisionEvents(ecs_datenbank, deltaTime);
     wallCollision(ecs_datenbank);
 

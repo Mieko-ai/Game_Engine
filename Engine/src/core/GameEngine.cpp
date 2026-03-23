@@ -46,7 +46,6 @@ void GameEngine::renderLoop() {
 
 
 void GameEngine::stop() {
-    currentWorld->stop();
     window.terminate();
 }
 

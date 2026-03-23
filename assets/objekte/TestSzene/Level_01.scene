@@ -23,8 +23,8 @@ wall_02.rotation.z: 0;
 
 entity.2: wall_03;
 wall_03.option: assets/objekte/TestSzene/wall_03.option;
-wall_03.position.x: 6.5;
-wall_03.position.y: 17.5;
+wall_03.position.x: 0;
+wall_03.position.y: -15;
 wall_03.position.z: 0;
 wall_03.rotation.x: 0;
 wall_03.rotation.y: 0;

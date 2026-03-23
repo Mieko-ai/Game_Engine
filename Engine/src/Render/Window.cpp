@@ -69,7 +69,7 @@ bool Window::shouldClose() const {
 void Window::processInput() {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
         glfwSetWindowShouldClose(window, true);
-        std::cout << "debug" << std::endl;
+
     }
     glfwPollEvents();
 }

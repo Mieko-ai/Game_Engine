@@ -21,8 +21,8 @@ collision.mask: LAYER_WALL|LAYER_ENTITY|LAYER_PROJECTILE;
 collision.type: Solid;
 
 # Box-Collider (Index 0)
-collision.box.0.width: 1;
-collision.box.0.height: 2;
+collision.box.0.width: 12.75;
+collision.box.0.height: 9.5;
 collision.box.0.depth: 1;
 
 # Hitbox (Index 1)
