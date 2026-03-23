@@ -98,10 +98,11 @@ target_link_libraries(ffmpeg INTERFACE
 add_library(GameEngine
         # Core
         Engine/src/core/GameLoop.cpp
+        Engine/src/core/GameEngine.cpp
 
 
         # ECS
-        Engine/src/Ecs/CreateEntity.cpp
+        Engine/src/Resources/CreateEntity.cpp
         Engine/src/Ecs/EcsDatenbank.cpp
         Engine/src/Ecs/EntityLoader.cpp
         Engine/src/Ecs/EntityManager.cpp

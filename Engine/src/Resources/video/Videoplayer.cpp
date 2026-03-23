@@ -127,6 +127,8 @@ void VideoPlayer::stop() {
     m_state       = State::Idle;
 
     destroyOpenGL();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void VideoPlayer::setLoop(bool loop) {
@@ -191,16 +193,27 @@ void VideoPlayer::update(float deltaTime) {
 }
 
 void VideoPlayer::render() {
-    if (m_state == State::Idle)
-        return;
+    if (m_state == State::Idle) return;
 
-    // Schwarzer Bildschirm solange geladen wird
     if (m_state == State::Loading || m_textureID == 0) {
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         return;
     }
 
+    // State sichern
+    GLint prevProgram, prevVAO, prevTexture;
+    glGetIntegerv(GL_CURRENT_PROGRAM,      &prevProgram);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVAO);
+    GLint prevActiveTexture;
+    glGetIntegerv(GL_ACTIVE_TEXTURE,       &prevActiveTexture);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D,   &prevTexture);
+
+    GLboolean prevDepth  = glIsEnabled(GL_DEPTH_TEST);
+    GLboolean prevBlend  = glIsEnabled(GL_BLEND);
+
+    // --- Video rendern ---
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -210,19 +223,22 @@ void VideoPlayer::render() {
     glBindTexture(GL_TEXTURE_2D, m_textureID);
     glUniform1i(glGetUniformLocation(m_shaderID, "uTexture"), 0);
 
-    // Alpha für Fade-Out
     float alpha = 1.0f;
-    if (m_state == State::Finished) {
+    if (m_state == State::Finished)
         alpha = 1.0f - (float)(m_fadeOutTime / m_fadeOutDuration);
-    }
     glUniform1f(glGetUniformLocation(m_shaderID, "uAlpha"), alpha);
 
     glBindVertexArray(m_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glBindVertexArray(0);
 
-    glDisable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
+    // State wiederherstellen
+    glBindVertexArray(prevVAO);
+    glUseProgram(prevProgram);
+    glBindTexture(GL_TEXTURE_2D, prevTexture);
+    glActiveTexture(prevActiveTexture);
+
+    if (prevDepth) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+    if (prevBlend) glEnable(GL_BLEND);      else glDisable(GL_BLEND);
 }
 
 bool VideoPlayer::isFinished() {

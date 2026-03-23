@@ -146,24 +146,6 @@ void New2DTextWorld::setUpWorld() {
 
 }
 
-
-void New2DTextWorld::grabblingHookLineTest() {
-    Entity playerEntity = player.player_entity();
-
-    glm::vec3 playerPosition = ecs_datenbank.transforms.get(playerEntity).position;
-    glm::vec3 targetPosition = playerPosition + glm::vec3(20.f, 20.f,0);
-
-    //   globalLineVerticesSnapshotContent.lineVertices.push_back(playerPosition);
-    //   globalLineVerticesSnapshotContent.lineVertices.push_back(targetPosition);
-
-    glm::vec3 startPoint = playerPosition;
-    glm::vec3 endPoint = targetPosition;
-
-    //cubicBezierDrawPoints(startPoint, endPoint);
-    glm::vec3 offset = glm::vec3(-2, 0, 0);
-  //  cubicBezierDrawPoints(startPoint + offset, endPoint - offset);
-}
-
 void New2DTextWorld::update(float deltaTime) {
     previousPlayerPosition = ecs_datenbank.transforms.get(player.player_entity()).position;
     //  simulate(world, deltaTime);
@@ -177,7 +159,6 @@ void New2DTextWorld::update(float deltaTime) {
     for (const auto& ability : player.abilities1()) {
         ability->updateAbility(deltaTime, stagingRenderSnapshot);
     }
-    grabblingHookLineTest();
 
     WorldBase::update(deltaTime);
 }
