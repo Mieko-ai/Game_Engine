@@ -1,5 +1,8 @@
 #pragma once
 #include <string>
+#include <variant>
+#include <vector>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 #include "../../Engine/src/Ecs/EntityManager.h"
@@ -178,6 +181,43 @@ namespace ecs {
         float currentTime = 0.0f;        // Sekunden seit Start der Animation
     };
 
+
+    // ─────────────────────────────────────────────────────────────────────────
+    //  Behavior-Komponenten
+    // ─────────────────────────────────────────────────────────────────────────
+
+    enum class BehaviorType { None, Patrol, Interactable, EventListener, Chase };
+
+    struct PatrolBehavior {
+        float speed    = 1.0f;
+        float waitTime = 0.0f;
+        bool  loop     = true;
+        std::vector<glm::vec2> waypoints;
+    };
+
+    struct InteractableBehavior {
+        float       radius    = 2.0f;
+        std::string prompt;
+        std::string onInteract;
+    };
+
+    struct EventListenerBehavior {
+        std::string listenFor;
+        std::string onReceive;
+    };
+
+    struct ChaseBehavior {
+        float speed        = 3.0f;
+        float range        = 10.0f;
+        float stopDistance = 1.0f;
+    };
+
+    using BehaviorData = std::variant<PatrolBehavior, InteractableBehavior, EventListenerBehavior, ChaseBehavior>;
+
+    struct BehaviorComponent {
+        BehaviorType type = BehaviorType::None;
+        BehaviorData data;
+    };
 
     /*
         // --- Beispiel-Key für Mesh-Deduplikation ---

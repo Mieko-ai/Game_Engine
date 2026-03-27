@@ -33,7 +33,8 @@ struct StylesheetResourses {
     glm::vec3 scale = glm::vec3(1.0f);
     bool useTexture = false;
     std::optional<TextureHandle> texture_handle;
-    std::optional<ecs::AnimationSet> animationSet;
+    std::optional<ecs::AnimationSet>      animationSet;
+    std::optional<ecs::BehaviorComponent> behavior;
 
     void applyToDatabase(Entity entity, ecs::EcsDatenbank &database) const {
         addToSparseSetIfPresent(database.shader_key, entity, shaderID); // ShaderType  -> ShaderId
@@ -42,6 +43,7 @@ struct StylesheetResourses {
         addToSparseSetIfPresent(database.group, entity, group); // string -> Group
         addToSparseSetIfPresent(database.nameTag, entity, name); // string -> NameTag
         addToSparseSetIfPresent(database.mesh_handle, entity, mesh_handle);
+        addToSparseSetIfPresent(database.behaviors,   entity, behavior);
         database.transforms.set(entity).scale *= scale;
 
         if (useTexture && texture_handle.has_value()) {

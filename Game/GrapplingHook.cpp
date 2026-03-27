@@ -25,7 +25,7 @@ GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDaten
                                            Rigidbody::Static()
               );
 */
-    CreateEntity::loadEntity_Option(hookHead, "assets/objekte/pfeil.option", glm::vec3(0));
+  //  CreateEntity::loadEntity_Option(hookHead, "assets/objekte/pfeil.option", glm::vec3(0));
 
 }
 
@@ -48,6 +48,10 @@ void GrapplingHook::checkHookHeadCollision() {
 }
 
 void GrapplingHook::useAbility() {
+    if (targetEntity == nullptr) {
+        return; // kein Target → Ability nicht ausführen
+    }
+
     hookTarget = *targetEntity;
     if (isAbilityActive) return;
 
@@ -109,13 +113,21 @@ void GrapplingHook::updateMeshVertex(float delta_time, RenderSnapshot &renderSna
 }
 
 void GrapplingHook::updateAbility(float deltaTime, RenderSnapshot &renderSnapShot) {
+
+    if (targetEntity == nullptr) {
+        return; // kein Target → Ability nicht ausführen
+    }
     grappleLogic(deltaTime);
     updateMeshVertex(deltaTime, renderSnapShot);
 }
 
 void GrapplingHook::grappleLogic(float deltaTime) {
-    if (!isAbilityActive) return;
 
+    if (!isAbilityActive) return;
+    if (!ecs_datenbank_->transforms.has(hookTarget)) {
+        cancel();
+        return;
+    }
     glm::vec3 playerPos = ecs_datenbank_->transforms.getWorldTransformation(*player).position;
     glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
     glm::vec3 topPos = ecs_datenbank_->transforms.getWorldTransformation(hookHead).position;

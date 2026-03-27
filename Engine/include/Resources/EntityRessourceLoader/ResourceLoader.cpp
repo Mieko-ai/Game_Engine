@@ -96,6 +96,7 @@ StylesheetResourses StyleResourceParser::parse(const StyleMap& styleMap) const {
     res.animationSet   = parseAnimation (styleMap);
     res.useTexture     = parseUseTexture(styleMap);
     res.group          = parseGroup     (styleMap);
+    res.behavior       = parseBehavior  (styleMap);
     return res;
 }
 
@@ -131,4 +132,8 @@ bool StyleResourceParser::parseUseTexture(const StyleMap& styleMap) const {
 std::string StyleResourceParser::parseGroup(const StyleMap& styleMap) const {
     StyleValueReader reader(styleMap);
     return reader.readString("group").value_or("");
+}
+
+std::optional<ecs::BehaviorComponent> StyleResourceParser::parseBehavior(const StyleMap& styleMap) const {
+    return BehaviorParser(StyleValueReader(styleMap)).parse();
 }

@@ -40,6 +40,8 @@ namespace ecs {
         SparseSet<CollisionBody> colliders;
         SparseSet<Rigidbody> rigidbodies;
 
+        SparseSet<BehaviorComponent> behaviors;
+
         //Todo soundSet
         //TOdo ParticleEffect – falls VFX vorgesehen
         EntityManager entityManager = EntityManager();

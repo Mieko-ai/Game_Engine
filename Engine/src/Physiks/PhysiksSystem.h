@@ -1,113 +1,170 @@
 //
-// Created by Konstantin on 15.12.2025.
+// PhysiksSystem.h
 //
 
 #ifndef GAME_ENVIROMENT_PHYSIKS_H
 #define GAME_ENVIROMENT_PHYSIKS_H
+
 #include "ecs/EcsComponents.h"
 #include "ecs/EcsDatenbank.h"
+#include <algorithm>
 
+static const glm::vec3 GRAVITY_VEC(0.0f, -100.0f, 0.0f);
+static const float FALL_GRAVITY_MULTIPLIER = 4.0f; // Schnelleres Fallen als Steigen
+static const float MAX_FALL_SPEED          = -600.0f; // Begrenzt maximale Fallgeschwindigkeit (CCD-Sicherheit)
 
-const glm::vec3 gravity(0.0f, -150.0f, 0.0f);
-const float fallGravityMultiplier = 2.0f;
-const float maxFallSpeed = -50.0f;
+// ─────────────────────────────────────────────────────────────
+//  CCD: Sweep-Test nach unten
+//  Berechnet die maximale sichere Y-Bewegung beim Fallen,
+//  um Tunneling durch Solid-Kollider zu verhindern.
+// ─────────────────────────────────────────────────────────────
+static float sweepDownward(EcsDatenbank &world, Entity entityId, float moveDeltaY) {
+    if (moveDeltaY >= 0.0f) return moveDeltaY;
+    if (!world.colliders.has(entityId)) return moveDeltaY;
 
-    void addGravityToEntity(EcsDatenbank &world, float deltaTime, Entity entityId) {
-        // --- Früh validieren, aber nicht return/continue ---
-        Rigidbody *rigidbody = world.rigidbodies.try_get(entityId, "19");
-        if (!rigidbody) return;;
-        if (!world.transforms.has(entityId)) return;;
-        Transformation *transform = world.transforms.try_get(entityId, "3");
-        if (!rigidbody->useGravity) return;;
+    const CollisionBody &myCollider = world.colliders.get(entityId);
+    if (myCollider.boxes.empty()) return moveDeltaY;
 
-        //rigidbody->velocity.y = std::max(rigidbody->velocity.y, maxFallSpeed);
-        if (rigidbody->velocity.y < 0.0f) {
-            rigidbody->velocity.y += gravity.y * (fallGravityMultiplier - 1.0f) * deltaTime;
-        } else {
-            rigidbody->velocity += gravity * deltaTime;
-        }
+    const Box &myBox = myCollider.boxes[0];
+    const Transformation &myTr = world.transforms.get(entityId);
 
-        transform->position += rigidbody->velocity * deltaTime;
-    }
+    float myHalfX  = myBox.length.x * 0.5f;
+    float myBottom = myTr.position.y + myBox.offset.y - myBox.length.y * 0.5f;
+    float myCenterX = myTr.position.x + myBox.offset.x;
 
-    inline void simulateGravity(EcsDatenbank &world, float deltaTime) {
-        if (deltaTime <= 0.0f) return;
-        // Snapshot NUR der Entity-IDs (klein, stabil)
-        std::vector<Entity> entityHasData = world.rigidbodies.entities();
-        // by value (Kopie der IDs)
-        if (!entityHasData.size()) return;
-        //std::cout << "hi: " << entityHasData.size() << std::endl;
-        // Wichtig: Ab hier darf niemand ecsWorld.rigidbodies mutieren!
-        for (Entity entityId: entityHasData) {
-            addGravityToEntity(world, deltaTime, entityId);
-        }
-    }
+    float safeDelta = moveDeltaY; // negativer Wert: maximaler (betragsmäßig kleinster) sicherer Schritt
 
+    for (Entity solidId : world.colliders.entities()) {
+        if (solidId == entityId) continue;
 
-    inline void onEnterSolidPushEntityOut(EcsDatenbank &ecs_datenbank,Entity solidEntity, Entity hitboxEntity, glm::vec3 normal, float penetration) {
+        const CollisionBody &solid = world.colliders.get(solidId);
+        if (solid.colliderType != ColliderType::Solid) continue;
 
-        // Korrigiere das BEWEGTE (Hitbox-)Entity, nicht das Solid
-        if (!ecs_datenbank.transforms.has(hitboxEntity)) return;
-        auto &transform = ecs_datenbank.transforms.get(hitboxEntity);
+        // Layer/Mask Kompatibilität prüfen
+        bool compatible = (myCollider.mask & solid.layer) != 0 && (solid.mask & myCollider.layer) != 0;
+        if (!compatible) continue;
 
-        // Rigidbody optional behandeln (Hitbox kann sich bewegen, Solid oft nicht)
-        if (ecs_datenbank.rigidbodies.has(hitboxEntity)) {
-            auto &rigidbody = ecs_datenbank.rigidbodies.get(hitboxEntity);
+        if (!world.transforms.has(solidId)) continue;
+        const Transformation &solidTr = world.transforms.get(solidId);
 
-            // Position rausdrücken (Normale zeigt von Solid -> Hitbox)
-            const float slop = 0.001f;
-            const float percent = 1.0f; // ggf. 0.8f zur Jitter-Reduktion
-            float correction = std::max(penetration - slop, 0.0f) * percent;
-            transform.position += normal * correction;
+        for (const Box &solidBox : solid.boxes) {
+            float solidHalfX = solidBox.length.x * 0.5f;
+            float solidCenterX = solidTr.position.x + solidBox.offset.x;
+            float solidTop = solidTr.position.y + solidBox.offset.y + solidBox.length.y * 0.5f;
 
-            // Geschwindigkeit in Normalenrichtung stoppen, nur wenn hineinbewegt
-            float velocityAlongNormal = glm::dot(rigidbody.velocity, normal);
-            if (velocityAlongNormal < 0.0f) {
-                rigidbody.velocity -= velocityAlongNormal * normal;
+            // Kein horizontales Overlap → Solid ist seitlich weg
+            if (std::abs(myCenterX - solidCenterX) >= myHalfX + solidHalfX) continue;
+
+            // Solid muss unterhalb des Spieler-Bodens liegen (noch nicht eingetaucht)
+            if (solidTop >= myBottom) continue;
+
+            // Würde die Bewegung den Solid-Top unterschreiten? → Begrenzen
+            if (myBottom + moveDeltaY < solidTop) {
+                float limitedDelta = solidTop - myBottom; // exakt auf Solid-Oberkante setzen (≤ 0)
+                safeDelta = std::max(safeDelta, limitedDelta);
             }
-
-            // Auf den Boden prüfen (Normale zeigt nach oben)
-            if (normal.y > 0.5f) { // grob nach oben
-                rigidbody.isGrounded = true;
-            }
-        } else {
-            // Falls kein Rigidbody: zumindest rausdrücken
-            const float slop = 0.001f;
-            const float percent = 1.0f;
-            float correction = std::max(penetration - slop, 0.0f) * percent;
-            transform.position += normal * correction;
         }
     }
 
-    inline void wallCollision(EcsDatenbank &ecs_data) {
-        for (CollisionEvent &collisionEvent: ecs_data.CollisionEvents_Array) {
-            Entity entityA = collisionEvent.entityA;
-            Entity entityB = collisionEvent.entityB;
+    return safeDelta;
+}
 
-            if (!ecs_data.colliders.has(entityA) || !ecs_data.colliders.has(entityB)) continue;
+// ─────────────────────────────────────────────────────────────
+//  Schwerkraft
+// ─────────────────────────────────────────────────────────────
+inline void addGravityToEntity(EcsDatenbank &world, float deltaTime, Entity entityId) {
+    Rigidbody *rb = world.rigidbodies.try_get(entityId, "rigidbody");
+    if (!rb || !rb->useGravity) return;
+    Transformation *tr = world.transforms.try_get(entityId, "transform");
+    if (!tr) return;
 
-            const CollisionBody &colliderA = ecs_data.colliders.get(entityA);
-            const CollisionBody &colliderB = ecs_data.colliders.get(entityB);
+    // Basis-Schwerkraft immer anwenden
+    rb->velocity += GRAVITY_VEC * deltaTime;
 
-            Entity solidEntity;
-            Entity hitboxEntity;
-            glm::vec3 localNormal = collisionEvent.normal; // nicht das Event mutieren!
+    // Beim Fallen zusätzliche Schwerkraft (schnelleres Fallen als Steigen)
+    if (rb->velocity.y < 0.0f)
+        rb->velocity.y += GRAVITY_VEC.y * (FALL_GRAVITY_MULTIPLIER - 1.0f) * deltaTime;
 
-            if (colliderA.colliderType == ColliderType::Solid && colliderB.colliderType == ColliderType::Hitbox) {
-                solidEntity = entityA;
-                hitboxEntity = entityB;
-                // Normale soll von Solid -> Hitbox zeigen.
-                // Wenn die Kollisionsberechnung eine Normale von Hitbox -> Solid liefert, invertieren:
-                localNormal = -localNormal;
-            } else if (colliderA.colliderType == ColliderType::Hitbox && colliderB.colliderType == ColliderType::Solid) {
-                solidEntity = entityB;
-                hitboxEntity = entityA;
-                // Hier zeigt localNormal bereits (Solid -> Hitbox) falls die Berechnung (A->B) war.
-                // Bei Bedarf ggf. prüfen und invertieren.
-            } else continue; // falsche Kombination
+    // Maximale Fallgeschwindigkeit begrenzen
+    rb->velocity.y = std::max(rb->velocity.y, MAX_FALL_SPEED);
 
-            onEnterSolidPushEntityOut(ecs_data, solidEntity, hitboxEntity, localNormal, collisionEvent.penetration);
+    // CCD: Fallbewegung gegen Solids testen, bevor Position aktualisiert wird
+    glm::vec3 movement = rb->velocity * deltaTime;
+    if (movement.y < 0.0f) {
+        float safeY = sweepDownward(world, entityId, movement.y);
+        if (safeY > movement.y) {
+            // CCD hat Bewegung begrenzt: Velocity entlang Y stoppen
+            rb->velocity.y = 0.0f;
+            rb->isGrounded = true;
+            movement.y = safeY;
         }
     }
 
-#endif //GAME_ENVIROMENT_PHYSIKS_H
+    tr->position += movement;
+}
+
+inline void simulateGravity(EcsDatenbank &world, float deltaTime) {
+    if (deltaTime <= 0.0f) return;
+    for (Entity entityId : world.rigidbodies.entities())
+        addGravityToEntity(world, deltaTime, entityId);
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Kollisionsauflösung: Hitbox aus Solid herausschieben
+// ─────────────────────────────────────────────────────────────
+inline void onEnterSolidPushEntityOut(EcsDatenbank &ecs, Entity solidEntity, Entity hitboxEntity,
+                                       glm::vec3 normal, float penetration) {
+    if (!ecs.transforms.has(hitboxEntity)) return;
+    auto &transform = ecs.transforms.get(hitboxEntity);
+
+    const float slop = 0.001f;
+    float correction = std::max(penetration - slop, 0.0f); // 100% Korrektur
+
+    transform.position += normal * correction;
+
+    if (ecs.rigidbodies.has(hitboxEntity)) {
+        auto &rb = ecs.rigidbodies.get(hitboxEntity);
+        float vDotN = glm::dot(rb.velocity, normal);
+
+        // Velocity-Komponente entlang Normal stoppen (verhindert Wiedereintreten)
+        if (vDotN < 0.0f)
+            rb.velocity -= vDotN * normal;
+
+        if (normal.y > 0.5f)
+            rb.isGrounded = true;
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Wand-Kollision: alle Collision Events auflösen
+// ─────────────────────────────────────────────────────────────
+inline void wallCollision(EcsDatenbank &ecs_data) {
+    // isGrounded vor jeder Auflösung zurücksetzen
+    for (Entity e : ecs_data.rigidbodies.entities())
+        ecs_data.rigidbodies.get(e).isGrounded = false;
+
+    for (CollisionEvent &ev : ecs_data.CollisionEvents_Array) {
+        if (!ecs_data.colliders.has(ev.entityA) || !ecs_data.colliders.has(ev.entityB)) continue;
+
+        const CollisionBody &ca = ecs_data.colliders.get(ev.entityA);
+        const CollisionBody &cb = ecs_data.colliders.get(ev.entityB);
+
+        Entity solidEntity, hitboxEntity;
+        if      (ca.colliderType == ColliderType::Solid   && cb.colliderType == ColliderType::Hitbox) { solidEntity = ev.entityA; hitboxEntity = ev.entityB; }
+        else if (ca.colliderType == ColliderType::Hitbox  && cb.colliderType == ColliderType::Solid)  { solidEntity = ev.entityB; hitboxEntity = ev.entityA; }
+        else continue;
+
+        if (!ecs_data.transforms.has(hitboxEntity) || !ecs_data.transforms.has(solidEntity)) continue;
+
+        // Normale immer von Solid → Hitbox ausrichten
+        glm::vec3 normal = ev.normal;
+        glm::vec3 dir = ecs_data.transforms.get(hitboxEntity).position
+                      - ecs_data.transforms.get(solidEntity).position;
+        if (glm::dot(dir, normal) < 0.0f)
+            normal = -normal;
+
+        onEnterSolidPushEntityOut(ecs_data, solidEntity, hitboxEntity, normal, ev.penetration);
+    }
+}
+
+#endif // GAME_ENVIROMENT_PHYSIKS_H

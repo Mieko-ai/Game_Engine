@@ -279,14 +279,16 @@ void WorldBase::update(float deltaTime) {
     lineVerticesSnapShot.buildSnapshot(globalLineVerticesSnapshotContent);
     globalLineVerticesSnapshotContent.lineVertices.clear();
 
+    // physiks
+    simulateGravity(ecs_datenbank, deltaTime);
+    collisionEvents(ecs_datenbank, deltaTime);
+    wallCollision(ecs_datenbank);
+
+
     // für den Render daten übergabe
     updateAllAnimationsAndApply(deltaTime);
     addEntitiesToRenderSnapshot(ecs_datenbank, deltaTime);
 
-    // physiks
-  //  simulateGravity(ecs_datenbank, deltaTime);
-    collisionEvents(ecs_datenbank, deltaTime);
-    wallCollision(ecs_datenbank);
 
     renderSnapShot.buildSnapshot(stagingRenderSnapshot);
     stagingRenderSnapshot.shaderBuckets.clear();

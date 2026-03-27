@@ -39,6 +39,7 @@ private:
     ecs::AnimationSet parseAnimation  (const StyleMap& styleMap) const;
     bool              parseUseTexture (const StyleMap& styleMap) const;
     std::string       parseGroup      (const StyleMap& styleMap) const;
+    std::optional<ecs::BehaviorComponent> parseBehavior(const StyleMap& styleMap) const;
 };
 
 

@@ -121,6 +121,18 @@ private:
 };
 
 
+class BehaviorParser {
+public:
+    explicit BehaviorParser(StyleValueReader reader);
+    std::optional<ecs::BehaviorComponent> parse() const;
+
+private:
+    std::vector<glm::vec2> parseWaypoints() const;
+
+    StyleValueReader m_reader;
+};
+
+
 // ─── Scene-Seite ─────────────────────────────────────────────────────────────
 
 class SceneParser {

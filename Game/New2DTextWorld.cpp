@@ -40,20 +40,16 @@ New2DTextWorld::New2DTextWorld(Window &window)
     Entity newObj = player.player_entity();
     CreateEntity::loadEntity_Option(player.player_entity(), "assets/objekte/player.option", glm::vec3(0));
     forceLoad();
-    ecs_datenbank.rigidbodies.insert(player.player_entity(), Rigidbody::Static());
-    std::cout << "has transform: " << ecs_datenbank.transforms.has(newObj) << "\n";
-    std::cout << "has shader:    " << ecs_datenbank.shader_key.has(newObj) << "\n";
+  //  ecs_datenbank.rigidbodies.insert(player.player_entity(), Rigidbody::Static());
+  //  std::cout << "collision width: " << ecs_datenbank.colliders.get(newObj).boxes.at(0).length.x << "\n";
 }
 
 
 void New2DTextWorld::setUpWorld() {
     WorldBase::setUpWorld();
-    EntityLoader enty_loader;
-    LoadRequest req;
-
 
     camera.setFollowEntity(player.player_entity_ptr());
-
+/*
     for (int i = 0; i < 5; ++i) {
         glm::vec3 pos = glm::vec3(0);
         int attempts = 0;
@@ -66,18 +62,17 @@ void New2DTextWorld::setUpWorld() {
         }
 
         auto newObj = ecs_datenbank.entityManager.createEntity();
-    /*    CreateEntity::loadEntity_Option(newObj,
-                                               ecs_datenbank,
-                                               "assets/objekte/smily.style",
-                                               pos,
-                                               Rigidbody::Static(),
-                                               CollisionBody{
-                                                   LAYER_ENTITY, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
-                                                   ColliderType::Hitbox
-                                               },
-                                               Sphere{2, glm::vec3(0)}
-        );
-        */
+        /*    CreateEntity::loadEntity_Option(newObj,
+                                                   ecs_datenbank,
+                                                   "assets/objekte/smily.style",
+                                                   pos,
+                                                   Rigidbody::Static(),
+                                                   CollisionBody{
+                                                       LAYER_ENTITY, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
+                                                       ColliderType::Hitbox
+                                                   },
+                                                   Sphere{2, glm::vec3(0)}
+            );
         CreateEntity::loadEntity_Option(newObj, "assets/objekte/smily.option", pos);
         forceLoad();
         std::cout << "Smily: " << newObj << "\n";
@@ -87,23 +82,22 @@ void New2DTextWorld::setUpWorld() {
 
     Entity e = entities[0];
     ecs_datenbank.transforms.get(e).scale = glm::vec3(1);
-  //  ecs_datenbank.parents.insert(e, {player.player_entity()});
+    //  ecs_datenbank.parents.insert(e, {player.player_entity()});
 
     ecs_datenbank.shader_key.set(e) = ShaderId{ShaderType::GLOWING_2D_SHADER};
     {
         auto newObj = ecs_datenbank.entityManager.createEntity();
- /*       CreateEntity::loadEntity_Option(newObj,
-                                               ecs_datenbank,
-                                               "assets/objekte/dirt.style",
-                                               glm::vec3(0, -20, 0),
-                                               Rigidbody::Static(),
-                                               CollisionBody{
-                                                   LAYER_WALL, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
-                                                   ColliderType::Solid
-                                               },
-                                               Box{glm::vec3(5), glm::vec3(0, 0, 0)}
-        );
-        */
+        /*       CreateEntity::loadEntity_Option(newObj,
+                                                      ecs_datenbank,
+                                                      "assets/objekte/dirt.style",
+                                                      glm::vec3(0, -20, 0),
+                                                      Rigidbody::Static(),
+                                                      CollisionBody{
+                                                          LAYER_WALL, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
+                                                          ColliderType::Solid
+                                                      },
+                                                      Box{glm::vec3(5), glm::vec3(0, 0, 0)}
+               );
         CreateEntity::loadEntity_Option(newObj, "assets/objekte/dirt.option", glm::vec3(0));
         forceLoad();
 
@@ -111,16 +105,16 @@ void New2DTextWorld::setUpWorld() {
     }
     {
         auto newObj = ecs_datenbank.entityManager.createEntity();
-     /*   CreateEntity::loadEntity_Option(newObj, ecs_datenbank, "assets/objekte/dirt.style", glm::vec3(5, -15, 0),
-                                               Rigidbody::Static(),
-                                               CollisionBody{
-                                                   LAYER_WALL, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
-                                                   ColliderType::Solid
-                                               },
-                                               Box{glm::vec3(5), glm::vec3(0, 0, 0)}
-        );
+        /*   CreateEntity::loadEntity_Option(newObj, ecs_datenbank, "assets/objekte/dirt.style", glm::vec3(5, -15, 0),
+                                                  Rigidbody::Static(),
+                                                  CollisionBody{
+                                                      LAYER_WALL, LAYER_PLAYER | LAYER_PROJECTILE | LAYER_ENTITY,
+                                                      ColliderType::Solid
+                                                  },
+                                                  Box{glm::vec3(5), glm::vec3(0, 0, 0)}
+           );
 
-        */
+
         CreateEntity::loadEntity_Option(newObj, "assets/objekte/dirt.option", glm::vec3(0));
         forceLoad();
 
@@ -129,9 +123,9 @@ void New2DTextWorld::setUpWorld() {
 
 
 
+
     player.set_taget_entiy(entities[0]);
-
-
+*/
   /*  ResourceLoader loader;
     SceneResources scene = loader.loadSzenen("assets/objekte/Level_01.scene");
 
@@ -139,9 +133,11 @@ void New2DTextWorld::setUpWorld() {
     std::cout << "Gravity: " << scene.gravity.y << "\n";
     std::cout << "Entity Count: " << scene.entities.size() << "\n";
 */
-    CreateEntity::loadScene("assets/objekte/TestSzene/Level_01.scene");
+//    CreateEntity::loadScene("assets/objekte/TestSzene/Level_01.scene");
+//    forceLoad();
+    Entity enty = ecs_datenbank.entityManager.createEntity();
+    CreateEntity::loadEntity_Option(enty, "assets/objekte/TestSzene/wall_01.option", glm::vec3(0,-30,0));
     forceLoad();
-
 
 
 }
@@ -155,24 +151,26 @@ void New2DTextWorld::update(float deltaTime) {
     changeTarget();
 
     camera.update(deltaTime, inputManager, ecs_datenbank);
-
+/*
     for (const auto& ability : player.abilities1()) {
         ability->updateAbility(deltaTime, stagingRenderSnapshot);
     }
-
+*/
     WorldBase::update(deltaTime);
 }
 
 void New2DTextWorld::render(double deltaTime) {
     WorldBase::render(deltaTime);
-
+/*
     for (const auto& ability : player.abilities1()) {
         ability->build_render_data(deltaTime);
-    }
+    }*/
+
 }
 
 
 void New2DTextWorld::changeTarget() {
+    if (entities.size() == 0) return;
     if (inputManager.inputTriggered(GLFW_KEY_LEFT, GLFW_GAMEPAD_BUTTON_DPAD_LEFT)) {
         ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
         targetEntity--;

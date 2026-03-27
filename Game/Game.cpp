@@ -39,11 +39,10 @@ int main(int argc, char *argv[]) {
 
 
     SoundID bgm = audio::load_sound("assets/audio/title_screen.wav");
-    printf("load_sound ID: %u (INVALID=%u)\n", bgm, INVALID_SOUND_ID);
-
   //  bool played = audio::play_sound(bgm, true);
   //  printf("play_sound: %s\n", played ? "OK" : "FEHLER");
-    VideoPlayer::queue({"assets/video/helloFFmpeg.av1"}, false);
+
+    VideoPlayer::queue({"assets/video/Mieko-Intro.av1"}, false);
  //   VideoPlayer::play();
 
     world->startUpdateLoop();

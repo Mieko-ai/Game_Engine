@@ -18,7 +18,6 @@ Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :worl
 
 
     abilities.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));
-    std::cout << "Player: " << playerEntity << "\n";
 
 }
 
@@ -32,8 +31,9 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
 
 
-    if (inputManager.inputSprintTriggered()) {
-        rigidbody.velocity.y = 40.0f;
+    if (rigidbody.isGrounded && inputManager.inputJumpTriggered()) {
+        rigidbody.velocity.y = 60.0f;
+
     }
 
     if (inputManager.inputAbility01Triggered()) {
@@ -52,13 +52,7 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
     glm::vec2 movementDirection = inputManager.getDirectionalInput();
 
-    if (true) { // todo rigidbody.isGrounded
-        if (inputManager.inputJumpTriggered() && input) {
-         //   rigidbody.velocity += jumpforce;
-            transform.position = glm::vec3(0);
-            std::cout << "hi";
-        }
-    }
+
 
     if (inputManager.inputSprintTriggered() && input) {
         speed = 1.0f;

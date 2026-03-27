@@ -13,19 +13,13 @@ scale.z: 1;
 # Rigidbody
 rigidbody.mass: 0;
 rigidbody.useGravity: true;
-rigidbody.static: true;
 
 # Collision
-collision.layer: Hitbox;
+collision.layer: LAYER_PLAYER;
 collision.mask: LAYER_WALL|LAYER_ENTITY|LAYER_PROJECTILE;
-collision.type: Solid;
+collision.type: Hitbox;
 
 # Box-Collider (Index 0)
-collision.box.0.width: 12.75;
-collision.box.0.height: 9.5;
-collision.box.0.depth: 1;
-
-# Hitbox (Index 1)
-collision.box.1.width: 0.8;
-collision.box.1.height: 1.8;
-collision.box.1.depth: 0.8;
+collision.box.0.width: 8;
+collision.box.0.height: 8;
+collision.box.0.depth: 8;

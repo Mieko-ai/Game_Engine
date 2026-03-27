@@ -1,120 +1,127 @@
 #pragma once
-
-#include <string>
 #include <vector>
-#include <functional>
+#include <string>
 #include <thread>
 #include <mutex>
-#include <atomic>
 #include <condition_variable>
+#include <atomic>
+#include <functional>
 
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
 #include <libswscale/swscale.h>
-#include <libswresample/swresample.h>
 }
 
 class VideoPlayer {
 public:
-
-    // ── Lifecycle ──────────────────────────────────────────────────────────
-    VideoPlayer()                              = delete;
-    ~VideoPlayer()                             = delete;
-    VideoPlayer(const VideoPlayer&)            = delete;
-    VideoPlayer& operator=(const VideoPlayer&) = delete;
-
-    // ── Public Interface ───────────────────────────────────────────────────
-
-    // Neue Queue starten — ersetzt vorherige
-    static void queue(const std::vector<std::string>& filepaths, bool loop = false);
-
-    // Einzelnes Video hinten anhängen (auch während Wiedergabe)
-    static void queueAdd(const std::string& filepath);
-
-    static void play();
-    static void stop();
-
-    // Loop an/aus — aktuelles Video läuft noch zu Ende
-    static void setLoop(bool loop);
-
-    static void update(float deltaTime);
-    static void render();
-    static bool isFinished();
-    static void setOnFinished(std::function<void()> callback);
-
-    static void shutdown();
+    // =========================================================
+    // Public API — backward compatible
+    // Alle Methoden bekommen slot = 0 als Default → bestehende
+    // Aufrufe ohne Argument funktionieren unverändert.
+    // queue() gibt jetzt den Slot-Index zurück (war void).
+    // =========================================================
+    static int  queue(const std::vector<std::string>& filepaths, bool loop = false, int slot = -1);
+    static void queueAdd(const std::string& filepath, int slot = 0);
+    static void play(int slot = 0);
+    static void stop(int slot = 0);
+    static void setLoop(bool loop, int slot = 0);
+    static void update(float deltaTime, int slot = 0);
+    static void render(int slot = 0);
+    static bool isFinished(int slot = 0);
+    static void setOnFinished(std::function<void()> callback, int slot = 0);
+    static void shutdown(); // beendet alle Slots
 
 private:
+    // =========================================================
+    // Interne Typen
+    // =========================================================
+    enum class State { Idle, Loading, Playing, Finished };
 
-    // ── Zustände ───────────────────────────────────────────────────────────
-    enum class State {
-        Idle,       // nichts läuft
-        Loading,    // nächstes Video lädt noch
-        Playing,    // Video läuft
-        Finished    // gesamte Queue fertig
-    };
-
-    // ── Interner Video-Kontext (pro Video) ─────────────────────────────────
     struct VideoContext {
-        AVFormatContext*  formatCtx  = nullptr;
-        AVCodecContext*   videoCtx   = nullptr;
-        AVCodecContext*   audioCtx   = nullptr;
-        SwsContext*       swsCtx     = nullptr;
-        SwrContext*       swrCtx     = nullptr;
-        AVFrame*          frame      = nullptr;
-        AVFrame*          frameRGB   = nullptr;
-        AVPacket*         packet     = nullptr;
-
-        int videoStreamIdx = -1;
-        int audioStreamIdx = -1;
-
-        int     width    = 0;
-        int     height   = 0;
-        double  fps      = 0.0;
-        double  duration = 0.0;
-
+        AVFormatContext* formatCtx     = nullptr;
+        AVCodecContext*  videoCtx      = nullptr;
+        AVCodecContext*  audioCtx      = nullptr;
+        SwsContext*      swsCtx        = nullptr;
+        AVFrame*         frame         = nullptr;
+        AVFrame*         frameRGB      = nullptr;
+        AVPacket*        packet        = nullptr;
+        int  videoStreamIdx = -1;
+        int  audioStreamIdx = -1;
+        int  width  = 0;
+        int  height = 0;
+        double fps      = 30.0;
+        double duration = 0.0;
         bool ready = false;
     };
 
-    // ── Queue & Zustand ────────────────────────────────────────────────────
-    static std::vector<std::string>    m_filepaths;
-    static std::vector<VideoContext*>  m_contexts;
-    static int                         m_currentIdx;
-    static State                       m_state;
-    static bool                        m_loop;
+    // Pro-Video-Zustand — auf dem Heap (nicht kopierbar wegen mutex/thread)
+    struct PlaybackSlot {
+        std::vector<std::string>    filepaths;
+        std::vector<VideoContext*>  contexts;
+        int    currentIdx    = -1;
+        State  state         = State::Idle;
+        bool   loop          = false;
 
-    // ── Timing ─────────────────────────────────────────────────────────────
-    static double m_elapsedTime;
-    static double m_frameDuration;
+        double elapsedTime   = 0.0;
+        double frameDuration = 0.0;
+        double fadeOutTime   = 0.0;
 
-    // ── OpenGL Ressourcen (intern, selbst verwaltet) ────────────────────────
-    static unsigned int m_textureID;
+        unsigned int textureID = 0; // jeder Slot hat eigene Textur
+
+        std::thread             loaderThread;
+        std::mutex              mutex;
+        std::condition_variable cv;
+        std::atomic<bool>       stopLoader { false };
+
+        std::function<void()>   onFinished;
+
+        PlaybackSlot()                             = default;
+        ~PlaybackSlot()                            = default;
+        PlaybackSlot(const PlaybackSlot&)          = delete;
+        PlaybackSlot& operator=(const PlaybackSlot&) = delete;
+    };
+
+    // =========================================================
+    // Geteilte GL-Ressourcen (ein Quad, ein Shader für alle Slots)
+    // =========================================================
     static unsigned int m_vao;
     static unsigned int m_vbo;
     static unsigned int m_shaderID;
+    static bool         m_glInitialized;
 
-    // ── Async Loading ──────────────────────────────────────────────────────
-    static std::thread             m_loaderThread;
-    static std::mutex              m_mutex;
-    static std::condition_variable m_cv;
-    static std::atomic<bool>       m_stopLoader;
+    // =========================================================
+    // Slot-Verwaltung
+    // =========================================================
+    static constexpr int          MAX_SLOTS = 8;
+    static std::vector<PlaybackSlot*> m_slots;
+    static std::mutex             m_slotsMutex;
 
-    // ── Callback ───────────────────────────────────────────────────────────
-    static std::function<void()> m_onFinished;
+    static constexpr double FADE_OUT_DURATION = 1.0;
 
-    // ── Fade-Out Animation ─────────────────────────────────────────────────
-    static double m_fadeOutTime;
-    static const double m_fadeOutDuration;
+    static PlaybackSlot* getOrCreateSlot(int slot);
+    static PlaybackSlot* getSlot(int slot); // nullptr wenn nicht vorhanden
 
-    // ── Private Methoden ───────────────────────────────────────────────────
-    static void          initOpenGL();
-    static void          destroyOpenGL();
-    static unsigned int  compileShader(const char* vert, const char* frag);
+    // =========================================================
+    // Private — OpenGL
+    // =========================================================
+    static void         initSharedGL();
+    static void         destroySharedGL();
+    static void         initSlotTexture(PlaybackSlot* s);
+    static void         destroySlotTexture(PlaybackSlot* s);
+    static unsigned int compileShader(const char* vert, const char* frag);
+
+    // =========================================================
+    // Private — FFmpeg
+    // =========================================================
     static VideoContext* loadVideo(const std::string& filepath);
     static void          freeContext(VideoContext* ctx);
     static bool          decodeNextFrame(VideoContext* ctx);
-    static void          uploadFrame(VideoContext* ctx);
-    static void          advanceQueue();
-    static void          loaderThreadFunc();
+    static void          uploadFrame(VideoContext* ctx, unsigned int textureID);
+
+    // =========================================================
+    // Private — Logik
+    // =========================================================
+    static void advanceQueue(PlaybackSlot* s);
+    static void loaderThreadFunc(PlaybackSlot* s);
 };

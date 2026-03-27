@@ -68,11 +68,11 @@ std::optional<ecs::CollisionBody> CollisionResourceParser::parse() const {
     auto layerStr = m_reader.readString("collision.layer");
     auto maskStr  = m_reader.readString("collision.mask");
     auto typeStr  = m_reader.readString("collision.type");
-
     if (!layerStr || !maskStr || !typeStr) return std::nullopt;
 
     ecs::CollisionBody res;
     res.layer        = EnumConverter::toCollisionLayer(*layerStr);
+
     res.mask         = EnumConverter::parseMask(*maskStr);
     res.colliderType = EnumConverter::toColliderType(*typeStr);
     res.boxes        = parseBoxes();
@@ -274,6 +274,70 @@ ecs::AnimationClip AnimationParser::buildClip(const TempClipData& data) const {
     clip.framesPerSecond = data.fps;
     return clip;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  BehaviorParser
+// ─────────────────────────────────────────────────────────────────────────────
+
+BehaviorParser::BehaviorParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
+
+std::optional<ecs::BehaviorComponent> BehaviorParser::parse() const {
+    auto typeStr = m_reader.readString("behavior.type");
+    if (!typeStr) return std::nullopt;
+
+    ecs::BehaviorComponent comp;
+
+    if (*typeStr == "Patrol") {
+        ecs::PatrolBehavior patrol;
+        if (auto v = m_reader.readNumeric("behavior.speed"))    patrol.speed    = *v;
+        if (auto v = m_reader.readNumeric("behavior.waitTime")) patrol.waitTime = *v;
+        if (auto v = m_reader.readBool   ("behavior.loop"))     patrol.loop     = *v;
+        patrol.waypoints = parseWaypoints();
+        comp.type = ecs::BehaviorType::Patrol;
+        comp.data = patrol;
+
+    } else if (*typeStr == "Interactable") {
+        ecs::InteractableBehavior ia;
+        if (auto v = m_reader.readNumeric("behavior.radius"))     ia.radius     = *v;
+        if (auto v = m_reader.readString ("behavior.prompt"))     ia.prompt     = *v;
+        if (auto v = m_reader.readString ("behavior.onInteract")) ia.onInteract = *v;
+        comp.type = ecs::BehaviorType::Interactable;
+        comp.data = ia;
+
+    } else if (*typeStr == "EventListener") {
+        ecs::EventListenerBehavior el;
+        if (auto v = m_reader.readString("behavior.listenFor")) el.listenFor = *v;
+        if (auto v = m_reader.readString("behavior.onReceive")) el.onReceive = *v;
+        comp.type = ecs::BehaviorType::EventListener;
+        comp.data = el;
+
+    } else if (*typeStr == "Chase") {
+        ecs::ChaseBehavior chase;
+        if (auto v = m_reader.readNumeric("behavior.speed"))        chase.speed        = *v;
+        if (auto v = m_reader.readNumeric("behavior.range"))        chase.range        = *v;
+        if (auto v = m_reader.readNumeric("behavior.stopDistance")) chase.stopDistance = *v;
+        comp.type = ecs::BehaviorType::Chase;
+        comp.data = chase;
+
+    } else {
+        return std::nullopt;
+    }
+
+    return comp;
+}
+
+std::vector<glm::vec2> BehaviorParser::parseWaypoints() const {
+    std::vector<glm::vec2> waypoints;
+    int count = m_reader.readNumeric("behavior.waypoints.count").value_or(0);
+    for (int i = 0; i < count; ++i) {
+        float x = m_reader.readNumeric("behavior.waypoints." + std::to_string(i) + ".x").value_or(0.0f);
+        float y = m_reader.readNumeric("behavior.waypoints." + std::to_string(i) + ".y").value_or(0.0f);
+        waypoints.push_back({x, y});
+    }
+    return waypoints;
+}
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  SceneParser
