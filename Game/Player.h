@@ -30,7 +30,7 @@ public:
 
     void renderPlayer(double delta_time);
 
-    const std::vector<std::unique_ptr<Abilities>>& abilities1() const;
+    const std::vector<std::unique_ptr<Abilities>>& abilities() const;
 
 private:
     Entity playerEntity;
@@ -41,7 +41,7 @@ private:
 
     Entity tagetEntiy;
 
-    std::vector<std::unique_ptr<Abilities>> abilities;
+    std::vector<std::unique_ptr<Abilities>> abilities_;
 
 
 

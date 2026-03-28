@@ -76,7 +76,7 @@ WorldBase::~WorldBase() {
 }
 
 void WorldBase::setUpWorld() {
-    camera = Camera(glm::vec3(0, 10, 80));
+    camera = Camera(glm::vec3(0, 10, 15.74));
 }
 
 void WorldBase::startUpdateLoop() {

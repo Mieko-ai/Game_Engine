@@ -17,7 +17,7 @@ Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :worl
 
 
 
-    abilities.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));
+    abilities_.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));
 
 }
 
@@ -38,8 +38,8 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
     if (inputManager.inputAbility01Triggered()) {
         int i = 0;
-        if (i < abilities.size()) {
-            abilities[0]->useAbility();
+        if (i < abilities_.size()) {
+            abilities_[0]->useAbility();
         }
     }
 
@@ -95,8 +95,16 @@ void Player::set_taget_entiy(Entity taget_entiy) {
     tagetEntiy = taget_entiy;
 }
 
-const std::vector<std::unique_ptr<Abilities>>& Player::abilities1() const {
-    return abilities;
+void Player::renderPlayer(double delta_time) {
+    if ( abilities_.size() != 0) {
+        for (const auto& ability : abilities_) {
+            ability->build_render_data(delta_time);
+        }
+    }
+}
+
+const std::vector<std::unique_ptr<Abilities>>& Player::abilities() const {
+    return abilities_;
 }
 
 

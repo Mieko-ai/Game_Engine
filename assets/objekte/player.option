@@ -12,7 +12,7 @@ scale.z: 1;
 
 # Rigidbody
 rigidbody.mass: 0;
-rigidbody.useGravity: true;
+rigidbody.useGravity: false;
 
 # Collision
 collision.layer: LAYER_PLAYER;

@@ -133,38 +133,43 @@ void New2DTextWorld::setUpWorld() {
     std::cout << "Gravity: " << scene.gravity.y << "\n";
     std::cout << "Entity Count: " << scene.entities.size() << "\n";
 */
-//    CreateEntity::loadScene("assets/objekte/TestSzene/Level_01.scene");
-//    forceLoad();
+    CreateEntity::loadScene("assets/objekte/Test_Level/Test_Level.scene");
+    forceLoad();
     Entity enty = ecs_datenbank.entityManager.createEntity();
     CreateEntity::loadEntity_Option(enty, "assets/objekte/TestSzene/wall_01.option", glm::vec3(0,-30,0));
     forceLoad();
+
+    std::vector<Entity> groupEntities = ecs_datenbank.group.entities();
+    for (Entity e : groupEntities) {
+        Group group = ecs_datenbank.group.get(e);
+        if (group.value == "Target") {
+            entities.push_back(e);
+        }
+    }
 
 
 }
 
 void New2DTextWorld::update(float deltaTime) {
     previousPlayerPosition = ecs_datenbank.transforms.get(player.player_entity()).position;
-    //  simulate(world, deltaTime);
 
 
     player.update(deltaTime, inputManager);
     changeTarget();
 
     camera.update(deltaTime, inputManager, ecs_datenbank);
-/*
-    for (const auto& ability : player.abilities1()) {
+
+    for (const auto& ability : player.abilities()) {
         ability->updateAbility(deltaTime, stagingRenderSnapshot);
     }
-*/
+
     WorldBase::update(deltaTime);
 }
 
 void New2DTextWorld::render(double deltaTime) {
     WorldBase::render(deltaTime);
-/*
-    for (const auto& ability : player.abilities1()) {
-        ability->build_render_data(deltaTime);
-    }*/
+
+    player.renderPlayer(deltaTime);
 
 }
 
