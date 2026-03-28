@@ -26,7 +26,22 @@ namespace ecs {
         bool has(Entity entityId) const noexcept {
             return entityId < sparseIndexByEntity.size()
                    && sparseIndexByEntity[entityId] != kInvalidEntity
-                   && denseEntities[sparseIndexByEntity[entityId]] == entityId;
+                   && denseEntities[sparseIndexByEntity[entityId]] == entityId
+                   && !isInactive(entityId);
+        }
+
+        // Deaktiviert/aktiviert eine Komponente ohne sie zu löschen.
+        // has() gibt false zurück solange die Entity inaktiv ist.
+        // get()/try_get() funktionieren weiterhin.
+        void setActive(Entity entityId, bool active) {
+            if (entityId >= inactiveEntities.size()) {
+                inactiveEntities.resize(static_cast<size_t>(entityId) + 1u, false);
+            }
+            inactiveEntities[entityId] = !active;
+        }
+
+        bool isActive(Entity entityId) const noexcept {
+            return !isInactive(entityId);
         }
 
         size_t size() const noexcept { return denseEntities.size(); }
@@ -149,6 +164,7 @@ namespace ecs {
 
             // Markiere Entity als nicht vorhanden
             sparseIndexByEntity[entityId] = kInvalidEntity;
+            if (entityId < inactiveEntities.size()) inactiveEntities[entityId] = false;
             return true;
         }
 
@@ -157,6 +173,7 @@ namespace ecs {
             // Sparse zurücksetzen (nur bekannte Entities)
             for (Entity e: denseEntities) {
                 if (e < sparseIndexByEntity.size()) sparseIndexByEntity[e] = kInvalidEntity;
+                if (e < inactiveEntities.size()) inactiveEntities[e] = false;
             }
             denseEntities.clear();
             denseComponents.clear();
@@ -221,6 +238,10 @@ namespace ecs {
         }
 
     private:
+        bool isInactive(Entity entityId) const noexcept {
+            return entityId < inactiveEntities.size() && inactiveEntities[entityId];
+        }
+
         // Liefert dichten Index oder kInvalidEntity – ohne Seiteneffekte
         uint32_t index_for(Entity entityId) const noexcept {
             if (entityId >= sparseIndexByEntity.size()) return kInvalidEntity;
@@ -238,5 +259,6 @@ namespace ecs {
         std::vector<uint32_t> sparseIndexByEntity; // Entity -> Index im dichten Array, sonst kInvalidEntity
         std::vector<Entity> denseEntities; // Dichtes Array der Entities (parallel zu Komponenten)
         std::vector<T> denseComponents; // Dichtes Array der Komponenten
+        std::vector<bool> inactiveEntities; // Entity -> true wenn deaktiviert (Komponente bleibt erhalten)
     };
 } // namespace Ecs

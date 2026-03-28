@@ -4,6 +4,7 @@
 #include "EcsComponents.h"
 #include "Ecs/SparseSet.h"
 #include <shared_mutex>
+#include <unordered_set>
 
 #include <Ecs/TransformSparseSet.h>
 
@@ -45,7 +46,9 @@ namespace ecs {
         //Todo soundSet
         //TOdo ParticleEffect – falls VFX vorgesehen
         EntityManager entityManager = EntityManager();
-        std::vector<CollisionEvent> CollisionEvents_Array;
+        std::vector<CollisionEvent> collisionEvents_Array;
+        std::unordered_set<uint64_t> collisionPairSet;
+        std::unordered_set<Entity>   collidingEntities;
 
 
 
@@ -55,7 +58,14 @@ namespace ecs {
 
         void duplicateEntity(Entity entityID, Entity duplicateOf);
 
+        bool collides(Entity a, Entity b);
+        bool collidesWithAny(Entity a);
+
+        // Sofortige Geometrie-Prüfung — unabhängig vom Frame-Cache
+        bool collidesNow(Entity a, Entity b);
+
         void addForce(Entity e, const glm::vec3 &f);
+
 
         template<typename... ComponentStores>
         void removeEntityFrom(Entity entityToDestroy, ComponentStores &... componentStores) {

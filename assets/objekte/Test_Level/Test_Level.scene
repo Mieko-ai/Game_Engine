@@ -1,19 +1,10 @@
-// camera.transform.position.z: 10;  (recommended based on editor zoom)
+// camera.transform.position.z: 12.54;  (recommended based on editor zoom)
 scene.name: Test_Level;
 scene.gravity.x: 0;
 scene.gravity.y: -9.8;
 scene.gravity.z: 0;
 
-entity.0: wall_01;
-wall_01.option: assets/objekte/Test_Level/wall_01.option;
-wall_01.transform.position.x: 0;
-wall_01.transform.position.y: 4;
-wall_01.transform.position.z: 0;
-wall_01.transform.rotation.x: 0;
-wall_01.transform.rotation.y: 0;
-wall_01.transform.rotation.z: 0;
-
-entity.1: target_01;
+entity.0: target_01;
 target_01.option: assets/objekte/Test_Level/target_01.option;
 target_01.transform.position.x: 2.5;
 target_01.transform.position.y: -3.5;
@@ -22,7 +13,7 @@ target_01.transform.rotation.x: 0;
 target_01.transform.rotation.y: 0;
 target_01.transform.rotation.z: 0;
 
-entity.2: target_02;
+entity.1: target_02;
 target_02.option: assets/objekte/Test_Level/target_01.option;
 target_02.transform.position.x: -3;
 target_02.transform.position.y: -1.5;
@@ -31,7 +22,7 @@ target_02.transform.rotation.x: 0;
 target_02.transform.rotation.y: 0;
 target_02.transform.rotation.z: 0;
 
-entity.3: target_03;
+entity.2: target_03;
 target_03.option: assets/objekte/Test_Level/target_01.option;
 target_03.transform.position.x: -1.5;
 target_03.transform.position.y: -5.5;
@@ -40,20 +31,38 @@ target_03.transform.rotation.x: 0;
 target_03.transform.rotation.y: 0;
 target_03.transform.rotation.z: 0;
 
-entity.4: wall_02;
-wall_02.option: assets/objekte/Test_Level/wall_01.option;
-wall_02.transform.position.x: 5;
-wall_02.transform.position.y: 7;
-wall_02.transform.position.z: 0;
-wall_02.transform.rotation.x: 0;
-wall_02.transform.rotation.y: 0;
-wall_02.transform.rotation.z: 0;
-
-entity.5: wall_03;
-wall_03.option: assets/objekte/Test_Level/wall_01.option;
+entity.3: wall_03;
+wall_03.option: assets/objekte/Test_Level/wall_03.option;
 wall_03.transform.position.x: -2;
 wall_03.transform.position.y: 6;
 wall_03.transform.position.z: 0;
 wall_03.transform.rotation.x: 0;
 wall_03.transform.rotation.y: 0;
 wall_03.transform.rotation.z: 0;
+
+entity.4: player_01;
+player_01.option: assets/objekte/Test_Level/player_01.option;
+player_01.transform.position.x: 0;
+player_01.transform.position.y: 1;
+player_01.transform.position.z: 0;
+player_01.transform.rotation.x: 0;
+player_01.transform.rotation.y: 0;
+player_01.transform.rotation.z: 0;
+
+entity.5: wall_01;
+wall_01.option: assets/objekte/Test_Level/wall_03.option;
+wall_01.transform.position.x: 4;
+wall_01.transform.position.y: 8;
+wall_01.transform.position.z: 0;
+wall_01.transform.rotation.x: 0;
+wall_01.transform.rotation.y: 0;
+wall_01.transform.rotation.z: 0;
+
+entity.6: wall_02;
+wall_02.option: assets/objekte/Test_Level/wall_03.option;
+wall_02.transform.position.x: 0.5;
+wall_02.transform.position.y: 4;
+wall_02.transform.position.z: 0;
+wall_02.transform.rotation.x: 0;
+wall_02.transform.rotation.y: 0;
+wall_02.transform.rotation.z: 0;

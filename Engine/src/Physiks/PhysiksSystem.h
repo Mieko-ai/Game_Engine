@@ -9,9 +9,12 @@
 #include "ecs/EcsDatenbank.h"
 #include <algorithm>
 
-static const glm::vec3 GRAVITY_VEC(0.0f, -100.0f, 0.0f);
+static const glm::vec3 GRAVITY_VEC(0.0f, -60.0f, 0.0f);
 static const float FALL_GRAVITY_MULTIPLIER = 4.0f; // Schnelleres Fallen als Steigen
 static const float MAX_FALL_SPEED          = -600.0f; // Begrenzt maximale Fallgeschwindigkeit (CCD-Sicherheit)
+//player variables
+static const float JUMP_FORCE = 20.0f;
+static const float PLAYER_SPEED = 5.0f;
 
 // ─────────────────────────────────────────────────────────────
 //  CCD: Sweep-Test nach unten
@@ -70,6 +73,68 @@ static float sweepDownward(EcsDatenbank &world, Entity entityId, float moveDelta
 }
 
 // ─────────────────────────────────────────────────────────────
+//  CCD: Sweep-Test horizontal
+// ─────────────────────────────────────────────────────────────
+static float sweepHorizontal(EcsDatenbank &world, Entity entityId, float moveDeltaX) {
+    if (moveDeltaX == 0.0f) return moveDeltaX;
+    if (!world.colliders.has(entityId)) return moveDeltaX;
+
+    const CollisionBody &myCollider = world.colliders.get(entityId);
+    if (myCollider.boxes.empty()) return moveDeltaX;
+
+    const Box &myBox    = myCollider.boxes[0];
+    const Transformation &myTr = world.transforms.get(entityId);
+
+    float myHalfY   = myBox.length.y * 0.5f;
+    float myCenterY = myTr.position.y + myBox.offset.y;
+    float myCenterX = myTr.position.x + myBox.offset.x;
+    float myEdge    = moveDeltaX > 0.0f
+        ? myCenterX + myBox.length.x * 0.5f
+        : myCenterX - myBox.length.x * 0.5f;
+
+    float safeDelta = moveDeltaX;
+
+    for (Entity solidId : world.colliders.entities()) {
+        if (solidId == entityId) continue;
+        const CollisionBody &solid = world.colliders.get(solidId);
+        if (solid.colliderType != ColliderType::Solid) continue;
+
+        bool compatible = (myCollider.mask & solid.layer) != 0
+                       && (solid.mask & myCollider.layer) != 0;
+        if (!compatible) continue;
+        if (!world.transforms.has(solidId)) continue;
+
+        const Transformation &solidTr = world.transforms.get(solidId);
+        for (const Box &solidBox : solid.boxes) {
+            float solidHalfY   = solidBox.length.y * 0.5f;
+            float solidCenterY = solidTr.position.y + solidBox.offset.y;
+
+            // Kein vertikales Overlap → Solid ist ober-/unterhalb
+            if (std::abs(myCenterY - solidCenterY) >= myHalfY + solidHalfY) continue;
+
+            float solidCenterX = solidTr.position.x + solidBox.offset.x;
+
+            if (moveDeltaX > 0.0f) {
+                float solidLeft = solidCenterX - solidBox.length.x * 0.5f;
+                if (solidLeft <= myEdge) continue;
+                if (myEdge + moveDeltaX > solidLeft) {
+                    float limited = solidLeft - myEdge;
+                    safeDelta = std::min(safeDelta, limited);
+                }
+            } else {
+                float solidRight = solidCenterX + solidBox.length.x * 0.5f;
+                if (solidRight >= myEdge) continue;
+                if (myEdge + moveDeltaX < solidRight) {
+                    float limited = solidRight - myEdge;
+                    safeDelta = std::max(safeDelta, limited);
+                }
+            }
+        }
+    }
+    return safeDelta;
+}
+
+// ─────────────────────────────────────────────────────────────
 //  Schwerkraft
 // ─────────────────────────────────────────────────────────────
 inline void addGravityToEntity(EcsDatenbank &world, float deltaTime, Entity entityId) {
@@ -88,15 +153,24 @@ inline void addGravityToEntity(EcsDatenbank &world, float deltaTime, Entity enti
     // Maximale Fallgeschwindigkeit begrenzen
     rb->velocity.y = std::max(rb->velocity.y, MAX_FALL_SPEED);
 
-    // CCD: Fallbewegung gegen Solids testen, bevor Position aktualisiert wird
     glm::vec3 movement = rb->velocity * deltaTime;
+
+    // CCD Y: Fallbewegung gegen Solids testen
     if (movement.y < 0.0f) {
         float safeY = sweepDownward(world, entityId, movement.y);
         if (safeY > movement.y) {
-            // CCD hat Bewegung begrenzt: Velocity entlang Y stoppen
             rb->velocity.y = 0.0f;
             rb->isGrounded = true;
             movement.y = safeY;
+        }
+    }
+
+    // CCD X: horizontale Bewegung gegen Solids testen
+    if (movement.x != 0.0f) {
+        float safeX = sweepHorizontal(world, entityId, movement.x);
+        if (std::abs(safeX) < std::abs(movement.x)) {
+            rb->velocity.x = 0.0f;
+            movement.x = safeX;
         }
     }
 
@@ -143,7 +217,7 @@ inline void wallCollision(EcsDatenbank &ecs_data) {
     for (Entity e : ecs_data.rigidbodies.entities())
         ecs_data.rigidbodies.get(e).isGrounded = false;
 
-    for (CollisionEvent &ev : ecs_data.CollisionEvents_Array) {
+    for (CollisionEvent &ev : ecs_data.collisionEvents_Array) {
         if (!ecs_data.colliders.has(ev.entityA) || !ecs_data.colliders.has(ev.entityB)) continue;
 
         const CollisionBody &ca = ecs_data.colliders.get(ev.entityA);

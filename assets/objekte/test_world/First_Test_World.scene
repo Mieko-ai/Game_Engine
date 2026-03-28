@@ -1,0 +1,149 @@
+// camera.transform.position.z: 24.76;  (recommended based on editor zoom)
+scene.name: First_Test_World;
+scene.gravity.x: 0;
+scene.gravity.y: -9.8;
+scene.gravity.z: 0;
+
+entity.0: wall_01;
+wall_01.option: assets/objekte/test_world/wall_01.option;
+wall_01.position.x: 0;
+wall_01.position.y: -7;
+wall_01.position.z: 0;
+wall_01.rotation.x: 0;
+wall_01.rotation.y: 0;
+wall_01.rotation.z: 0;
+
+entity.1: player_01;
+player_01.option: assets/objekte/test_world/player_01.option;
+player_01.position.x: 0;
+player_01.position.y: 0;
+player_01.position.z: 0;
+player_01.rotation.x: 0;
+player_01.rotation.y: 0;
+player_01.rotation.z: 0;
+
+entity.2: target_01;
+target_01.option: assets/objekte/test_world/target_01.option;
+target_01.position.x: -23.5;
+target_01.position.y: 9.5;
+target_01.position.z: 0;
+target_01.rotation.x: 0;
+target_01.rotation.y: 0;
+target_01.rotation.z: 0;
+
+entity.3: wall_02;
+wall_02.option: assets/objekte/test_world/wall_02.option;
+wall_02.position.x: 11.5;
+wall_02.position.y: -4;
+wall_02.position.z: 0;
+wall_02.rotation.x: 0;
+wall_02.rotation.y: 0;
+wall_02.rotation.z: 0;
+
+entity.4: wall_03;
+wall_03.option: assets/objekte/test_world/wall_02.option;
+wall_03.position.x: -7.5;
+wall_03.position.y: 3.5;
+wall_03.position.z: 0;
+wall_03.rotation.x: 0;
+wall_03.rotation.y: 0;
+wall_03.rotation.z: 0;
+
+entity.5: target_02;
+target_02.option: assets/objekte/test_world/target_01.option;
+target_02.position.x: 5.5;
+target_02.position.y: 7;
+target_02.position.z: 0;
+target_02.rotation.x: 0;
+target_02.rotation.y: 0;
+target_02.rotation.z: 0;
+
+entity.6: target_03;
+target_03.option: assets/objekte/test_world/target_01.option;
+target_03.position.x: -18.5;
+target_03.position.y: -3.5;
+target_03.position.z: 0;
+target_03.rotation.x: 0;
+target_03.rotation.y: 0;
+target_03.rotation.z: 0;
+
+entity.7: target_04;
+target_04.option: assets/objekte/test_world/target_01.option;
+target_04.position.x: -23.5;
+target_04.position.y: 2;
+target_04.position.z: 0;
+target_04.rotation.x: 0;
+target_04.rotation.y: 0;
+target_04.rotation.z: 0;
+
+entity.8: target_05;
+target_05.option: assets/objekte/test_world/target_01.option;
+target_05.position.x: -20.5;
+target_05.position.y: 13.5;
+target_05.position.z: 0;
+target_05.rotation.x: 0;
+target_05.rotation.y: 0;
+target_05.rotation.z: 0;
+
+entity.9: target_06;
+target_06.option: assets/objekte/test_world/target_01.option;
+target_06.position.x: -0.5;
+target_06.position.y: 12;
+target_06.position.z: 0;
+target_06.rotation.x: 0;
+target_06.rotation.y: 0;
+target_06.rotation.z: 0;
+
+entity.10: wall_04;
+wall_04.option: assets/objekte/test_world/wall_02.option;
+wall_04.position.x: -10.5;
+wall_04.position.y: 17.5;
+wall_04.position.z: 0;
+wall_04.rotation.x: 0;
+wall_04.rotation.y: 0;
+wall_04.rotation.z: 0;
+
+entity.11: wall_05;
+wall_05.option: assets/objekte/test_world/wall_02.option;
+wall_05.position.x: 0;
+wall_05.position.y: 25.5;
+wall_05.position.z: 0;
+wall_05.rotation.x: 0;
+wall_05.rotation.y: 0;
+wall_05.rotation.z: 0;
+
+entity.12: target_07;
+target_07.option: assets/objekte/test_world/target_01.option;
+target_07.position.x: -7;
+target_07.position.y: 26;
+target_07.position.z: 0;
+target_07.rotation.x: 0;
+target_07.rotation.y: 0;
+target_07.rotation.z: 0;
+
+entity.13: wall_06;
+wall_06.option: assets/objekte/test_world/wall_02.option;
+wall_06.position.x: 9.5;
+wall_06.position.y: 29;
+wall_06.position.z: 0;
+wall_06.rotation.x: 0;
+wall_06.rotation.y: 0;
+wall_06.rotation.z: 0;
+
+entity.14: wall_07;
+wall_07.option: assets/objekte/test_world/wall_02.option;
+wall_07.position.x: -8;
+wall_07.position.y: 32.5;
+wall_07.position.z: 0;
+wall_07.rotation.x: 0;
+wall_07.rotation.y: 0;
+wall_07.rotation.z: 0;
+
+entity.15: wall_08;
+wall_08.option: assets/objekte/test_world/wall_02.option;
+wall_08.position.x: -19;
+wall_08.position.y: 35;
+wall_08.position.z: 0;
+wall_08.rotation.x: 0;
+wall_08.rotation.y: 0;
+wall_08.rotation.z: 0;

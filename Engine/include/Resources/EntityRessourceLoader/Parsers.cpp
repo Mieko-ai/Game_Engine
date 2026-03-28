@@ -160,11 +160,14 @@ TextureParser::TextureParser(StyleValueReader reader)
     : m_reader(std::move(reader)) {}
 
 TextureHandle TextureParser::parse() const {
+    auto path = m_reader.readString("texturePath");
+    if (!path || path->empty()) return 0;
+
     TextureResource tex;
-    if (auto path = m_reader.readString("texturePath"))       tex.path       = *path;
-    if (auto h    = m_reader.readInt   ("textureHeight"))     tex.height     = *h;
-    if (auto w    = m_reader.readInt   ("textureWidth"))      tex.width      = *w;
-    if (auto fc   = m_reader.readInt   ("textureFrameCount")) tex.frameCount = *fc;
+    tex.path = *path;
+    if (auto h  = m_reader.readInt("textureHeight"))     tex.height     = *h;
+    if (auto w  = m_reader.readInt("textureWidth"))      tex.width      = *w;
+    if (auto fc = m_reader.readInt("textureFrameCount")) tex.frameCount = *fc;
 
     validate(tex);
     return TextureManager::enqueueLoadRequest(tex.path, tex.width, tex.height, tex.frameCount);

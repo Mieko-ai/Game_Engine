@@ -146,7 +146,7 @@ private:
         Up = glm::normalize(glm::cross(Right, Front));
     }
 
-    glm::vec3 offset = glm::vec3(0, 10, 15.74);
+    glm::vec3 offset = glm::vec3(0, 0, 20);
     Entity *followEntity = nullptr;
 
     void updateFollowTarget(float delta_time, glm::vec3 followPos) {

@@ -17,6 +17,11 @@ class Player {
 public:
     Player(ecs::EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera);
 
+    Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera);
+
+
+
+
     void update(float deltaTime, InputManager &inputManager);
 
     Entity *player_entity_ptr();

@@ -1,11 +1,12 @@
-group: target;
-size: 5;
-shader: ENTITY_SHADER;
+group: Wall;
 mesh: quad;
+shader: ENTITY_SHADER;
 useTexture: true;
-color: #FFFFFFFF;
 texturePath: assets/textures/img.png;
 textureWidth: 512;
 textureHeight: 512;
 textureFrameCount: 1;
-
+color: #ffffff;
+scale.x: 2;
+scale.y: 2;
+scale.z: 1;

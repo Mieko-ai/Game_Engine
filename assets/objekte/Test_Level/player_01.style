@@ -1,14 +1,15 @@
-group: player;
-scale: 8;
-shader: ENTITY_SHADER;
+group: Player;
 mesh: quad;
+shader: ENTITY_SHADER;
 useTexture: true;
-color: #FFFFFFFF;
 texturePath: assets/resources/img_3.png;
 textureWidth: 96;
 textureHeight: 64;
 textureFrameCount: 8;
-
+color: #ff00c8;
+scale.x: 1;
+scale.y: 2;
+scale.z: 1;
 
 animation.idle.startFrame: 0;
 animation.idle.frameCount: 8;

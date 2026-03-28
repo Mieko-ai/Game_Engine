@@ -4,6 +4,7 @@
 
 #include "New2DTextWorld.h"
 
+#include <cassert>
 #include <random>
 
 #include "core/Camera.h"
@@ -35,20 +36,12 @@ static glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
 
 
 New2DTextWorld::New2DTextWorld(Window &window)
-    : WorldBase(window),
-      player(ecs_datenbank, glm::vec3(0), camera) {
-    Entity newObj = player.player_entity();
-    CreateEntity::loadEntity_Option(player.player_entity(), "assets/objekte/player.option", glm::vec3(0));
-    forceLoad();
-  //  ecs_datenbank.rigidbodies.insert(player.player_entity(), Rigidbody::Static());
-  //  std::cout << "collision width: " << ecs_datenbank.colliders.get(newObj).boxes.at(0).length.x << "\n";
+    : WorldBase(window), player(nullptr) {
 }
 
 
 void New2DTextWorld::setUpWorld() {
     WorldBase::setUpWorld();
-
-    camera.setFollowEntity(player.player_entity_ptr());
 /*
     for (int i = 0; i < 5; ++i) {
         glm::vec3 pos = glm::vec3(0);
@@ -133,33 +126,44 @@ void New2DTextWorld::setUpWorld() {
     std::cout << "Gravity: " << scene.gravity.y << "\n";
     std::cout << "Entity Count: " << scene.entities.size() << "\n";
 */
-    CreateEntity::loadScene("assets/objekte/Test_Level/Test_Level.scene");
-    forceLoad();
-    Entity enty = ecs_datenbank.entityManager.createEntity();
-    CreateEntity::loadEntity_Option(enty, "assets/objekte/TestSzene/wall_01.option", glm::vec3(0,-30,0));
+    CreateEntity::loadScene("assets/objekte/test_world/First_Test_World.scene");
     forceLoad();
 
+
+
+   // Entity enty = ecs_datenbank.entityManager.createEntity();
+   // CreateEntity::loadEntity_Option(enty, "assets/objekte/TestSzene/wall_01.option", glm::vec3(0,-30,0));
+   // forceLoad();
+
     std::vector<Entity> groupEntities = ecs_datenbank.group.entities();
+    bool foundPlayer = false;
     for (Entity e : groupEntities) {
         Group group = ecs_datenbank.group.get(e);
         if (group.value == "Target") {
             entities.push_back(e);
         }
+        if (!foundPlayer && group.value == "Player") {
+            foundPlayer = true;
+            player = std::make_unique<Player>(ecs_datenbank, e, camera);
+            camera.setFollowEntity(player->player_entity_ptr());
+        }
     }
+    assert(foundPlayer && "No entity with group 'Player' found in scene");
 
 
 }
 
 void New2DTextWorld::update(float deltaTime) {
-    previousPlayerPosition = ecs_datenbank.transforms.get(player.player_entity()).position;
+    assert(player && "Player not initialized — setUpWorld() must be called first");
+    previousPlayerPosition = ecs_datenbank.transforms.get(player->player_entity()).position;
 
 
-    player.update(deltaTime, inputManager);
+    player->update(deltaTime, inputManager);
     changeTarget();
 
     camera.update(deltaTime, inputManager, ecs_datenbank);
 
-    for (const auto& ability : player.abilities()) {
+    for (const auto& ability : player->abilities()) {
         ability->updateAbility(deltaTime, stagingRenderSnapshot);
     }
 
@@ -169,7 +173,7 @@ void New2DTextWorld::update(float deltaTime) {
 void New2DTextWorld::render(double deltaTime) {
     WorldBase::render(deltaTime);
 
-    player.renderPlayer(deltaTime);
+    player->renderPlayer(deltaTime);
 
 }
 
@@ -189,5 +193,5 @@ void New2DTextWorld::changeTarget() {
         ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::GLOWING_2D_SHADER};
     }
 
-    player.set_taget_entiy(entities[targetEntity]);
+    player->set_taget_entiy(entities[targetEntity]);
 }

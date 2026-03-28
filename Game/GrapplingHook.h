@@ -24,6 +24,8 @@ public:
     GrapplingHook(Entity& playerRef, Entity& targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera);
 
 
+    void hitTarget();
+
     void grappleLogic(float deltaTime);
 
     void cancel();
@@ -43,12 +45,12 @@ private:
 
 
 //Ungenutzte Variabeln um grabbling hook smoother zu gestallten
-    float restLength = 5; // beim Aufprall gespeichert
-    float stiffness = 80.0f; // wie stark die Feder zieht (Hook Stärke)
-    float dampingFactor = 8.0f; // wie stark “Geschwindigkeit entlang des Seils” gedämpft wird
+    const float restLength = 5;           // beim Aufprall gespeichert
+    const float stiffness = 80.0f;        // wie stark die Feder zieht (Hook Stärke)
+    const float dampingFactor = 8.0f;     // wie stark “Geschwindigkeit entlang des Seils” gedämpft wird
 
-    float targetSpeed = 150.0f;
-    float acceleration = 10.0f; // langsame Änderung
+    const float targetSpeed = 150.0f;
+    const float acceleration = 10.0f;     // langsame Änderung
 
 
 
@@ -56,18 +58,19 @@ private:
 //Grabble Logic
     Entity hookHead;
     Entity hookTarget;
-    float hookHead_speed = 150.f;
+    const float hookHead_speed = 30.f;  // hier
     bool ishookHeadAttached = false;
 
-    float minDistance = 2.0f;
-    float maxRopeLength = 200.0f;
+    const float minDistance = 2.0f;
+    const float maxRopeLength = 200.0f;
 
 
     bool isPlayerAttached = false;
 
 
     void checkPlayerCollision();
-    void checkHookHeadCollision();
+
+    bool checkHookHeadCollision();
 
 
     float originalDistance = 0.0f;
@@ -79,9 +82,9 @@ private:
     float rotateFactor = 0.0f;
     float scalarFactor = 0.0f;
 
-    const float curveMaxPercent = 0.3f;  // Bei 30% maximale Krümmung
-    const float scalarVectorLength = 30.0f;
-    const float ropeWidth = 0.5f;
+    const float curveMaxPercent = 0.3f;   // Bei 30% maximale Krümmung
+    const float scalarVectorLength = 10.0f;
+    const float ropeWidth = 0.2f;
 
 //Render data und logik
 

@@ -1,11 +1,12 @@
-group: target;
-size: 8;
-shader: ENTITY_SHADER;
+group: Wall;
 mesh: quad;
+shader: ENTITY_SHADER;
 useTexture: true;
-color: #FFFFFFFF;
 texturePath: assets/textures/pfeil.png;
 textureWidth: 157;
 textureHeight: 321;
 textureFrameCount: 1;
-
+color: #ffffff;
+scale.x: 0.5;
+scale.y: 0.5;
+scale.z: 1;

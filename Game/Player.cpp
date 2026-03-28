@@ -5,11 +5,13 @@
 
 #include "Player.h"
 
+#include <cassert>
 #include <iostream>
 
 #include "../Engine/src/Resources/CreateEntity.h"
 #include "Resources/InputManager.h"
 #include "GrapplingHook.h"
+#include "Physiks/PhysiksSystem.h"
 
 using namespace ecs;
 
@@ -21,6 +23,15 @@ Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :worl
 
 }
 
+Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera) :world(ecs_datenbank), playerEntity(entity){
+    assert(ecs_datenbank.transforms.has(entity)                                        && "Player entity missing: Transform");
+    assert(ecs_datenbank.shader_key.has(entity)                                        && "Player entity missing: Shader");
+    assert(ecs_datenbank.rigidbodies.has(entity)                                       && "Player entity missing: Rigidbody");
+    assert(ecs_datenbank.colliders.has(entity)                                         && "Player entity missing: Collider");
+
+    std::cout << "debug" << std::endl;
+    abilities_.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));
+}
 
 
 void Player::update(float deltaTime, InputManager &inputManager) {
@@ -32,7 +43,7 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
 
     if (rigidbody.isGrounded && inputManager.inputJumpTriggered()) {
-        rigidbody.velocity.y = 60.0f;
+        rigidbody.velocity.y = JUMP_FORCE;
 
     }
 
@@ -46,16 +57,11 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
 
     //   updateGrapple(deltatime);
-    float speed = 0.5f;
-
-
-
+    float speed = PLAYER_SPEED;
     glm::vec2 movementDirection = inputManager.getDirectionalInput();
 
-
-
     if (inputManager.inputSprintTriggered() && input) {
-        speed = 1.0f;
+        speed = PLAYER_SPEED * 2;
     }
     // kleine Toleranz, damit Floating-Point-Mist nicht nervt
     float epsilon = 0.3f;
@@ -75,7 +81,7 @@ void Player::update(float deltaTime, InputManager &inputManager) {
         }
     }
     if (input) {
-        world.transforms.get(playerEntity).position += glm::vec3(movementDirection.x, 0, 0) * speed;
+        rigidbody.velocity.x = movementDirection.x * speed;
     }
 }
 

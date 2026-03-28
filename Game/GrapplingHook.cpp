@@ -9,6 +9,7 @@
 #include "Abilities.h"
 #include "Abilities.h"
 #include "Abilities.h"
+#include "Physiks/PhysiksSystem.h"
 
 
 GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera)
@@ -18,33 +19,49 @@ GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDaten
       camera(&camera) {
 
     hookHead = ecs_datenbank.entityManager.createEntity();
-/*    CreateEntity::loadEntity_Option(hookHead,
-                                           ecs_datenbank,
-                                           "assets/objekte/pfeil.style",
-                                           glm::vec3(-10, 0, 0),
-                                           Rigidbody::Static()
-              );
-*/
-  //  CreateEntity::loadEntity_Option(hookHead, "assets/objekte/pfeil.option", glm::vec3(0));
+    CreateEntity::loadEntity_Option(hookHead, "assets/objekte/pfeil.option", glm::vec3(0));
 
+}
+
+void GrapplingHook::hitTarget() {
+    glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
+    glm::vec3 playerPos = ecs_datenbank_->transforms.getWorldTransformation(*player).position;
+
+    playerPos += anchorPos + glm::vec3(0,5,0);
+    ecs_datenbank_->transforms.getWorldTransformation(*player).position = playerPos;
+
+    ecs_datenbank_->rigidbodies.get(*player).velocity.y += JUMP_FORCE * 1.4;
 }
 
 void GrapplingHook::checkPlayerCollision() {
     //Todo hier eigentlich collisionchecken
     glm::vec3 playerPos = ecs_datenbank_->transforms.getWorldTransformation(*player).position;
     glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
-    if (glm::distance(playerPos, anchorPos) < 4.0f) {
+    if (glm::distance(playerPos, anchorPos) < 0.5f) {
         cancel();
     }
 }
 
-void GrapplingHook::checkHookHeadCollision() {
-    //Todo hier eigentlich collisionchecken
+bool GrapplingHook::checkHookHeadCollision() {
     glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
-    glm::vec3 topPos = ecs_datenbank_->transforms.getWorldTransformation(hookHead).position;
-    if (glm::distance(anchorPos, topPos) < 4.0f) {
+    glm::vec3 topPos    = ecs_datenbank_->transforms.getWorldTransformation(hookHead).position;
+
+    // Ziel erreicht → anheften
+    if (glm::distance(anchorPos, topPos) < 0.5f) {
         ishookHeadAttached = true;
+        return true;
     }
+
+    // Wand getroffen (Player explizit ausschließen, da hookHead dort startet)
+    if (ecs_datenbank_->collidesWithAny(hookHead)) {
+        Entity playerEntity = *player;
+        if (!ecs_datenbank_->collides(hookHead, playerEntity)) {
+            cancel();
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void GrapplingHook::useAbility() {
@@ -54,6 +71,9 @@ void GrapplingHook::useAbility() {
 
     hookTarget = *targetEntity;
     if (isAbilityActive) return;
+
+    ecs_datenbank_->colliders.setActive(hookHead, true);
+    ecs_datenbank_->mesh_key.setActive(hookHead, true);
 
     //prüfe ob herachie besteht
     if (ecs_datenbank_->parents.has(hookTarget) && (ecs_datenbank_->parents.get(hookTarget).parent == *player)) {
@@ -80,6 +100,7 @@ void GrapplingHook::useAbility() {
     // Reset
     rotateFactor = 0.0f;
     scalarFactor = 0.0f;
+
 
 
 
@@ -132,9 +153,14 @@ void GrapplingHook::grappleLogic(float deltaTime) {
     glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
     glm::vec3 topPos = ecs_datenbank_->transforms.getWorldTransformation(hookHead).position;
 
-    if (glm::distance(anchorPos, playerPos) < minDistance) return;
+    if (glm::distance(anchorPos, playerPos) < minDistance) {
+        cancel();
+        hitTarget();
+        return;
+    }
 
     if (!ishookHeadAttached) {
+        // hookHead vorausschicken
         glm::vec3 toAnchor = anchorPos - topPos;
         float distToAnchor = glm::length(toAnchor);
 
@@ -178,11 +204,16 @@ void GrapplingHook::cancel() {
     ecs_datenbank_->transforms.get(hookHead) = ecs_datenbank_->transforms.get(*player);
 
     // Physik-Velocity optional wiederherstellen (oder bei 0 lassen)
-    // ecs_datenbank_->rigidbodies.get(*player).velocity = glm::vec3(0.0f);
+    ecs_datenbank_->rigidbodies.get(*player).velocity = glm::vec3(0.0f);
     ecs_datenbank_->rigidbodies.get(*player).useGravity = true;
 
     // Optional: TargetEntity-Referenz löschen
     // targetEntity = nullptr;
+
+    ecs_datenbank_->colliders.setActive(hookHead, false);
+    ecs_datenbank_->mesh_key.setActive(hookHead, false);
+    ecs_datenbank_->mesh_handle.setActive(hookHead, false);
+
 }
 
 void GrapplingHook::build_render_data(float deltaTime) {
@@ -205,7 +236,7 @@ int GrapplingHook::segmenteBerechenen(glm::vec3 start_point, glm::vec3 end_point
 
     // Segmentlänge abhängig von Kameradistanz
     float desiredWorldUnitsPerSegment =
-            cameraDistance * 0.003f;
+            std::max(cameraDistance * 0.003f, 0.01f);
 
     // Segmentanzahl berechnen
     int segmentCount = static_cast<int>(
@@ -303,7 +334,14 @@ void GrapplingHook::cubicBezierDrawPoints(glm::vec3 startPoint, glm::vec3 endPoi
 
         glm::vec3 curveDirection = delta / deltaLength;
 
-        glm::vec3 binormal = glm::normalize(glm::cross(curveDirection, lookVector));
+        glm::vec3 crossResult = glm::cross(curveDirection, lookVector);
+        if (glm::length(crossResult) < 1e-4f) {
+            crossResult = glm::cross(curveDirection, camera->Up);
+            if (glm::length(crossResult) < 1e-4f) {
+                crossResult = glm::cross(curveDirection, camera->Right);
+            }
+        }
+        glm::vec3 binormal = glm::normalize(crossResult);
 
         // ---- Längenmodulation ----
 

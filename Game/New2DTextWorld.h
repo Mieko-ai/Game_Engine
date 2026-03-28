@@ -4,6 +4,7 @@
 
 #ifndef GAME_ENVIROMENT_NEW2DTEXTWORLD_H
 #define GAME_ENVIROMENT_NEW2DTEXTWORLD_H
+#include <memory>
 #include <world/WorldBase.h>
 #include "Player.h"
 
@@ -55,7 +56,7 @@ private:
 
 
 
-    Player player;
+    std::unique_ptr<Player> player;
     bool isPLayerAttached = false;
     glm::vec3 AttachedDir;
 
