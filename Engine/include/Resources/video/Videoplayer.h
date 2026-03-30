@@ -25,11 +25,15 @@ public:
     static void queueAdd(const std::string& filepath, int slot = 0);
     static void play(int slot = 0);
     static void stop(int slot = 0);
+    static void reset(int slot = 0); // stoppt + seeked auf Frame 0, behält Dateien
     static void setLoop(bool loop, int slot = 0);
     static void update(float deltaTime, int slot = 0);
     static void render(int slot = 0);
     static bool isFinished(int slot = 0);
+    static bool isPlaying(int slot = 0);
     static void setOnFinished(std::function<void()> callback, int slot = 0);
+    static void updateAll(float deltaTime);
+    static void renderAll();
     static void shutdown(); // beendet alle Slots
 
 private:
@@ -66,6 +70,7 @@ private:
         double elapsedTime   = 0.0;
         double frameDuration = 0.0;
         double fadeOutTime   = 0.0;
+        bool   needsSeek     = false; // gesetzt vom anderen Thread, ausgeführt auf Render-Thread
 
         unsigned int textureID = 0; // jeder Slot hat eigene Textur
 

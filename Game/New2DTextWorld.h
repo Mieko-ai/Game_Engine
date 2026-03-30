@@ -15,20 +15,16 @@ public:
 
     ~New2DTextWorld() override = default;
     void setUpWorld() override;
-private:
-    int segmenteBerechenen(glm::vec3 start_point, glm::vec3 end_point);
-
-    void cubicBezierDrawPoints(glm::vec3 startPoint, glm::vec3 endPoint);
-
     void update(float deltaTime) override;
     void render(double deltaTime) override;
+private:
 
-    void grabblingHookLineTest();
+
 
 
     void changeTarget();
 
-    void playerMovement(float deltatime);
+
 
 
 
@@ -41,29 +37,16 @@ private:
         Entity selfEntityId
     );
 
-    void updateGrapple(float deltaTime);
 
-    void DistanzConstraint();
-
-    void checkCollisionHere();
-
-    void grappleLogic();
-
-    glm::vec3 calculateJumpVelocity(const glm::vec3& startPos,
-                                    const glm::vec3& endPos,
-                                    float trajectoryHeight,
-                                    float gravity);
 
 
 
     std::unique_ptr<Player> player;
-    bool isPLayerAttached = false;
-    glm::vec3 AttachedDir;
 
     glm::vec3 previousPlayerPosition = glm::vec3(0.0f);
 
     std::vector<Entity> entities;
-
+    const float range = 50.f;
 };
 
 

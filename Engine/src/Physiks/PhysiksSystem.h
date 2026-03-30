@@ -10,7 +10,7 @@
 #include <algorithm>
 
 static const glm::vec3 GRAVITY_VEC(0.0f, -60.0f, 0.0f);
-static const float FALL_GRAVITY_MULTIPLIER = 4.0f; // Schnelleres Fallen als Steigen
+static const float FALL_GRAVITY_MULTIPLIER = 2.0f; // Schnelleres Fallen als Steigen
 static const float MAX_FALL_SPEED          = -600.0f; // Begrenzt maximale Fallgeschwindigkeit (CCD-Sicherheit)
 //player variables
 static const float JUMP_FORCE = 20.0f;

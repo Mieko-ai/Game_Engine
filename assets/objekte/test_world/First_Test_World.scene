@@ -52,7 +52,7 @@ wall_03.rotation.z: 0;
 entity.5: target_02;
 target_02.option: assets/objekte/test_world/target_01.option;
 target_02.position.x: 5.5;
-target_02.position.y: 7;
+target_02.position.y: 5;
 target_02.position.z: 0;
 target_02.rotation.x: 0;
 target_02.rotation.y: 0;

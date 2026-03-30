@@ -48,9 +48,7 @@ private:
 
     std::vector<std::unique_ptr<Abilities>> abilities_;
 
-
-
-
+    bool jumpButtonWasHeld = false;
 };
 
 

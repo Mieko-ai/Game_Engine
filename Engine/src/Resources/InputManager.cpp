@@ -9,32 +9,54 @@
 InputManager::InputManager(Window &window) : window(window) {
 }
 
-void InputManager::processInput() {
+void InputManager::pollFromMainThread() {
     GLFWwindow *native = window.getGLFWwindow();
     window.processInput();
-
-    // 1. Zustand vom letzten Frame sichern
-    keyDownLastFrame = keyDown;
-
-    // 2. Aktuellen Zustand abfragen
+    std::lock_guard<std::mutex> lock(inputMutex);
     for (int key = 0; key < KEY_COUNT; ++key) {
-        keyDown[key] = (glfwGetKey(native, key) == GLFW_PRESS);
+        keyDownRaw[key] = (glfwGetKey(native, key) == GLFW_PRESS);
     }
+    pollGamepad(native); // GLFW-Gamepad-Calls nur hier
+}
 
-    // 3. Rising edge detection (Taste wurde in diesem Frame gedrückt)
+void InputManager::processInput() {
+    std::lock_guard<std::mutex> lock(inputMutex);
+
+    // Trigger-Berechnung aus gecachtem Raw-State (kein GLFW)
+    keyDownLastFrame = keyDown;
+    keyDown = keyDownRaw;
     for (int key = 0; key < KEY_COUNT; ++key) {
         keyTrigger[key] = (keyDown[key] && !keyDownLastFrame[key]);
     }
 
-    if (isGamepadButtonPressed(GLFW_GAMEPAD_BUTTON_A)) {
-        std::cout << "hello" << std::endl;
-    }
-
-    pollGamepad(native);
+    triggerLeftTriggered  = false;
+    triggerRightTriggered = false;
     checkConnected();
     if (isKeyPressed(GLFW_KEY_F11)) {
         window.setFullscreen(!window.isFullscreen());
     }
+}
+
+void InputManager::checkConnected() {
+    if (lastConnectedGamepad != gamepadConnected) {
+        lastConnectedGamepad = gamepadConnected;
+        std::cout << "Gamepad Connected: " << gamepadConnected << std::endl;
+    }
+}
+
+int InputManager::getPressedKeyCount() const {
+    int count = 0;
+    for (int i = 0; i < KEY_COUNT; ++i)
+        if (keyDown[i]) ++count;
+    return count;
+}
+
+int InputManager::getPressedButtonCount() const {
+    if (!gamepadConnected) return 0;
+    int count = 0;
+    for (int i = 0; i < GAMEPAD_BUTTON_COUNT; ++i)
+        if (gamepadButtons[i] == GLFW_PRESS) ++count;
+    return count;
 }
 
 bool InputManager::isKeyPressed(int keycode) {
@@ -58,8 +80,11 @@ glm::vec2 InputManager::getDirectionalInput() {
 
         // Wenn der Stick eine relevante Richtung hat, nimm die direkt:
         if (glm::length(leftStickDirection) > 0.0f) {
-            lastResolvedDirection = leftStickDirection;
-            return leftStickDirection;
+            // Mindestausgabe 10% damit sofort Outcome spürbar ist
+            float len = glm::length(leftStickDirection);
+            glm::vec2 adjusted = (leftStickDirection / len) * (0.2f + len * 0.8f);
+            lastResolvedDirection = adjusted;
+            return adjusted;
         }
         // Wenn Stick neutral ist, fällst du automatisch auf Keyboard zurück.
     }
@@ -163,17 +188,45 @@ bool InputManager::inputTriggered(int keyboardKey, int gamepadButton) {
     }
     return isKeyPressed(keyboardKey);
 }
+
 bool InputManager::inputJumpTriggered() {
-    return inputTriggered(static_cast<int>(KeyBord::JUMP),static_cast<int>(GamePad::JUMP) );
+    if (gamepadConnected) {
+        return isGamepadButtonHeld(static_cast<int>(GamePad::JUMP))
+               || isKeyPressed(static_cast<int>(KeyBord::JUMP));
+    }
+    return isKeyPressed(static_cast<int>(KeyBord::JUMP));
+}
+
+bool InputManager::inputJumpHeld() {
+    if (gamepadConnected) {
+        return isGamepadButtonHeld(static_cast<int>(GamePad::JUMP))
+               || isKeyHeld(static_cast<int>(KeyBord::JUMP));
+    }
+    return isKeyHeld(static_cast<int>(KeyBord::JUMP));
 }
 
 bool InputManager::inputSprintTriggered() {
-    return inputTriggered(static_cast<int>(KeyBord::SPRINT), static_cast<int>(GamePad::SPRINT));
+    if (gamepadConnected) {
+        return isGamepadButtonHeld(static_cast<int>(GamePad::SPRINT))
+               || isKeyHeld(static_cast<int>(KeyBord::SPRINT));
+    }
+    return isKeyHeld(static_cast<int>(KeyBord::SPRINT));
 }
 
 bool InputManager::inputAbility01Triggered() {
-    return inputTriggered(static_cast<int>(KeyBord::ABILITY01), static_cast<int>(GamePad::ABILITY01));
+    if (gamepadConnected) {
+        return triggerLeftTriggered || isKeyPressed(static_cast<int>(KeyBord::ABILITY01));
+    }
+    return isKeyPressed(static_cast<int>(KeyBord::ABILITY01));
 }
+
+bool InputManager::inputAbility02Triggered() {
+    if (gamepadConnected) {
+        return triggerRightTriggered;
+    }
+    return false;
+}
+
 void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
     if (!nativeWindow) {
         gamepadConnected = false;
@@ -183,16 +236,24 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
         return;
     }
 
+    bool wasConnected = gamepadConnected;
     gamepadButtonsLastFrame = gamepadButtons;
-    gamepadConnected = glfwJoystickPresent(GLFW_JOYSTICK_1) &&
-                       glfwJoystickIsGamepad(GLFW_JOYSTICK_1);
 
-    if (!gamepadConnected) {
-        gamepadButtons.fill(GLFW_RELEASE);
-        gamepadButtonsTriggered.fill(GLFW_RELEASE);
-        gamepadAxes.fill(0.0f);
+    bool isPresent = glfwJoystickPresent(GLFW_JOYSTICK_1) != 0 &&
+                     glfwJoystickIsGamepad(GLFW_JOYSTICK_1) != 0;
+
+    if (!isPresent) {
+        disconnectedFrames++;
+        if (disconnectedFrames > 5) {
+            gamepadConnected = false;
+            gamepadButtons.fill(GLFW_RELEASE);
+            gamepadButtonsTriggered.fill(GLFW_RELEASE);
+            gamepadAxes.fill(0.0f);
+        }
         return;
     }
+    disconnectedFrames = 0;
+    gamepadConnected = true;
 
     GLFWgamepadstate state{};
     if (!glfwGetGamepadState(GLFW_JOYSTICK_1, &state)) {
@@ -205,18 +266,29 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
 
     for (int buttonIndex = 0; buttonIndex < GAMEPAD_BUTTON_COUNT; ++buttonIndex) {
         gamepadButtons[buttonIndex] = state.buttons[buttonIndex];
+
+        if (!wasConnected) {
+            gamepadButtonsLastFrame[buttonIndex] = state.buttons[buttonIndex];
+            gamepadButtonsTriggered[buttonIndex] = GLFW_RELEASE;
+            continue;
+        }
+
         const bool pressedNow = state.buttons[buttonIndex] == GLFW_PRESS;
         const bool pressedLast = gamepadButtonsLastFrame[buttonIndex] == GLFW_PRESS;
         gamepadButtonsTriggered[buttonIndex] = (pressedNow && !pressedLast) ? GLFW_PRESS : GLFW_RELEASE;
-
-        if (gamepadButtonsTriggered[buttonIndex] == GLFW_PRESS) {
-            std::cout << "Gamepad button " << buttonIndex << " pressed" << std::endl;
-        }
     }
+
+    float prevLeft  = gamepadAxes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER];
+    float prevRight = gamepadAxes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
 
     for (int axisIndex = 0; axisIndex < GAMEPAD_AXIS_COUNT; ++axisIndex) {
         gamepadAxes[axisIndex] = state.axes[axisIndex];
     }
+
+    if (gamepadAxes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER]  > TRIGGER_THRESHOLD && prevLeft  <= TRIGGER_THRESHOLD)
+        triggerLeftTriggered  = true;
+    if (gamepadAxes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] > TRIGGER_THRESHOLD && prevRight <= TRIGGER_THRESHOLD)
+        triggerRightTriggered = true;
 }
 
 glm::vec2 InputManager::getLeftStickDirection() const {
@@ -236,16 +308,16 @@ glm::vec2 InputManager::getLeftStickDirection() const {
     // Nintendo / viele Controller haben Y nach unten positiv → invertieren, wenn du "nach oben = +1" willst:
     stickDirection.y = -stickDirection.y;
 
-    // Deadzone anwenden
+    // Deadzone anwenden + auf [0..1] remappen
     float length = glm::length(stickDirection);
     if (length < deadzone) {
         return glm::vec2(0.0f);
     }
 
-    // Optional: auf 1 normalisieren, damit diagonale Geschwindigkeit nicht größer wird
-    if (length > 1.0f) {
-        stickDirection /= length;
-    }
+    // [deadzone..1] → [0..1] damit bei vollem Ausschlag auch volle Geschwindigkeit
+    float remapped = (length - deadzone) / (1.0f - deadzone);
+    remapped = glm::clamp(remapped, 0.0f, 1.0f);
+    stickDirection = (stickDirection / length) * remapped;
 
     return stickDirection;
 }
@@ -270,9 +342,17 @@ glm::vec2 InputManager::getRightStickDirection() const {
         return glm::vec2(0.0f);
     }
 
-    if (length > 1.0f) {
-        stickDirection /= length;
-    }
+    float remapped = (length - deadzone) / (1.0f - deadzone);
+    remapped = glm::clamp(remapped, 0.0f, 1.0f);
+    stickDirection = (stickDirection / length) * remapped;
 
     return stickDirection;
+}
+
+bool InputManager::inputJumpRelease() {
+    if (gamepadConnected) {
+        return isGamepadButtonReleased(static_cast<int>(GamePad::JUMP))
+               || isKeyReleased(static_cast<int>(KeyBord::JUMP));
+    }
+    return isKeyReleased(static_cast<int>(KeyBord::JUMP));
 }

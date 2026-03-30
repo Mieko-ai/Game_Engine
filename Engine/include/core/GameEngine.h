@@ -5,14 +5,17 @@
 #ifndef GAME_ENGINE_GAMEENGINE_H
 #define GAME_ENGINE_GAMEENGINE_H
 
+#include <mutex>
 #include <Render/Window.h>
 #include <Ecs/EcsDatenbank.h>
 #include <world/WorldBase.h>
 
+inline int mainSlot = -1;
 
 class GameEngine {
 public:
     GameEngine(std::string windowName);
+    ~GameEngine();
 
     void configureWorld(WorldBase* world_base);
 
@@ -21,7 +24,7 @@ public:
     void stop();
 
 
-    void handleWorldChange(); // Wird von Update Aufgerufen
+    void handleWorldChange(WorldBase* world_base); // Wird von Update Aufgerufen
     /*
      *1. Render unterbrechen
      *2. LadeScreen Anzeigen
@@ -34,13 +37,12 @@ public:
         return window;
     };
 
-
-
 private:
     Window window;
     EcsDatenbank *ecs_datenbank = nullptr;
-    WorldBase *currentWorld;
-    std::unique_ptr<WorldBase> nextWorld;
+    WorldBase *currentWorld = nullptr;
+    std::mutex worldMutex;
+
 
     void loop();
 };

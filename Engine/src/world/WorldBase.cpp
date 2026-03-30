@@ -59,8 +59,17 @@ namespace {
 WorldBase::WorldBase(Window &window) : ecs_datenbank(), window(window), inputManager(window) {
 }
 
+void WorldBase::requestStop() {
+    if (updateLoop) updateLoop->requestStop();
+}
+
+void WorldBase::waitForStop() {
+    if (updateLoop) updateLoop->waitForStop();
+}
+
 void WorldBase::stop() {
-    updateLoop->stop();
+    requestStop();
+    waitForStop();
 }
 
 WorldBase::~WorldBase() {
@@ -442,6 +451,7 @@ void WorldBase::loadChunk(int cx, int cz) {
 }
 
 void WorldBase::render(double deltaTime) {
+    inputManager.pollFromMainThread(); // GLFW-Calls immer vom Haupt-Thread
 
     MeshLibrary::handleMeshLoadRequest();
     TextureManager::processPendingUploads();

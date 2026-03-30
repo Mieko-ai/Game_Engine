@@ -3,6 +3,7 @@
 #include <memory>
 #include <map>
 #include <utility>
+#include <functional>
 
 #include "core/Loaderloop.h"
 #include "core/Camera.h"
@@ -68,7 +69,13 @@ class WorldBase {
 public:
     WorldBase(Window &window);
 
-    void stop();
+    void setWorldChangeCallback(std::function<void(WorldBase *base)> cb) {
+        onWorldChange = std::move(cb);
+    }
+
+    void requestStop(); // Update-Thread stoppen signalisieren
+    void waitForStop(); // warten bis Update-Thread fertig ist
+    void stop();        // beides zusammen
 
     virtual ~WorldBase();
 
@@ -141,6 +148,8 @@ public:
     EcsDatenbank &get_EcsDatenbank();
 
 protected:
+    std::function<void(WorldBase *base)> onWorldChange;
+
     EcsDatenbank ecs_datenbank;
     Window &window;
 

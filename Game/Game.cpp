@@ -4,10 +4,12 @@
 
 #include <core/GameEngine.h>
 
+#include "Einfuehrung.h"
 #include "New2DTextWorld.h"
 #include "Resources/ImGUIManager.h"
 #include "Resources/audio/audio.h"
 #include "Resources/video/Videoplayer.h"
+
 
 int main(int argc, char *argv[]) {
 
@@ -18,43 +20,42 @@ int main(int argc, char *argv[]) {
     ShaderLibrary::init();
     ImGUIManager::init(engine.getWindow().getGLFWwindow());
     Loaderloop::init();
-
-
     audio::init();
 
+    SoundID bgm = audio::load_sound("assets/audio/title_screen.wav");
+      bool played = audio::play_sound(bgm, true);
+
+    int slot = VideoPlayer::queue({"assets/video/loadingScreen.avi"}, false);
+
+    mainSlot = slot;
+    VideoPlayer::play(slot);
 
 
-
-    auto *world = new New2DTextWorld(
+    auto *world = new Einfuehrung(
         engine.getWindow()
     );
-
 
 
     world->setUpWorld();
     engine.configureWorld(world);
 
-    std::this_thread::sleep_for(std::chrono::microseconds(100));
 
 
 
-    SoundID bgm = audio::load_sound("assets/audio/title_screen.wav");
-  //  bool played = audio::play_sound(bgm, true);
-  //  printf("play_sound: %s\n", played ? "OK" : "FEHLER");
 
-    VideoPlayer::queue({"assets/video/Mieko-Intro.av1"}, false);
- //   VideoPlayer::play();
 
-    world->startUpdateLoop();
+
+
+    VideoPlayer::setOnFinished([world]() {
+        world->startUpdateLoop();
+    }, slot);
     engine.renderLoop();
 
 
     VideoPlayer::shutdown();
-    world->stop();
     Loaderloop::shutdown();
     ImGUIManager::Shutdown();
     audio::Shutdown();
-    delete world;
     engine.stop();
     return 0;
 }

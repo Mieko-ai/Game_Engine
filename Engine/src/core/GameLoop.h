@@ -17,7 +17,9 @@ public:
     ~GameLoop();
 
     void start();
-    void stop();
+    void requestStop(); // nur Signal setzen
+    void waitForStop(); // nur warten bis Thread fertig
+    void stop();        // requestStop + waitForStop
 
 private:
     void run();

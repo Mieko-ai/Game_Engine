@@ -20,19 +20,6 @@ GpuLoadRequest gpu;
 
 GpuWorldUpdate gpuUpdate;
 
-static glm::vec2 randomPositionAround(const glm::vec2 &center, float radius) {
-    static std::mt19937 rng(std::random_device{}()); // einmal initialisieren
-    std::uniform_real_distribution<float> angleDist(0.0f, 2.0f * M_PI);
-    std::uniform_real_distribution<float> radiusDist(0.0f, radius);
-
-    float angle = angleDist(rng);
-    float r = radiusDist(rng);
-
-    return glm::vec2{
-        center.x + std::cos(angle) * r,
-        center.y + std::sin(angle) * r
-    };
-}
 
 
 New2DTextWorld::New2DTextWorld(Window &window)
@@ -167,7 +154,14 @@ void New2DTextWorld::update(float deltaTime) {
         ability->updateAbility(deltaTime, stagingRenderSnapshot);
     }
 
+    if (inputManager.isKeyPressed(GLFW_KEY_V)) {
+        if (onWorldChange) {
+            onWorldChange(new New2DTextWorld(window));
+        }
+
+    }
     WorldBase::update(deltaTime);
+
 }
 
 void New2DTextWorld::render(double deltaTime) {
@@ -180,6 +174,44 @@ void New2DTextWorld::render(double deltaTime) {
 
 void New2DTextWorld::changeTarget() {
     if (entities.size() == 0) return;
+
+    glm::vec3 direction = glm::vec3(inputManager.getLeftStickDirection() * range, 0);
+    if (glm::length(direction) == 0.0f) {
+        if (targetEntity >= 0 && targetEntity < (int)entities.size()) {
+            ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
+        }
+        targetEntity = -1;
+        return;
+    }
+
+    glm::vec3 origin   = ecs_datenbank.transforms.get(player->player_entity()).position;
+    glm::vec3 dirNorm  = glm::normalize(direction);
+
+    int   bestIndex = -1;
+    float bestPerp  = std::numeric_limits<float>::max();
+
+    for (int i = 0; i < (int)entities.size(); ++i) {
+        glm::vec3 position = ecs_datenbank.transforms.getWorldTransformation(entities[i]).position;
+        glm::vec3 toEntity = position - origin;
+
+        float along = glm::dot(toEntity, dirNorm);
+        if (along <= 0.0f) continue; // hinter dem Spieler → ignorieren
+
+        float perp = glm::length(toEntity - along * dirNorm);
+        if (perp < bestPerp) {
+            bestPerp  = perp;
+            bestIndex = i;
+        }
+    }
+
+    if (bestIndex < 0) return;
+    if (targetEntity >= 0 && targetEntity < (int)entities.size()) {
+        ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
+    }
+    targetEntity = bestIndex;
+    ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::GLOWING_2D_SHADER};
+
+
     if (inputManager.inputTriggered(GLFW_KEY_LEFT, GLFW_GAMEPAD_BUTTON_DPAD_LEFT)) {
         ecs_datenbank.shader_key.set(entities[targetEntity]) = ShaderId{ShaderType::ENTITY_SHADER};
         targetEntity--;

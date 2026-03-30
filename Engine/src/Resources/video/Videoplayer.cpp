@@ -119,16 +119,27 @@ void VideoPlayer::queueAdd(const std::string& filepath, int slot) {
 void VideoPlayer::play(int slot) {
     PlaybackSlot* s = getSlot(slot);
     if (!s) return;
+    std::lock_guard<std::mutex> lock(s->mutex);
     if (s->state != State::Idle && s->state != State::Finished)
         return;
 
-    initSharedGL();
-    initSlotTexture(s);
+    s->needsSeek   = true; // Seek auf Render-Thread durchführen (thread-safe)
+    s->currentIdx  = 0;
+    s->elapsedTime = 0.0;
+    s->fadeOutTime = 0.0;
+    s->state       = State::Loading;
+}
 
-    s->currentIdx   = 0;
-    s->elapsedTime  = 0.0;
-    s->fadeOutTime  = 0.0;
-    s->state        = State::Loading;
+void VideoPlayer::reset(int slot) {
+    PlaybackSlot* s = getSlot(slot);
+    if (!s) return;
+
+    std::lock_guard<std::mutex> lock(s->mutex);
+    s->needsSeek   = true; // Seek auf Render-Thread durchführen (thread-safe)
+    s->currentIdx  = 0;
+    s->elapsedTime = 0.0;
+    s->fadeOutTime = 0.0;
+    s->state       = State::Finished; // Finished → Fade-out → Idle
 }
 
 void VideoPlayer::stop(int slot) {
@@ -183,11 +194,19 @@ void VideoPlayer::update(float deltaTime, int slot) {
             s->contexts[s->currentIdx] &&
             s->contexts[s->currentIdx]->ready)
         {
+            // Seek auf Render-Thread (thread-safe, kein Race mit decodeNextFrame)
+            if (s->needsSeek) {
+                s->needsSeek = false;
+                av_seek_frame(s->contexts[s->currentIdx]->formatCtx, -1, 0, AVSEEK_FLAG_BACKWARD);
+                avcodec_flush_buffers(s->contexts[s->currentIdx]->videoCtx);
+            }
             s->frameDuration = 1.0 / s->contexts[s->currentIdx]->fps;
-            s->elapsedTime   = 0.0;
+            s->elapsedTime   = s->frameDuration; // sofort Frame 0 decoden
             s->state         = State::Playing;
+            // kein return → direkt durchfallen und Frame 0 hochladen
+        } else {
+            return;
         }
-        return;
     }
 
     // Frame-Timing
@@ -213,10 +232,12 @@ void VideoPlayer::render(int slot) {
     PlaybackSlot* s = getSlot(slot);
     if (!s || s->state == State::Idle) return;
 
-    if (s->state == State::Loading || s->textureID == 0) {
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        return;
+    // Lazy init auf Render-Thread (thread-safe für OpenGL)
+    initSharedGL();
+    initSlotTexture(s);
+
+    if (s->state == State::Loading) {
+        return; // noch nicht bereit, kein schwarzer Layer
     }
 
     // GL-State sichern
@@ -263,11 +284,29 @@ bool VideoPlayer::isFinished(int slot) {
     return s->state == State::Idle && s->fadeOutTime >= FADE_OUT_DURATION;
 }
 
+bool VideoPlayer::isPlaying(int slot) {
+    PlaybackSlot* s = getSlot(slot);
+    if (!s) return false;
+    return s->state == State::Playing;
+}
+
 void VideoPlayer::setOnFinished(std::function<void()> callback, int slot) {
     PlaybackSlot* s = getOrCreateSlot(slot);
     if (!s) return;
     std::lock_guard<std::mutex> lock(s->mutex);
     s->onFinished = std::move(callback);
+}
+
+void VideoPlayer::updateAll(float deltaTime) {
+    int count;
+    { std::lock_guard<std::mutex> lock(m_slotsMutex); count = (int)m_slots.size(); }
+    for (int i = 0; i < count; i++) update(deltaTime, i);
+}
+
+void VideoPlayer::renderAll() {
+    int count;
+    { std::lock_guard<std::mutex> lock(m_slotsMutex); count = (int)m_slots.size(); }
+    for (int i = 0; i < count; i++) render(i);
 }
 
 void VideoPlayer::shutdown() {
@@ -405,7 +444,7 @@ VideoPlayer::VideoContext* VideoPlayer::loadVideo(const std::string& filepath) {
 
     ctx->swsCtx = sws_getContext(
         ctx->width, ctx->height, ctx->videoCtx->pix_fmt,
-        ctx->width, ctx->height, AV_PIX_FMT_RGB24,
+        ctx->width, ctx->height, AV_PIX_FMT_RGBA,
         SWS_BILINEAR, nullptr, nullptr, nullptr
     );
 
@@ -413,9 +452,9 @@ VideoPlayer::VideoContext* VideoPlayer::loadVideo(const std::string& filepath) {
     ctx->frameRGB = av_frame_alloc();
     ctx->packet   = av_packet_alloc();
 
-    uint8_t* buf = (uint8_t*)av_malloc(ctx->width * ctx->height * 3);
+    uint8_t* buf = (uint8_t*)av_malloc(ctx->width * ctx->height * 4);
     ctx->frameRGB->data[0]     = buf;
-    ctx->frameRGB->linesize[0] = ctx->width * 3;
+    ctx->frameRGB->linesize[0] = ctx->width * 4;
 
     ctx->ready = true;
     return ctx;
@@ -455,9 +494,9 @@ void VideoPlayer::uploadFrame(VideoContext* ctx, unsigned int textureID) {
               ctx->frameRGB->data, ctx->frameRGB->linesize);
 
     glBindTexture(GL_TEXTURE_2D, textureID);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB,
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
                  ctx->width, ctx->height, 0,
-                 GL_RGB, GL_UNSIGNED_BYTE, ctx->frameRGB->data[0]);
+                 GL_RGBA, GL_UNSIGNED_BYTE, ctx->frameRGB->data[0]);
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
@@ -466,33 +505,54 @@ void VideoPlayer::uploadFrame(VideoContext* ctx, unsigned int textureID) {
 // =========================================================
 
 void VideoPlayer::advanceQueue(PlaybackSlot* s) {
-    std::lock_guard<std::mutex> lock(s->mutex);
+    std::function<void()> callback;
 
-    if (s->currentIdx >= 0 && s->currentIdx < (int)s->contexts.size()) {
-        freeContext(s->contexts[s->currentIdx]);
-        s->contexts[s->currentIdx] = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s->mutex);
+
+        int prevIdx = s->currentIdx;
+        s->currentIdx++;
+
+        if (s->loop && s->currentIdx >= (int)s->filepaths.size()) {
+            s->currentIdx = 0;
+            // Context noch nicht freigegeben → seek funktioniert
+            if (prevIdx >= 0 && prevIdx < (int)s->contexts.size() && s->contexts[prevIdx]) {
+                av_seek_frame(s->contexts[prevIdx]->formatCtx, -1, 0, AVSEEK_FLAG_BACKWARD);
+                avcodec_flush_buffers(s->contexts[prevIdx]->videoCtx);
+                if (prevIdx != 0) {
+                    s->contexts[0] = s->contexts[prevIdx];
+                    s->contexts[prevIdx] = nullptr;
+                }
+                s->state = State::Playing;
+            } else {
+                if (prevIdx >= 0 && prevIdx < (int)s->contexts.size()) {
+                    freeContext(s->contexts[prevIdx]);
+                    s->contexts[prevIdx] = nullptr;
+                }
+                s->contexts.assign(s->filepaths.size(), nullptr);
+                s->cv.notify_all();
+                s->state = State::Loading;
+            }
+            s->elapsedTime = 0.0;
+            return;
+        }
+
+        // kein Loop → jetzt erst freigeben
+        if (prevIdx >= 0 && prevIdx < (int)s->contexts.size()) {
+            freeContext(s->contexts[prevIdx]);
+            s->contexts[prevIdx] = nullptr;
+        }
+
+        if (s->currentIdx >= (int)s->contexts.size()) {
+            s->state       = State::Idle; // sofort Idle → kein letzter Frame
+            callback       = s->onFinished;
+        } else {
+            s->elapsedTime = 0.0;
+            s->state       = State::Loading;
+        }
     }
 
-    s->currentIdx++;
-
-    if (s->loop && s->currentIdx >= (int)s->filepaths.size()) {
-        s->currentIdx = 0;
-        s->contexts.assign(s->filepaths.size(), nullptr);
-        s->cv.notify_all();
-        s->state       = State::Loading;
-        s->elapsedTime = 0.0;
-        return;
-    }
-
-    if (s->currentIdx >= (int)s->contexts.size()) {
-        s->state       = State::Finished;
-        s->fadeOutTime = 0.0;
-        if (s->onFinished) s->onFinished();
-        return;
-    }
-
-    s->elapsedTime = 0.0;
-    s->state       = State::Loading;
+    if (callback) callback();
 }
 
 // =========================================================

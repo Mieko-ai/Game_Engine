@@ -42,10 +42,14 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
 
 
-    if (rigidbody.isGrounded && inputManager.inputJumpTriggered()) {
+    bool jumpHeld = inputManager.inputJumpHeld();
+    if (rigidbody.isGrounded && jumpHeld && !jumpButtonWasHeld) {
         rigidbody.velocity.y = JUMP_FORCE;
-
     }
+    if (!rigidbody.isGrounded && jumpButtonWasHeld && !jumpHeld && rigidbody.velocity.y > 0.0f) {
+        rigidbody.velocity.y *= 0.25f;
+    }
+    jumpButtonWasHeld = jumpHeld;
 
     if (inputManager.inputAbility01Triggered()) {
         int i = 0;
@@ -56,7 +60,7 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
 
 
-    //   updateGrapple(deltatime);
+
     float speed = PLAYER_SPEED;
     glm::vec2 movementDirection = inputManager.getDirectionalInput();
 
@@ -67,10 +71,8 @@ void Player::update(float deltaTime, InputManager &inputManager) {
     float epsilon = 0.3f;
 
     bool hasX = std::abs(movementDirection.x) > epsilon;
-    bool hasY = std::abs(movementDirection.y) > epsilon;
 
-    // Nur reagieren, wenn NUR horizontale Bewegung (kein diagonales Input)
-    if (hasX && !hasY) {
+    if (hasX) {
         // Rechtsbewegung → sprite nach rechts schauen lassen
         if (movementDirection.x > 0.0f) {
             transform.scale.x = std::abs(transform.scale.x);

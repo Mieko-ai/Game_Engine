@@ -20,7 +20,7 @@ GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDaten
 
     hookHead = ecs_datenbank.entityManager.createEntity();
     CreateEntity::loadEntity_Option(hookHead, "assets/objekte/pfeil.option", glm::vec3(0));
-
+    cancel();
 }
 
 void GrapplingHook::hitTarget() {

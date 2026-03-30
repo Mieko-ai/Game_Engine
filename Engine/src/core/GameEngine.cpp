@@ -3,11 +3,13 @@
 //
 
 #include "core/GameEngine.h"
+#include <thread>
 
 #include "Resources/ImGUIManager.h"
 #include "Resources/TextureManager.h"
 #include "Resources/ShaderLibary.h"
 #include "Resources/video/Videoplayer.h"
+
 
 GameEngine::GameEngine(std::string windowName) : window(1000, 700, windowName){
     window.init();
@@ -37,6 +39,9 @@ void GameEngine::configureWorld(WorldBase *world_base) {
 
     currentWorld = world_base; // Ownership übertragen
     ecs_datenbank = &currentWorld->get_EcsDatenbank();  // Adresse speichern
+    currentWorld->setWorldChangeCallback([this](WorldBase *next) {
+        handleWorldChange(next);
+    });
 
 }
 
@@ -45,8 +50,50 @@ void GameEngine::renderLoop() {
 }
 
 
+GameEngine::~GameEngine() {
+    if (currentWorld) {
+        currentWorld->stop();
+        delete currentWorld;
+        currentWorld = nullptr;
+    }
+}
+
 void GameEngine::stop() {
     window.terminate();
+}
+
+void GameEngine::handleWorldChange(WorldBase *world_base) {
+    int slot = mainSlot;
+    VideoPlayer::setLoop(true, slot);
+    VideoPlayer::play(slot);
+
+    WorldBase* oldWorld;
+    {
+        std::lock_guard<std::mutex> lock(worldMutex);
+        oldWorld = currentWorld;
+        currentWorld = nullptr; // sofort → Render-Thread zeigt nur noch Video
+    }
+    oldWorld->requestStop(); // Signal senden nachdem Pointer gesichert
+
+    std::thread([this, oldWorld, world_base, slot]() {
+        oldWorld->waitForStop(); // warten bis Update-Thread fertig
+        delete oldWorld;
+
+        world_base->setUpWorld(); // Laden ohne Mutex → Video spielt weiter
+        world_base->setWorldChangeCallback([this](WorldBase *next) {
+            handleWorldChange(next);
+        });
+
+        // Video nach aktuellem Loop beenden, dann erst Welt einblenden
+        VideoPlayer::setLoop(false, slot);
+        VideoPlayer::setOnFinished([this, world_base]() {
+            {
+                std::lock_guard<std::mutex> lock(worldMutex);
+                currentWorld = world_base; // erst jetzt sichtbar
+            }
+            currentWorld->startUpdateLoop();
+        }, slot);
+    }).detach();
 }
 
 void GameEngine::loop() {
@@ -57,13 +104,15 @@ void GameEngine::loop() {
         last = now;
 
         window.clear();
-        if (currentWorld) {
-            currentWorld->render(deltaTime);
+        VideoPlayer::updateAll(static_cast<float>(deltaTime)); // onFinished kann currentWorld setzen
+        {
+            std::lock_guard<std::mutex> lock(worldMutex);
+            if (currentWorld) {
+                currentWorld->render(deltaTime);
+            }
         }
-
-        VideoPlayer::update((float) (deltaTime)); //Todo passenden ort für Videoplayer update finden
-        VideoPlayer::render(); //Todo passenden ort für videoplayer finden
-        ImGUIManager::UpdateRenderFrame();
+        VideoPlayer::renderAll(); // Video rendert über der Welt
+     //   ImGUIManager::UpdateRenderFrame();
         window.swapBuffers();
         glfwPollEvents();
 

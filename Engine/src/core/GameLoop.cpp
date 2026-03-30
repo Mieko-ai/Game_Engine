@@ -24,12 +24,19 @@ void GameLoop::start() {
 
 // ... existing code ...
 
-void GameLoop::stop() {
-    if (!running.load()) return;
+void GameLoop::requestStop() {
     running.store(false);
+}
+
+void GameLoop::waitForStop() {
     if (loopThread.joinable()) {
         loopThread.join();
     }
+}
+
+void GameLoop::stop() {
+    requestStop();
+    waitForStop();
 }
 
 // ... existing code ...
