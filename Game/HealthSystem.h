@@ -1,0 +1,8 @@
+//
+// Created by Konstantin on 31.03.2026.
+//
+
+#ifndef GAME_ENGINE_HEALTHSYSTEM_H
+#define GAME_ENGINE_HEALTHSYSTEM_H
+
+#endif //GAME_ENGINE_HEALTHSYSTEM_H

@@ -7,6 +7,27 @@
 #include "ecs/EcsDatenbank.h"
 
 
+// Iteriert alle CollisionEvents und ruft callback(entityTypeA, entityTypeB, event) auf,
+// wenn die Typen übereinstimmen — Reihenfolge wird automatisch normalisiert.
+template<typename Callback>
+inline void forEachCollision(
+    const EcsDatenbank &ecs,
+    ColliderType typeA,
+    ColliderType typeB,
+    Callback &&callback)
+{
+    for (const CollisionEvent &ev : ecs.collisionEvents_Array) {
+        if (!ecs.colliders.has(ev.entityA) || !ecs.colliders.has(ev.entityB)) continue;
+        const CollisionBody &ca = ecs.colliders.get(ev.entityA);
+        const CollisionBody &cb = ecs.colliders.get(ev.entityB);
+
+        if (ca.colliderType == typeA && cb.colliderType == typeB)
+            callback(ev.entityA, ev.entityB, ev);
+        else if (ca.colliderType == typeB && cb.colliderType == typeA)
+            callback(ev.entityB, ev.entityA, ev);
+    }
+}
+
 inline void collisionEvents(EcsDatenbank &ecs_data, float deltaTime) {
     auto colliders = ecs_data.colliders.entities();
     //Todo die richtigen Colliders benutzten, nur die in der simulate distante; nicht jedes mit jedes vergleichen sonder nur umliegende chunks
