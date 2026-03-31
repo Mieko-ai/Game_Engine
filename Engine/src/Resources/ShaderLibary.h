@@ -28,23 +28,23 @@ static std::vector<ShaderResEntry> SHADER_PATH_TABLE{
     {
         {
             ShaderType::ENTITY_SHADER,
-            "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/vertex_shader.glsl",
-            "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/fragment_shader.glsl"
+            "assets/shaders/vertex_shader.glsl",
+            "assets/shaders/fragment_shader.glsl"
         },
         {
             ShaderType::GLOWING_2D_SHADER,
-            "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/vertex_shader.glsl",
-            "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/outlineColor_fragmentShader.glsl"
+            "assets/shaders/vertex_shader.glsl",
+            "assets/shaders/outlineColor_fragmentShader.glsl"
         },
         {
             ShaderType::LINES_SHADER,
-            "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/vertex_shaderLines.glsl",
-            "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/fragment_shaderLines.glsl"
+            "assets/shaders/vertex_shaderLines.glsl",
+            "assets/shaders/fragment_shaderLines.glsl"
         },
         {
             ShaderType::ROPE_SHADER,
-            "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/vertex_shader_rope.glsl",
-            "C:/Users/Konstantin/Documents/Programming/CLion/Game_Engine/assets/shaders/fragment_shader_rope.glsl"
+            "assets/shaders/vertex_shader_rope.glsl",
+            "assets/shaders/fragment_shader_rope.glsl"
         }
     }
 };

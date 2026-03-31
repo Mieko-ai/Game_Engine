@@ -102,6 +102,8 @@ private:
     void pollGamepad(GLFWwindow *nativeWindow);
     void checkConnected();
 
+    bool f11PrevRaw = false;
+
 
 };
 

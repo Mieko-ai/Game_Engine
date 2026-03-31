@@ -5,7 +5,6 @@
 #include <core/GameEngine.h>
 
 #include "Einfuehrung.h"
-#include "New2DTextWorld.h"
 #include "Resources/ImGUIManager.h"
 #include "Resources/audio/audio.h"
 #include "Resources/video/Videoplayer.h"
@@ -23,7 +22,8 @@ int main(int argc, char *argv[]) {
     audio::init();
 
     SoundID bgm = audio::load_sound("assets/audio/title_screen.wav");
-      bool played = audio::play_sound(bgm, true);
+    audio::play_sound(bgm, true);
+    audio::set_master_volume(0.02);
 
     int slot = VideoPlayer::queue({"assets/video/loadingScreen.avi"}, false);
 
@@ -47,6 +47,7 @@ int main(int argc, char *argv[]) {
 
 
     VideoPlayer::setOnFinished([world]() {
+        world->begin();          // Logo sofort starten (Main-Thread, noch während updateAll läuft)
         world->startUpdateLoop();
     }, slot);
     engine.renderLoop();

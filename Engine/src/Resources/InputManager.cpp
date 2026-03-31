@@ -17,6 +17,13 @@ void InputManager::pollFromMainThread() {
         keyDownRaw[key] = (glfwGetKey(native, key) == GLFW_PRESS);
     }
     pollGamepad(native); // GLFW-Gamepad-Calls nur hier
+
+    // F11 hier auf Main-Thread auswerten (glfwSetWindowMonitor muss Main-Thread sein)
+    bool f11Now = keyDownRaw[GLFW_KEY_F11];
+    if (f11Now && !f11PrevRaw) {
+        window.setFullscreen(!window.isFullscreen());
+    }
+    f11PrevRaw = f11Now;
 }
 
 void InputManager::processInput() {
@@ -32,9 +39,6 @@ void InputManager::processInput() {
     triggerLeftTriggered  = false;
     triggerRightTriggered = false;
     checkConnected();
-    if (isKeyPressed(GLFW_KEY_F11)) {
-        window.setFullscreen(!window.isFullscreen());
-    }
 }
 
 void InputManager::checkConnected() {

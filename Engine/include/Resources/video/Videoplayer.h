@@ -71,6 +71,7 @@ private:
         double frameDuration = 0.0;
         double fadeOutTime   = 0.0;
         bool   needsSeek     = false; // gesetzt vom anderen Thread, ausgeführt auf Render-Thread
+        bool   hasFrame      = false; // true nach erstem uploadFrame → letzter Frame bleibt bei Queue-Übergang sichtbar
 
         unsigned int textureID = 0; // jeder Slot hat eigene Textur
 

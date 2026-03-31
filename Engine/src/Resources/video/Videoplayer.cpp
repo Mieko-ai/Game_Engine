@@ -127,6 +127,7 @@ void VideoPlayer::play(int slot) {
     s->currentIdx  = 0;
     s->elapsedTime = 0.0;
     s->fadeOutTime = 0.0;
+    s->hasFrame    = false; // beim Neustart keinen alten Frame zeigen
     s->state       = State::Loading;
 }
 
@@ -222,10 +223,12 @@ void VideoPlayer::update(float deltaTime, int slot) {
     }
     if (!ctx) return;
 
-    if (decodeNextFrame(ctx))
+    if (decodeNextFrame(ctx)) {
         uploadFrame(ctx, s->textureID);
-    else
+        s->hasFrame = true;
+    } else {
         advanceQueue(s);
+    }
 }
 
 void VideoPlayer::render(int slot) {
@@ -236,8 +239,8 @@ void VideoPlayer::render(int slot) {
     initSharedGL();
     initSlotTexture(s);
 
-    if (s->state == State::Loading) {
-        return; // noch nicht bereit, kein schwarzer Layer
+    if (s->state == State::Loading && !s->hasFrame) {
+        return; // noch kein Frame vorhanden → nichts rendern
     }
 
     // GL-State sichern
