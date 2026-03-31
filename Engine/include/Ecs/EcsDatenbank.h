@@ -7,6 +7,7 @@
 #include <unordered_set>
 
 #include <Ecs/TransformSparseSet.h>
+#include "Ecs/HealthSparseSet.h"
 
 #include "Resources/TextureManager.h"
 
@@ -14,12 +15,12 @@
 namespace ecs {
     class EcsDatenbank {
     public:
-        EcsDatenbank() : transforms(parents){}; // Wichtig: Konstruktor-Initialisierung
+        EcsDatenbank() : transforms(parents), health(entityManager, parents) {}; // Wichtig: Konstruktor-Initialisierung
 
 
         // Ändere den Typ hier von SparseSet<Transformation> zu TransformSparseSet
         TransformSparseSet transforms;
-        ecs::SparseSet<ecs::Parent> parents;
+        SparseSet<Parent> parents;
 
         SparseSet<Group> group;
         SparseSet<NameTag> nameTag;
@@ -45,7 +46,8 @@ namespace ecs {
 
         //Todo soundSet
         //TOdo ParticleEffect – falls VFX vorgesehen
-        EntityManager entityManager = EntityManager();
+        EntityManager entityManager;
+        HealthSparseSet health;
         std::vector<CollisionEvent> collisionEvents_Array;
         std::unordered_set<uint64_t> collisionPairSet;
         std::unordered_set<Entity>   collidingEntities;

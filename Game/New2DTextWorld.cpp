@@ -7,6 +7,7 @@
 #include <cassert>
 #include <random>
 
+#include "SimpleTimer.h"
 #include "core/Camera.h"
 
 
@@ -132,6 +133,7 @@ void New2DTextWorld::setUpWorld() {
         if (!foundPlayer && group.value == "Player") {
             foundPlayer = true;
             player = std::make_unique<Player>(ecs_datenbank, e, camera);
+            ecs_datenbank.health.setHealth(player->player_entity(), 3, ecs_datenbank);
             camera.setFollowEntity(player->player_entity_ptr());
         }
     }
@@ -139,12 +141,21 @@ void New2DTextWorld::setUpWorld() {
 
 
 }
+SimpleTimer timer;
+void New2DTextWorld::updateHealthPointEntities() {
+    if (timer.isFinished() || !timer.isRunning()) {
+        timer.start(6);
+        ecs_datenbank.health.updateHealthPointPositions(ecs_datenbank);
+    }
+}
 
 void New2DTextWorld::update(float deltaTime) {
     assert(player && "Player not initialized — setUpWorld() must be called first");
     previousPlayerPosition = ecs_datenbank.transforms.get(player->player_entity()).position;
 
 
+    updateHealthPointEntities();
+    ecs_datenbank.health.correctHealthPointScales(ecs_datenbank);
     player->update(deltaTime, inputManager);
     changeTarget();
 

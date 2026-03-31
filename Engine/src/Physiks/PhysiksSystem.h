@@ -217,6 +217,7 @@ inline void wallCollision(EcsDatenbank &ecs_data) {
     for (Entity e : ecs_data.rigidbodies.entities())
         ecs_data.rigidbodies.get(e).isGrounded = false;
 
+
     for (CollisionEvent &ev : ecs_data.collisionEvents_Array) {
         if (!ecs_data.colliders.has(ev.entityA) || !ecs_data.colliders.has(ev.entityB)) continue;
 

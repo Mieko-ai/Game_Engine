@@ -1,4 +1,5 @@
 #pragma once
+#include <stack>
 #include <string>
 #include <variant>
 #include <vector>
@@ -186,7 +187,7 @@ namespace ecs {
     //  Behavior-Komponenten
     // ─────────────────────────────────────────────────────────────────────────
 
-    enum class BehaviorType { None, Patrol, Interactable, EventListener, Chase };
+    enum class BehaviorType { None, Patrol, Interactable, EventListener, Chase, FollowPoint };
 
     struct PatrolBehavior {
         float speed    = 1.0f;
@@ -212,11 +213,19 @@ namespace ecs {
         float stopDistance = 1.0f;
     };
 
-    using BehaviorData = std::variant<PatrolBehavior, InteractableBehavior, EventListenerBehavior, ChaseBehavior>;
+    struct FollowPointBehaviour{
+        glm::vec3 chasePoint;
+    };
+
+    using BehaviorData = std::variant<PatrolBehavior, InteractableBehavior, EventListenerBehavior, ChaseBehavior, FollowPointBehaviour>;
 
     struct BehaviorComponent {
         BehaviorType type = BehaviorType::None;
         BehaviorData data;
+    };
+    struct  Health {
+        float value = 1.0f;
+        std::stack<Entity> healthpoints;
     };
 
     /*

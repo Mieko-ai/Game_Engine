@@ -15,6 +15,9 @@ public:
 
     ~New2DTextWorld() override = default;
     void setUpWorld() override;
+
+    void updateHealthPointEntities();
+
     void update(float deltaTime) override;
     void render(double deltaTime) override;
 private:

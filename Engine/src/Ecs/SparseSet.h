@@ -90,7 +90,7 @@ namespace ecs {
 
         // --- Einfügen ---
         bool insert(Entity entityId, const T &component) {
-            if (has(entityId)) return false;
+            if (existsPhysically(entityId)) return false; // auch disabled → kein Duplikat
             ensure_sparse_capacity(entityId);
             const uint32_t denseIndex = static_cast<uint32_t>(denseEntities.size());
             denseEntities.push_back(entityId);
@@ -100,7 +100,7 @@ namespace ecs {
         }
 
         bool insert(Entity entityId, T &&component) {
-            if (has(entityId)) return false;
+            if (existsPhysically(entityId)) return false; // auch disabled → kein Duplikat
             ensure_sparse_capacity(entityId);
             const uint32_t denseIndex = static_cast<uint32_t>(denseEntities.size());
             denseEntities.push_back(entityId);
@@ -110,16 +110,18 @@ namespace ecs {
         }
 
         bool insert_or_assign(Entity entityId, const T &component) {
-            if (has(entityId)) {
+            if (existsPhysically(entityId)) {
                 denseComponents[sparseIndexByEntity[entityId]] = component;
+                setActive(entityId, true); // disabled → reaktivieren
                 return false; // überschrieben
             }
             return insert(entityId, component);
         }
 
         bool insert_or_assign(Entity entityId, T &&component) {
-            if (has(entityId)) {
+            if (existsPhysically(entityId)) {
                 denseComponents[sparseIndexByEntity[entityId]] = std::move(component);
+                setActive(entityId, true); // disabled → reaktivieren
                 return false; // überschrieben
             }
             return insert(entityId, std::move(component));
@@ -240,6 +242,14 @@ namespace ecs {
     private:
         bool isInactive(Entity entityId) const noexcept {
             return entityId < inactiveEntities.size() && inactiveEntities[entityId];
+        }
+
+        // Prüft ob Entity physisch im SparseSet existiert — unabhängig vom Active-Status.
+        bool existsPhysically(Entity entityId) const noexcept {
+            if (entityId >= sparseIndexByEntity.size()) return false;
+            uint32_t idx = sparseIndexByEntity[entityId];
+            if (idx == kInvalidEntity || idx >= denseEntities.size()) return false;
+            return denseEntities[idx] == entityId;
         }
 
         // Liefert dichten Index oder kInvalidEntity – ohne Seiteneffekte

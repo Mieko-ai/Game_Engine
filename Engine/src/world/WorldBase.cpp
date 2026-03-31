@@ -294,6 +294,8 @@ void WorldBase::update(float deltaTime) {
     wallCollision(ecs_datenbank);
 
 
+
+
     // für den Render daten übergabe
     updateAllAnimationsAndApply(deltaTime);
     addEntitiesToRenderSnapshot(ecs_datenbank, deltaTime);

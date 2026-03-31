@@ -12,8 +12,8 @@
 template<typename Callback>
 inline void forEachCollision(
     const EcsDatenbank &ecs,
-    ColliderType typeA,
-    ColliderType typeB,
+    ColliderType attacker,
+    ColliderType victim,
     Callback &&callback)
 {
     for (const CollisionEvent &ev : ecs.collisionEvents_Array) {
@@ -21,11 +21,32 @@ inline void forEachCollision(
         const CollisionBody &ca = ecs.colliders.get(ev.entityA);
         const CollisionBody &cb = ecs.colliders.get(ev.entityB);
 
-        if (ca.colliderType == typeA && cb.colliderType == typeB)
+        if (ca.colliderType == attacker && cb.colliderType == victim)
             callback(ev.entityA, ev.entityB, ev);
-        else if (ca.colliderType == typeB && cb.colliderType == typeA)
+        else if (ca.colliderType == victim && cb.colliderType == attacker)
             callback(ev.entityB, ev.entityA, ev);
     }
+}
+
+// Gibt alle Kollisionen zwischen typeA und typeB zurück.
+// pair.first = typeA-Entity, pair.second = typeB-Entity.
+inline std::vector<std::pair<Entity, Entity>> getCollisions(
+    const EcsDatenbank &ecs,
+    ColliderType typeA,
+    ColliderType typeB)
+{
+    std::vector<std::pair<Entity, Entity>> result;
+    for (const CollisionEvent &ev : ecs.collisionEvents_Array) {
+        if (!ecs.colliders.has(ev.entityA) || !ecs.colliders.has(ev.entityB)) continue;
+        const CollisionBody &ca = ecs.colliders.get(ev.entityA);
+        const CollisionBody &cb = ecs.colliders.get(ev.entityB);
+
+        if (ca.colliderType == typeA && cb.colliderType == typeB)
+            result.emplace_back(ev.entityA, ev.entityB);
+        else if (ca.colliderType == typeB && cb.colliderType == typeA)
+            result.emplace_back(ev.entityB, ev.entityA);
+    }
+    return result;
 }
 
 inline void collisionEvents(EcsDatenbank &ecs_data, float deltaTime) {

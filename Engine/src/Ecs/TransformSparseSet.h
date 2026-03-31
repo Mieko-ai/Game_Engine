@@ -2,6 +2,7 @@
 #define GAME_ENGINE_TRANSFORMSPARSESET_H
 
 #include "SparseSet.h"
+#include "Ecs/EcsComponents.h"
 #include <glm/gtc/quaternion.hpp>
 
 namespace ecs {

@@ -13,6 +13,8 @@ public:
     static void loadScene(std::string szene_file);
 
     static void loadEntity_Option(Entity entity, std::string option_sheet, glm::vec3 positiion);
+
+    static void loadEntity_Option(Entity entity, std::string option_sheet);
 };
 
 

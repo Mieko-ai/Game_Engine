@@ -106,6 +106,8 @@ add_library(GameEngine
         Engine/src/Ecs/EcsDatenbank.cpp
         Engine/src/Ecs/EntityLoader.cpp
         Engine/src/Ecs/EntityManager.cpp
+        Engine/src/Ecs/HealthSparseSet.cpp
+        Engine/src/Behavior/BehaviorSystem.cpp
 
         # Render
         Engine/src/Render/Shader.cpp
@@ -130,6 +132,7 @@ add_library(GameEngine
         # World
         Engine/src/world/Chunk.cpp
         Engine/src/world/WorldBase.cpp
+        Engine/src/Ecs/HealthSparseSet.h
 )
 
 target_include_directories(GameEngine
@@ -162,6 +165,7 @@ add_executable(Game
         Game/Game.cpp
         Game/Einfuehrung.cpp
         Game/Einfuehrung.h
+        Game/HealthSystem.h
 
 )
 
