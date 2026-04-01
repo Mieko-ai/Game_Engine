@@ -1,0 +1,12 @@
+group: Target;
+mesh: quad;
+shader: ENTITY_SHADER;
+useTexture: true;
+texturePath: assets/textures/img_2.png;
+textureWidth: 512;
+textureHeight: 512;
+textureFrameCount: 1;
+color: #ffd500;
+scale.x: 1;
+scale.y: 1;
+scale.z: 1;
