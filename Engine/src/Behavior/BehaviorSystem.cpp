@@ -37,6 +37,8 @@ void updatePatrol(Entity entity, PatrolBehavior &behavior, EcsDatenbank &ecs, fl
 
 void updateChase(Entity entity, ChaseBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
     // TODO
+    //group = "player"
+    // punkt abstand zu plazer = distnace;
 }
 
 void updateFollowPoint(Entity entity, FollowPointBehaviour &behavior, EcsDatenbank &ecs, float deltaTime) {
@@ -44,7 +46,9 @@ void updateFollowPoint(Entity entity, FollowPointBehaviour &behavior, EcsDatenba
         ecs.transforms.get(entity).position,
         behavior.chasePoint,
         5.0f * deltaTime
-    );}
+    );
+}
+
 
 void updateInteractable(Entity entity, InteractableBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
     // TODO

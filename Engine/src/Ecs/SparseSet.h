@@ -23,6 +23,7 @@ namespace ecs {
     class SparseSet {
     public:
         // --- Abfragen ---
+
         bool has(Entity entityId) const noexcept {
             return entityId < sparseIndexByEntity.size()
                    && sparseIndexByEntity[entityId] != kInvalidEntity
