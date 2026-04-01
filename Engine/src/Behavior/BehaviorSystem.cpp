@@ -3,8 +3,9 @@
 //
 
 #include "BehaviorSystem.h"
+#include "core/MathComponents.h"
 
-void BehaviorSystem::update(EcsDatenbank &ecs, float deltaTime) {
+void updateBehaviour(EcsDatenbank &ecs, float deltaTime) {
     for (Entity entity : ecs.behaviors.entities()) {
         BehaviorComponent &bc = ecs.behaviors.get(entity);
 
@@ -30,22 +31,25 @@ void BehaviorSystem::update(EcsDatenbank &ecs, float deltaTime) {
     }
 }
 
-void BehaviorSystem::updatePatrol(Entity entity, PatrolBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
+void updatePatrol(Entity entity, PatrolBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
     // TODO
 }
 
-void BehaviorSystem::updateChase(Entity entity, ChaseBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
+void updateChase(Entity entity, ChaseBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
     // TODO
 }
 
-void BehaviorSystem::updateFollowPoint(Entity entity, FollowPointBehaviour &behavior, EcsDatenbank &ecs, float deltaTime) {
+void updateFollowPoint(Entity entity, FollowPointBehaviour &behavior, EcsDatenbank &ecs, float deltaTime) {
+    ecs.transforms.get(entity).position = lerp(
+        ecs.transforms.get(entity).position,
+        behavior.chasePoint,
+        5.0f * deltaTime
+    );}
+
+void updateInteractable(Entity entity, InteractableBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
     // TODO
 }
 
-void BehaviorSystem::updateInteractable(Entity entity, InteractableBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
-    // TODO
-}
-
-void BehaviorSystem::updateEventListener(Entity entity, EventListenerBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
+void updateEventListener(Entity entity, EventListenerBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
     // TODO
 }

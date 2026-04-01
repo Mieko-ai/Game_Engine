@@ -27,26 +27,31 @@ static glm::vec3 randomHealthPointOffset() {
     ) * distance;
 }
 
-// Setzt Position und Scale einer HP-Entity — genutzt beim Spawn und beim Update
-static void applyHealthPointTransform(Entity hp, glm::vec3 localPos,
-                                      glm::vec3 parentScale, ecs::EcsDatenbank &ecs)
-{
-    ecs::Transformation t{};
-    t.position = localPos;
-    t.scale    = glm::vec3(1.0f) / parentScale;
-    if (ecs.transforms.has(hp))
-        ecs.transforms.get(hp) = t;
-    else
-        ecs.transforms.insert(hp, t);
+static constexpr float healthPointBaseScale = 0.2f; // muss mit health.style scale übereinstimmen
+
+void HealthSparseSet::setPosition(ecs::EcsDatenbank &ecs, Entity hp, glm::vec3 pos) {
+    if (ecs.behaviors.has(hp) &&
+        ecs.behaviors.get(hp).type == ecs::BehaviorType::FollowPoint)
+    {
+        std::get<ecs::FollowPointBehaviour>(ecs.behaviors.get(hp).data).chasePoint = pos;
+    } else if (!ecs.behaviors.has(hp)) {
+        ecs.behaviors.insert(hp, ecs::BehaviorComponent{
+            ecs::BehaviorType::FollowPoint,
+            ecs::FollowPointBehaviour{ pos }
+        });
+    }
 }
 
-static void spawnHealthPointEntity(Entity hp, Entity parent,
-                                   ecs::SparseSet<ecs::Parent> &parentSparseSet,
-                                   ecs::EcsDatenbank &ecs)
+static void applyHealthPointTransform(Entity hp, glm::vec3 worldPos,
+                                      ecs::EcsDatenbank &ecs, HealthSparseSet &self)
 {
-    parentSparseSet.insert(hp, ecs::Parent{parent});
-    // Scale 0 → Entity versteckt, bis updateHealthPointPositions den korrekten Scale setzt.
-    // Ohne das würde die Entity den Parent-Scale erben und falsch groß erscheinen.
+    self.setPosition(ecs, hp, worldPos);
+    ecs.transforms.get(hp).scale = glm::vec3(healthPointBaseScale);
+}
+
+static void spawnHealthPointEntity(Entity hp, ecs::EcsDatenbank &ecs)
+{
+    // Kein Parent — HP-Entity bewegt sich unabhängig per FollowPoint-Behavior
     ecs::Transformation t{};
     t.scale = glm::vec3(0.0f);
     ecs.transforms.insert(hp, t);
@@ -63,21 +68,24 @@ void HealthSparseSet::updateHealthPointPositions(ecs::EcsDatenbank &ecs) {
 
         if (hps.empty()) continue;
 
-        glm::vec3 parentScale = ecs.transforms.has(entity)
-            ? ecs.transforms.getWorldTransformation(entity).scale
-            : glm::vec3(1.0f);
+        glm::vec3 parentWorldPos = ecs.transforms.has(entity)
+            ? ecs.transforms.getWorldTransformation(entity).position
+            : glm::vec3(0.0f);
 
         for (Entity hp : hps) {
-            glm::vec3 offset = randomHealthPointOffset();
+            // Offset einmal zufällig generieren und merken, danach jeden Frame wiederverwenden
+            if (hpOffsets.find(hp) == hpOffsets.end())
+                hpOffsets[hp] = randomHealthPointOffset();
+
+            glm::vec3 worldTarget = parentWorldPos + hpOffsets[hp];
+
             if (!ecs.mesh_key.has(hp)) {
                 // Noch nicht geladen → laden anstoßen, aber Entity versteckt lassen (scale 0).
-                // Der Loader überschreibt den Transform async → falsche Scale für 1 Frame möglich.
-                // Nächster updateHealthPointPositions-Aufruf (mesh_key dann vorhanden) korrigiert das.
-                CreateEntity::loadEntity_Option(hp, "assets/objekte/health.option", offset);
+                CreateEntity::loadEntity_Option(hp, "assets/objekte/health.option", worldTarget);
                 ecs.transforms.get(hp).scale = glm::vec3(0.0f);
             } else {
-                // Bereits geladen → korrekten Scale setzen
-                applyHealthPointTransform(hp, offset, parentScale, ecs);
+                // Bereits geladen → Zielposition jeden Frame aktualisieren
+                applyHealthPointTransform(hp, worldTarget, ecs, *this);
             }
         }
     }
@@ -87,16 +95,11 @@ void HealthSparseSet::correctHealthPointScales(ecs::EcsDatenbank &ecs) {
     for (Entity entity : this->entities()) {
         ecs::Health &health = this->get(entity);
 
-        glm::vec3 parentScale = ecs.transforms.has(entity)
-            ? ecs.transforms.getWorldTransformation(entity).scale
-            : glm::vec3(1.0f);
-        glm::vec3 expectedScale = glm::vec3(1.0f) / parentScale;
-
         std::stack<Entity> temp = health.healthpoints;
         while (!temp.empty()) {
             Entity hp = temp.top(); temp.pop();
             if (ecs.mesh_key.has(hp) && ecs.transforms.has(hp))
-                ecs.transforms.get(hp).scale = expectedScale;
+                ecs.transforms.get(hp).scale = glm::vec3(healthPointBaseScale);
         }
     }
 }
@@ -108,7 +111,7 @@ void HealthSparseSet::setHealth(Entity entity, float newHealth, ecs::EcsDatenban
         std::stack<Entity> healthpoints;
         for (int i = 0; i < static_cast<int>(newHealth); i++) {
             Entity hp = entityManager.createEntity();
-            spawnHealthPointEntity(hp, entity, parentSparseSet, ecs);
+            spawnHealthPointEntity(hp, ecs);
             healthpoints.push(hp);
         }
         this->insert(entity, ecs::Health{newHealth, healthpoints});
@@ -120,12 +123,13 @@ void HealthSparseSet::setHealth(Entity entity, float newHealth, ecs::EcsDatenban
             for (int i = 0; i < diff && !health.healthpoints.empty(); i++) {
                 Entity hp = health.healthpoints.top();
                 health.healthpoints.pop();
+                hpOffsets.erase(hp);
                 ecs.destroyEntity(hp);
             }
         } else if (diff < 0) {
             for (int i = 0; i < -diff; i++) {
                 Entity hp = entityManager.createEntity();
-                spawnHealthPointEntity(hp, entity, parentSparseSet, ecs);
+                spawnHealthPointEntity(hp, ecs);
                 health.healthpoints.push(hp);
             }
         }

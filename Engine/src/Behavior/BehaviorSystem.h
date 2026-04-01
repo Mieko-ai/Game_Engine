@@ -8,14 +8,10 @@
 
 using namespace ecs;
 
-class BehaviorSystem {
-public:
-    void update(EcsDatenbank &ecs, float deltaTime);
+void updateBehaviour    (EcsDatenbank &ecs, float deltaTime);
 
-private:
-    void updatePatrol      (Entity entity, PatrolBehavior       &behavior, EcsDatenbank &ecs, float deltaTime);
-    void updateChase       (Entity entity, ChaseBehavior        &behavior, EcsDatenbank &ecs, float deltaTime);
-    void updateFollowPoint (Entity entity, FollowPointBehaviour &behavior, EcsDatenbank &ecs, float deltaTime);
-    void updateInteractable(Entity entity, InteractableBehavior &behavior, EcsDatenbank &ecs, float deltaTime);
-    void updateEventListener(Entity entity, EventListenerBehavior &behavior, EcsDatenbank &ecs, float deltaTime);
-};
+void updatePatrol       (Entity entity, PatrolBehavior       &behavior, EcsDatenbank &ecs, float deltaTime);
+void updateChase        (Entity entity, ChaseBehavior        &behavior, EcsDatenbank &ecs, float deltaTime);
+void updateFollowPoint  (Entity entity, FollowPointBehaviour &behavior, EcsDatenbank &ecs, float deltaTime);
+void updateInteractable (Entity entity, InteractableBehavior &behavior, EcsDatenbank &ecs, float deltaTime);
+void updateEventListener(Entity entity, EventListenerBehavior &behavior, EcsDatenbank &ecs, float deltaTime);

@@ -6,6 +6,7 @@
 #include <iostream>
 #include <thread>
 
+#include "../../../Game/HealthSystem.h"
 #include "core/Camera.h"
 #include "core/GameLoop.h"
 #include "glm/fwd.hpp"
@@ -13,6 +14,7 @@
 #include "Physiks/CollisionDetector.h"
 #include "Physiks/CollisionSystem.h"
 #include "Physiks/PhysiksSystem.h"
+#include "Behavior/BehaviorSystem.h"
 #include "Resources/ImGUIManager.h"
 
 #include "Resources/TextureManager.h"
@@ -293,7 +295,8 @@ void WorldBase::update(float deltaTime) {
     collisionEvents(ecs_datenbank, deltaTime);
     wallCollision(ecs_datenbank);
 
-
+    updateBehaviour(ecs_datenbank, deltaTime);
+    useHealth(ecs_datenbank, deltaTime);
 
 
     // für den Render daten übergabe

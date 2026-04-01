@@ -145,8 +145,9 @@ SimpleTimer timer;
 void New2DTextWorld::updateHealthPointEntities() {
     if (timer.isFinished() || !timer.isRunning()) {
         timer.start(6);
-        ecs_datenbank.health.updateHealthPointPositions(ecs_datenbank);
+        ecs_datenbank.health.resetHealthPointOffsets(); // neue Zufallspositionen generieren
     }
+    ecs_datenbank.health.updateHealthPointPositions(ecs_datenbank);
 }
 
 void New2DTextWorld::update(float deltaTime) {

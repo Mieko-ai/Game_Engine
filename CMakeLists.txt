@@ -5,6 +5,9 @@ project(Game_Engine)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Schnellere Builds: mehrere .cpp werden zu einer Translation Unit zusammengefasst
+set(CMAKE_UNITY_BUILD ON)
+
 # =========================================================
 # Third Party
 # =========================================================
@@ -76,6 +79,9 @@ target_link_libraries(imgui
         magic_enum
 )
 
+# ImGui hat einen eigenen internen OpenGL-Loader der mit glad im Unity-Build kollidiert
+set_target_properties(imgui PROPERTIES UNITY_BUILD OFF)
+
 # -------- FFmpeg --------
 set(FFMPEG_DIR "${CMAKE_SOURCE_DIR}/lib/ffmpeg")
 add_library(ffmpeg INTERFACE)
@@ -139,6 +145,18 @@ target_include_directories(GameEngine
         PUBLIC
         Engine/include
         Engine/src
+)
+
+target_precompile_headers(GameEngine PRIVATE
+        # Stdlib
+        <vector> <string> <unordered_map> <unordered_set> <memory> <functional> <stack>
+        # GLM
+        <glm/glm.hpp>
+        <glm/gtc/matrix_transform.hpp>
+        <glm/gtc/type_ptr.hpp>
+        # OpenGL
+        <glad/glad.h>
+        <GLFW/glfw3.h>
 )
 
 target_link_libraries(GameEngine
