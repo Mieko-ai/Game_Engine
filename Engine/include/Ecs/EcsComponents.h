@@ -194,6 +194,12 @@ namespace ecs {
         float waitTime = 0.0f;
         bool  loop     = true;
         std::vector<glm::vec2> waypoints;
+
+        int   currentIndex = 0;
+        float waitTimer    = 0.0f;
+        int   direction    = 1;
+
+
     };
 
     struct InteractableBehavior {
@@ -211,6 +217,7 @@ namespace ecs {
         float speed        = 3.0f;
         float range        = 10.0f;
         float stopDistance = 1.0f;
+        Entity targetEntity = 0;
     };
 
     struct FollowPointBehaviour{

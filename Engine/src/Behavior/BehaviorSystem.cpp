@@ -32,11 +32,63 @@ void updateBehaviour(EcsDatenbank &ecs, float deltaTime) {
 }
 
 void updatePatrol(Entity entity, PatrolBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
-    // TODO
+    if (behavior.waypoints.empty()) return;
+    if (!ecs.transforms.has(entity)) return;
+
+    Transformation& transformation = ecs.transforms.get(entity);
+
+    // Warten am Wegpunkt
+    if (behavior.waitTimer > 0.0f) {
+        behavior.waitTimer -= deltaTime;
+        return;
+    }
+
+    glm::vec2 target   = behavior.waypoints[behavior.currentIndex];
+    glm::vec2 toTarget = target - glm::vec2(transformation.position.x, transformation.position.y);
+    float distance     = glm::length(toTarget);
+
+    if (distance < 0.1f) {
+        // Wegpunkt erreicht → Timer starten
+        behavior.waitTimer = behavior.waitTime;
+
+        int nextIndex = behavior.currentIndex + behavior.direction;
+
+        if (nextIndex >= (int)behavior.waypoints.size() || nextIndex < 0) {
+            if (behavior.loop) {
+                behavior.direction    *= -1;
+                behavior.currentIndex += behavior.direction;
+            }
+            // loop = false → stehen bleiben
+        } else {
+            behavior.currentIndex = nextIndex;
+        }
+    } else {
+        // Richtung berechnen & bewegen
+        glm::vec2 dir = glm::normalize(toTarget);
+        transformation.position.x += dir.x * behavior.speed * deltaTime;
+        transformation.position.y += dir.y * behavior.speed * deltaTime;
+    }
+
 }
 
 void updateChase(Entity entity, ChaseBehavior &behavior, EcsDatenbank &ecs, float deltaTime) {
-    // TODO
+    if (!ecs.transforms.has(entity)) return;
+    if (!ecs.transforms.has(behavior.targetEntity)) return;
+
+    Transformation& transformation  = ecs.transforms.get(entity);
+    Transformation& playerTransform = ecs.transforms.get(behavior.targetEntity);
+
+    glm::vec2 myPos     = glm::vec2(transformation.position.x,  transformation.position.y);
+    glm::vec2 playerPos = glm::vec2(playerTransform.position.x, playerTransform.position.y);
+
+    glm::vec2 toPlayer = playerPos - myPos;
+    float distance     = glm::length(toPlayer);
+
+    if (distance > behavior.stopDistance && distance < behavior.range) {
+        glm::vec2 dir = glm::normalize(toPlayer);
+        transformation.position.x += dir.x * behavior.speed * deltaTime;
+        transformation.position.y += dir.y * behavior.speed * deltaTime;
+    }
 }
 
 void updateFollowPoint(Entity entity, FollowPointBehaviour &behavior, EcsDatenbank &ecs, float deltaTime) {
