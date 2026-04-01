@@ -23,7 +23,7 @@ int main(int argc, char *argv[]) {
     audio::init();
 
     SoundID bgm = audio::load_sound("assets/audio/title_screen.wav");
-    audio::play_sound(bgm, true);
+ //   audio::play_sound(bgm, true);
     audio::set_master_volume(0.1);
 
     int slot = VideoPlayer::queue({"assets/video/loadingScreen.avi"}, false);
