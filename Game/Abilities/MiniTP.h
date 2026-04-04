@@ -31,8 +31,11 @@ private:
     const float offSeconds = 1;
     const float offGravity = 0.15f;
 
-    SimpleTimer simpleTimer;
+    SimpleTimer cooldownTimer;   // verhindert erneutes Auslösen
+    SimpleTimer animTimer;       // wie lange isAbilityActive = true bleibt
     SimpleTimer offGravityTimer;
     bool gravityDisabled = false;
+
+    const float animSeconds = 0.3f; // isAbilityActive-Dauer (blockiert Player-Animationen)
 };
 #endif //GAME_ENGINE_MINITP_H

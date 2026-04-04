@@ -12,13 +12,8 @@ MiniTP::MiniTP(Entity &playerRef, ecs::EcsDatenbank &ecs_datenbank)
 }
 
 void MiniTP::useAbility() {
-    if (this->isAbilityActive) return;
-    isAbilityActive = true;
-    simpleTimer.start(offSeconds);
-    std::cout << "Abilitiy aufgerufen" << std::endl;
-    std::cout << "Direction: " << this->direction.x << " Y: " << direction.y << std::endl;
+    if (isAbilityActive || cooldownTimer.isRunning()) return;
     if (glm::length(direction) == 0.f) return;
-    std::cout << "Direction ungleich 0,0 " << std::endl;
     glm::vec2 finalDirection = glm::normalize(direction) * this->distance;
     glm::vec3 &playerPosition = ecs_datenbank_->transforms.get(*player).position;
 
@@ -36,6 +31,9 @@ void MiniTP::useAbility() {
     ecs_datenbank_->rigidbodies.get(*player).useGravity = false;
     gravityDisabled = true;
     offGravityTimer.start(offGravity);
+    cooldownTimer.start(offSeconds);
+    isAbilityActive = true;
+    animTimer.start(animSeconds);
 
     if (ecs_datenbank_->animation.has(*player)) {
         auto &anim = ecs_datenbank_->animation.get(*player);
@@ -47,15 +45,10 @@ void MiniTP::useAbility() {
 }
 
 void MiniTP::updateAbility(float deltaTime, RenderSnapshot &renderSnapShot) {
-    if (simpleTimer.isFinished() && isAbilityActive) {
+    // isAbilityActive nur kurz → danach übernimmt Player::update die Animation
+    if (animTimer.isFinished() && isAbilityActive)
         isAbilityActive = false;
-        if (ecs_datenbank_->animation.has(*player)) {
-            auto &anim = ecs_datenbank_->animation.get(*player);
-            anim.defaultClipName = "idle";
-            anim.currentClipName = "idle";
-            anim.currentTime = 0.0f;
-        }
-    }
+
     if (gravityDisabled && offGravityTimer.isFinished()) {
         ecs_datenbank_->rigidbodies.get(*player).useGravity = true;
         gravityDisabled = false;

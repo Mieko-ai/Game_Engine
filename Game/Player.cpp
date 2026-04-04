@@ -65,10 +65,10 @@ void Player::update(float deltaTime, InputManager &inputManager) {
     if (!isAnyAbilityActive() && world.animation.has(playerEntity)) {
         auto &anim = world.animation.get(playerEntity);
 
-        if (!rigidbody.isGrounded && rigidbody.velocity.y < 0.0f && anim.defaultClipName != "jump_fall") {
-            // fällt (von Kante gelaufen oder nach Jump-Bogen) → jump_fall setzen
+        if (!rigidbody.isGrounded && anim.defaultClipName != "jump_fall") {
             anim.defaultClipName = "jump_fall";
-            anim.currentClipName = "jump_fall";
+            // steigt noch → jump, fällt bereits → jump_fall
+            anim.currentClipName = (rigidbody.velocity.y > 0.0f) ? "jump" : "jump_fall";
             anim.currentTime = 0.0f;
         }
 
