@@ -112,20 +112,20 @@ static float sweepHorizontal(EcsDatenbank &world, Entity entityId, float moveDel
             float solidCenterY = solidTr.position.y + solidBox.offset.y;
 
             // Kein vertikales Overlap → Solid ist ober-/unterhalb
-            if (std::abs(myCenterY - solidCenterY) >= myHalfY + solidHalfY) continue;
+            if (std::abs(myCenterY - solidCenterY) > myHalfY + solidHalfY) continue;
 
             float solidCenterX = solidTr.position.x + solidBox.offset.x;
 
             if (moveDeltaX > 0.0f) {
                 float solidLeft = solidCenterX - solidBox.length.x * 0.5f;
-                if (solidLeft <= myEdge) continue;
+                if (solidLeft < myEdge) continue; // Wand ist bereits hinter dem Player
                 if (myEdge + moveDeltaX > solidLeft) {
                     float limited = solidLeft - myEdge;
                     safeDelta = std::min(safeDelta, limited);
                 }
             } else {
                 float solidRight = solidCenterX + solidBox.length.x * 0.5f;
-                if (solidRight >= myEdge) continue;
+                if (solidRight > myEdge) continue; // Wand ist bereits hinter dem Player
                 if (myEdge + moveDeltaX < solidRight) {
                     float limited = solidRight - myEdge;
                     safeDelta = std::max(safeDelta, limited);
