@@ -7,7 +7,7 @@
 #include <cassert>
 #include <random>
 
-#include "SimpleTimer.h"
+#include "../SimpleTimer.h"
 #include "core/Camera.h"
 
 
@@ -132,7 +132,7 @@ void New2DTextWorld::setUpWorld() {
         }
         if (!foundPlayer && group.value == "Player") {
             foundPlayer = true;
-            player = std::make_unique<Player>(ecs_datenbank, e, camera);
+            player = std::make_unique<Player>(ecs_datenbank, e, camera, *this);
             ecs_datenbank.health.setHealth(player->player_entity(), 3, ecs_datenbank);
             camera.setFollowEntity(player->player_entity_ptr());
         }

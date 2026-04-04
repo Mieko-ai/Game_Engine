@@ -1,12 +1,11 @@
 #pragma once
 #include <vector>
-#include <cstdint>
-#include <limits>
 #include <cassert>
 #include <iostream>
 #include <ostream>
 #include <utility>   // std::move, std::swap
 #include <type_traits>
+
 
 namespace ecs {
     /**
@@ -135,7 +134,7 @@ namespace ecs {
 
         template<typename... Args>
         bool emplace(Entity entityId, Args &&... args) {
-            if (has(entityId)) return false;
+            if (existsPhysically(entityId)) return false;
             ensure_sparse_capacity(entityId);
             const uint32_t denseIndex = static_cast<uint32_t>(denseEntities.size());
             denseEntities.push_back(entityId);
@@ -195,20 +194,22 @@ namespace ecs {
 
         // Upsert + Referenz zurückgeben
         T &set(Entity entityId, const T &value = T{}) {
-            if (!has(entityId)) {
-                insert(entityId, value);
-            } else {
+            if (existsPhysically(entityId)) {
+                setActive(entityId, true);
                 denseComponents[sparseIndexByEntity[entityId]] = value;
+            } else {
+                insert(entityId, value);
             }
             return denseComponents[sparseIndexByEntity[entityId]];
         }
 
         // Overload für move
         T &set(Entity entityId, T &&value) {
-            if (!has(entityId)) {
-                insert(entityId, std::move(value));
-            } else {
+            if (existsPhysically(entityId)) {
+                setActive(entityId, true);
                 denseComponents[sparseIndexByEntity[entityId]] = std::move(value);
+            } else {
+                insert(entityId, std::move(value));
             }
             return denseComponents[sparseIndexByEntity[entityId]];
         }

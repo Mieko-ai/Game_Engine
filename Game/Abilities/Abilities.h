@@ -20,6 +20,7 @@ public:
 
     virtual ~Abilities();
 
+
     bool isAbilityActive = false;
 
 };

@@ -6,7 +6,7 @@
 #include <iostream>
 #include <thread>
 
-#include "../../../Game/HealthSystem.h"
+#include "../Health/HealthSystem.h"
 #include "core/Camera.h"
 #include "core/GameLoop.h"
 #include "glm/fwd.hpp"
@@ -269,6 +269,7 @@ void WorldBase::uploadHitBoxenInLineVertices() {
         globalLineVerticesSnapshotContent.isShown = true;
         auto const colliderEntity = ecs_datenbank.colliders.entities();
         for (Entity entity: colliderEntity) {
+            if (!ecs_datenbank.colliders.has(entity)) continue;
             addColliderGeometryToDebugVisualization(globalLineVerticesSnapshotContent, entity, ecs_datenbank);
         }
     } else {
@@ -290,9 +291,19 @@ void WorldBase::update(float deltaTime) {
     lineVerticesSnapShot.buildSnapshot(globalLineVerticesSnapshotContent);
     globalLineVerticesSnapshotContent.lineVertices.clear();
 
+    // erster Frame: initiale Überlappungen auflösen bevor Gravity greift
+    if (firstFrame) {
+        for (int i = 0; i < 3; ++i) {
+            collisionEvents(ecs_datenbank, 0.0f);
+            wallCollision(ecs_datenbank);
+        }
+        firstFrame = false;
+    }
+
     // physiks
-    simulateGravity(ecs_datenbank, deltaTime);
-    collisionEvents(ecs_datenbank, deltaTime);
+    const float clampedDelta = std::min(deltaTime, 0.05f);
+    simulateGravity(ecs_datenbank, clampedDelta);
+    collisionEvents(ecs_datenbank, clampedDelta);
     wallCollision(ecs_datenbank);
 
     updateBehaviour(ecs_datenbank, deltaTime);
@@ -420,9 +431,15 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
 
         const double frameDuration = clip.frameCount / clip.framesPerSecond;
 
-
         if (animState.currentTime >= frameDuration) {
-            animState.currentTime = std::fmod(animState.currentTime, frameDuration);
+            if (animState.currentClipName != animState.defaultClipName) {
+                // One-shot: zurück zu default
+                animState.currentClipName = animState.defaultClipName;
+                animState.currentTime = 0.0f;
+            } else {
+                // default loopert
+                animState.currentTime = std::fmod(animState.currentTime, frameDuration);
+            }
         }
 
 

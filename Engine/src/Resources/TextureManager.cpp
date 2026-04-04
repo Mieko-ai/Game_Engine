@@ -324,9 +324,15 @@ void TextureManager::uploadFramesToArray(TextureArrayGPU& array,
     const int bytesPerPixel = 4;
     const int sheetStride   = sheetWidth * bytesPerPixel;
 
+    const int framesPerRow = sheetWidth / frameWidth;
+    const int framesPerCol = sheetHeight / frameHeight;
+
     for (int i = 0; i < frameCount; i++) {
-        int frameX = i * frameWidth;
-        int frameY = 0;
+        int col = i % framesPerRow;
+        int row = i / framesPerRow;
+        int flippedRow = (framesPerCol - 1) - row; // stbi_set_flip_vertically_on_load kompensieren
+        int frameX = col * frameWidth;
+        int frameY = flippedRow * frameHeight;
 
         if (frameX + frameWidth > sheetWidth ||
             frameY + frameHeight > sheetHeight) {

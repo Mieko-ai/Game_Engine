@@ -2,15 +2,60 @@ group: Player;
 mesh: quad;
 shader: ENTITY_SHADER;
 useTexture: true;
-texturePath: assets/resources/img_3.png;
-textureWidth: 96;
-textureHeight: 64;
-textureFrameCount: 8;
+texturePath: assets/textures/playerSpriteSheet.png;
+textureWidth: 48;
+textureHeight: 48;
+textureFrameCount: 73;
 color: #000000FF;
-scale.x: 1;
+scale.x: 2;
 scale.y: 2;
 scale.z: 1;
 
 animation.idle.startFrame: 0;
-animation.idle.frameCount: 8;
+animation.idle.frameCount: 10;
 animation.idle.fps: 6;
+
+animation.jump.startFrame: 10;
+animation.jump.frameCount: 5;
+animation.jump.fps: 6;
+
+
+animation.jump_fall.startFrame: 15;
+animation.jump_fall.frameCount: 1;
+animation.jump_fall.fps: 6;
+
+animation.grounding.startFrame: 16;
+animation.grounding.frameCount: 9;
+animation.grounding.fps: 6;
+
+animation.run.startFrame: 25;
+animation.run.frameCount: 8;
+animation.run.fps: 6;
+
+animation.air_spin.startFrame: 33;
+animation.air_spin.frameCount: 6;
+animation.air_spin.fps: 6;
+
+animation.roll.startFrame: 39;
+animation.roll.frameCount: 7;
+animation.roll.fps: 6;
+
+animation.push.startFrame: 46;
+animation.push.frameCount: 10;
+animation.push.fps: 6;
+
+animation.hurt.startFrame: 56;
+animation.hurt.frameCount: 4;
+animation.hurt.fps: 6;
+
+animation.death.startFrame: 60;
+animation.death.frameCount: 10;
+animation.death.fps: 6;
+
+animation.wall_slide.startFrame: 70;
+animation.wall_slide.frameCount: 3;
+animation.wall_slide.fps: 6;
+
+animation.wall_slide_stay.startFrame: 72;
+animation.wall_slide_stay.frameCount: 1;
+animation.wall_slide_stay.fps: 6;

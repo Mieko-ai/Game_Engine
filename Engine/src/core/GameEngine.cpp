@@ -103,6 +103,7 @@ void GameEngine::loop() {
         double deltaTime = now - last; // vergangene Zeit in Sekunden
         last = now;
 
+        glfwPollEvents(); // zuerst: GLFW-State aktualisieren, dann render/poll lesen
         window.clear();
         VideoPlayer::updateAll(static_cast<float>(deltaTime)); // onFinished kann currentWorld setzen
         {
@@ -114,7 +115,6 @@ void GameEngine::loop() {
         VideoPlayer::renderAll(); // Video rendert über der Welt
      //   ImGUIManager::UpdateRenderFrame();
         window.swapBuffers();
-        glfwPollEvents();
 
     }
 }

@@ -59,8 +59,10 @@ inline void collisionEvents(EcsDatenbank &ecs_data, float deltaTime) {
 
     for (size_t i = 0; i < colliders.size(); ++i) {
         Entity entityA = colliders[i];
+        if (!ecs_data.colliders.has(entityA)) continue;
         for (size_t j = i + 1; j < colliders.size(); ++j) {
             Entity entityB = colliders[j];
+            if (!ecs_data.colliders.has(entityB)) continue;
 
             auto &colliderA = ecs_data.colliders.get(entityA);
             auto &colliderB = ecs_data.colliders.get(entityB);

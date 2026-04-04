@@ -6,7 +6,7 @@
 #define GAME_ENVIROMENT_NEW2DTEXTWORLD_H
 #include <memory>
 #include <world/WorldBase.h>
-#include "Player.h"
+#include "../Player.h"
 
 
 class New2DTextWorld : public WorldBase{

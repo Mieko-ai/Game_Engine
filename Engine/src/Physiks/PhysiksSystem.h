@@ -39,6 +39,7 @@ static float sweepDownward(EcsDatenbank &world, Entity entityId, float moveDelta
 
     for (Entity solidId : world.colliders.entities()) {
         if (solidId == entityId) continue;
+        if (!world.colliders.has(solidId)) continue;
 
         const CollisionBody &solid = world.colliders.get(solidId);
         if (solid.colliderType != ColliderType::Solid) continue;
@@ -59,7 +60,7 @@ static float sweepDownward(EcsDatenbank &world, Entity entityId, float moveDelta
             if (std::abs(myCenterX - solidCenterX) >= myHalfX + solidHalfX) continue;
 
             // Solid muss unterhalb des Spieler-Bodens liegen (noch nicht eingetaucht)
-            if (solidTop >= myBottom) continue;
+            if (solidTop > myBottom) continue;
 
             // Würde die Bewegung den Solid-Top unterschreiten? → Begrenzen
             if (myBottom + moveDeltaY < solidTop) {
@@ -96,6 +97,7 @@ static float sweepHorizontal(EcsDatenbank &world, Entity entityId, float moveDel
 
     for (Entity solidId : world.colliders.entities()) {
         if (solidId == entityId) continue;
+        if (!world.colliders.has(solidId)) continue;
         const CollisionBody &solid = world.colliders.get(solidId);
         if (solid.colliderType != ColliderType::Solid) continue;
 

@@ -7,6 +7,7 @@
 #include "Abilities.h"
 #include "core/Camera.h"
 #include "ecs/EcsDatenbank.h"
+#include "world/WorldBase.h"
 
 struct GrappleState {
     glm::vec3 grappleVel = glm::vec3(0.0f);
@@ -23,6 +24,9 @@ class GrapplingHook : public Abilities{
 public:
     GrapplingHook(Entity& playerRef, Entity& targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera);
 
+
+    GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera,
+                  WorldBase &world);
 
     void hitTarget();
 

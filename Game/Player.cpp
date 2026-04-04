@@ -10,27 +10,30 @@
 
 #include "../Engine/src/Resources/CreateEntity.h"
 #include "Resources/InputManager.h"
-#include "GrapplingHook.h"
+#include "Abilities/GrapplingHook.h"
 #include "Physiks/PhysiksSystem.h"
 
 using namespace ecs;
 
-Player::Player(EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera) :world(ecs_datenbank), playerEntity(ecs_datenbank.entityManager.createEntity()){
-
-
-
-    abilities_.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));
-
-}
-
-Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera) :world(ecs_datenbank), playerEntity(entity){
+Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase &world) :world(ecs_datenbank), playerEntity(entity){
     assert(ecs_datenbank.transforms.has(entity)                                        && "Player entity missing: Transform");
     assert(ecs_datenbank.shader_key.has(entity)                                        && "Player entity missing: Shader");
     assert(ecs_datenbank.rigidbodies.has(entity)                                       && "Player entity missing: Rigidbody");
     assert(ecs_datenbank.colliders.has(entity)                                         && "Player entity missing: Collider");
 
     std::cout << "debug" << std::endl;
-    abilities_.push_back(std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera));
+
+    auto hook = std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera, world);
+    grabblinghookAbillity = hook.get();
+    abilities_.push_back(std::move(hook));
+
+    auto tp = std::make_unique<MiniTP>(playerEntity, ecs_datenbank);
+    miniTPAbillity = tp.get();
+    abilities_.push_back(std::move(tp));
+
+    auto dashAbility = std::make_unique<Dash>(playerEntity, ecs_datenbank);
+    dash = dashAbility.get();
+    abilities_.push_back(std::move(dashAbility));
 }
 
 
@@ -44,18 +47,53 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
     bool jumpHeld = inputManager.inputJumpHeld();
     if (rigidbody.isGrounded && jumpHeld && !jumpButtonWasHeld) {
+
+        if (world.animation.has(playerEntity)) {
+            world.animation.get(playerEntity).defaultClipName = "jump_fall";
+            world.animation.get(playerEntity).currentClipName = "jump";
+            world.animation.get(playerEntity).currentTime = 0.0f;
+
+        }
         rigidbody.velocity.y = JUMP_FORCE;
+
     }
     if (!rigidbody.isGrounded && jumpButtonWasHeld && !jumpHeld && rigidbody.velocity.y > 0.0f) {
         rigidbody.velocity.y *= 0.25f;
     }
     jumpButtonWasHeld = jumpHeld;
 
-    if (inputManager.inputAbility01Triggered()) {
-        int i = 0;
-        if (i < abilities_.size()) {
-            abilities_[0]->useAbility();
+    if (!isAnyAbilityActive() && world.animation.has(playerEntity)) {
+        auto &anim = world.animation.get(playerEntity);
+
+        if (!rigidbody.isGrounded && rigidbody.velocity.y < 0.0f && anim.defaultClipName != "jump_fall") {
+            // fällt (von Kante gelaufen oder nach Jump-Bogen) → jump_fall setzen
+            anim.defaultClipName = "jump_fall";
+            anim.currentClipName = "jump_fall";
+            anim.currentTime = 0.0f;
         }
+
+        if (rigidbody.isGrounded && anim.defaultClipName == "jump_fall" && rigidbody.velocity.y <= 0.0f) {
+            anim.defaultClipName = "idle";
+            anim.currentClipName = "grounding";
+            anim.currentTime = 0.0f;
+        }
+    }
+
+    if (!isAnyAbilityActive() && inputManager.inputAbility01Triggered()) {
+
+        grabblinghookAbillity->useAbility();
+
+    }
+    if (!isAnyAbilityActive() &&inputManager.isGamepadButtonHeld(GLFW_GAMEPAD_BUTTON_Y)) {
+        glm::vec2 inputDiretion = inputManager.getLeftStickDirection();
+        miniTPAbillity->setInputDirection(inputDiretion);
+        miniTPAbillity->useAbility();
+    }
+
+    if (!isAnyAbilityActive() && inputManager.inputDashTriggered()) {
+        glm::vec2 inputDiretion = inputManager.getLeftStickDirection();
+        dash->setDirection(glm::vec3(inputDiretion,0));
+        dash->useAbility();
     }
 
 
@@ -69,7 +107,6 @@ void Player::update(float deltaTime, InputManager &inputManager) {
     }
     // kleine Toleranz, damit Floating-Point-Mist nicht nervt
     float epsilon = 0.3f;
-
     bool hasX = std::abs(movementDirection.x) > epsilon;
 
     if (hasX) {
@@ -80,6 +117,18 @@ void Player::update(float deltaTime, InputManager &inputManager) {
         // Linkebewegung → sprite spiegeln
         else {
             transform.scale.x = -std::abs(transform.scale.x);
+        }
+    }
+
+    if (rigidbody.isGrounded && !isAnyAbilityActive() && world.animation.has(playerEntity)) {
+        auto &anim = world.animation.get(playerEntity);
+        if (anim.defaultClipName != "jump_fall") {
+            const std::string targetClip = hasX ? "run" : "idle";
+            if (anim.defaultClipName != targetClip) {
+                anim.defaultClipName = targetClip;
+                anim.currentClipName = targetClip;
+                anim.currentTime = 0.0f;
+            }
         }
     }
     if (input) {
@@ -109,6 +158,13 @@ void Player::renderPlayer(double delta_time) {
             ability->build_render_data(delta_time);
         }
     }
+}
+
+bool Player::isAnyAbilityActive() const {
+    for (const auto& ability : abilities_) {
+        if (ability->isAbilityActive) return true;
+    }
+    return false;
 }
 
 const std::vector<std::unique_ptr<Abilities>>& Player::abilities() const {

@@ -6,18 +6,21 @@
 #define GAME_ENVIROMENT_PLAYER_H
 #include <memory>
 
-#include "Abilities.h"
+#include "Abilities/Abilities.h"
+#include "Abilities/Dash.h"
+#include "Abilities/GrapplingHook.h"
+#include "Abilities/MiniTP.h"
 #include "ecs/EcsDatenbank.h"
 #include "Resources/InputManager.h"
 
 
-static bool input = true;
+#include "globals.h"
 
 class Player {
 public:
     Player(ecs::EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera);
 
-    Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera);
+    Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase &world);
 
 
 
@@ -37,6 +40,8 @@ public:
 
     const std::vector<std::unique_ptr<Abilities>>& abilities() const;
 
+    bool isAnyAbilityActive() const;
+
 private:
     Entity playerEntity;
     ecs::EcsDatenbank &world;
@@ -47,6 +52,9 @@ private:
     Entity tagetEntiy;
 
     std::vector<std::unique_ptr<Abilities>> abilities_;
+    GrapplingHook* grabblinghookAbillity = nullptr;
+    MiniTP* miniTPAbillity = nullptr;
+    Dash *dash = nullptr;
 
     bool jumpButtonWasHeld = false;
 };

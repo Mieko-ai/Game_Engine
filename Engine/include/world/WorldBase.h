@@ -176,6 +176,7 @@ protected:
                           const Instance3D &instanceData);
 
     bool showHitboxes = true;
+    bool firstFrame = true;
 
     LineVerticesSnapshotContent globalLineVerticesSnapshotContent;
     SnapshotBuilder<LineVerticesSnapshotContent> lineVerticesSnapShot;

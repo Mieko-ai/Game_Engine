@@ -1,18 +1,15 @@
 #include "GrapplingHook.h"
 
-#include "Player.h"
+#include "../Player.h"
 #include "core/utilities.h"
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/rotate_vector.hpp>
 
 #include "Abilities.h"
-#include "Abilities.h"
-#include "Abilities.h"
-#include "Abilities.h"
 #include "Physiks/PhysiksSystem.h"
 
 
-GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera)
+GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera, WorldBase &world)
     : player(&playerRef),
       targetEntity(&targetRef),
       ecs_datenbank_(&ecs_datenbank),
@@ -20,7 +17,12 @@ GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDaten
 
     hookHead = ecs_datenbank.entityManager.createEntity();
     CreateEntity::loadEntity_Option(hookHead, "assets/objekte/pfeil.option", glm::vec3(0));
-    cancel();
+    world.forceLoad();
+
+    // direkt ausblenden ohne cancel()-Guard
+    ecs_datenbank.colliders.setActive(hookHead, false);
+    ecs_datenbank.mesh_key.setActive(hookHead, false);
+    ecs_datenbank.mesh_handle.setActive(hookHead, false);
 }
 
 void GrapplingHook::hitTarget() {
@@ -31,6 +33,13 @@ void GrapplingHook::hitTarget() {
     ecs_datenbank_->transforms.getWorldTransformation(*player).position = playerPos;
 
     ecs_datenbank_->rigidbodies.get(*player).velocity.y += JUMP_FORCE * 1.4;
+
+    if (ecs_datenbank_->animation.has(*player)) {
+        auto &anim = ecs_datenbank_->animation.get(*player);
+        anim.defaultClipName = "jump_fall";
+        anim.currentClipName = "air_spin";
+        anim.currentTime = 0.0f;
+    }
 }
 
 void GrapplingHook::checkPlayerCollision() {
@@ -39,6 +48,12 @@ void GrapplingHook::checkPlayerCollision() {
     glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
     if (glm::distance(playerPos, anchorPos) < 0.5f) {
         cancel();
+        if (ecs_datenbank_->animation.has(*player)) {
+            auto &anim = ecs_datenbank_->animation.get(*player);
+            anim.defaultClipName = "jump_fall";
+            anim.currentClipName = "air_spin";
+            anim.currentTime = 0.0f;
+        }
     }
 }
 
@@ -69,8 +84,8 @@ void GrapplingHook::useAbility() {
         return; // kein Target → Ability nicht ausführen
     }
 
-    hookTarget = *targetEntity;
     if (isAbilityActive) return;
+    hookTarget = *targetEntity;
 
     ecs_datenbank_->colliders.setActive(hookHead, true);
     ecs_datenbank_->mesh_key.setActive(hookHead, true);
@@ -90,7 +105,7 @@ void GrapplingHook::useAbility() {
     ecs_datenbank_->rigidbodies.get(*player).useGravity = false;
     input = false;
     isAbilityActive = true;
-    ecs_datenbank_->transforms.get(hookHead) = ecs_datenbank_->transforms.get(*player);
+    ecs_datenbank_->transforms.get(hookHead).position = ecs_datenbank_->transforms.get(*player).position;
 
     distance30Percent =  originalDistance * curveMaxPercent;
     float timeToReach30Percent = distance30Percent / hookHead_speed;
@@ -153,6 +168,13 @@ void GrapplingHook::grappleLogic(float deltaTime) {
     glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
     glm::vec3 topPos = ecs_datenbank_->transforms.getWorldTransformation(hookHead).position;
 
+    glm::vec3 toTarget = anchorPos - topPos;
+    if (glm::length(toTarget) > 0.01f) {
+        glm::vec3 dir = glm::normalize(toTarget);
+        float angle = std::atan2(dir.y, dir.x);
+        ecs_datenbank_->transforms.get(hookHead).rotation = glm::angleAxis(angle, glm::vec3(0.f, 0.f, 1.f));
+    }
+
     if (glm::distance(anchorPos, playerPos) < minDistance) {
         cancel();
         hitTarget();
@@ -177,6 +199,14 @@ void GrapplingHook::grappleLogic(float deltaTime) {
             checkHookHeadCollision(); // Setzt ishookHeadAttached bei Kontakt
         }
     } else if (!isPlayerAttached) {
+        if (ecs_datenbank_->animation.has(*player)) {
+            auto &anim = ecs_datenbank_->animation.get(*player);
+            if (anim.currentClipName != "wall_slide") {
+                anim.defaultClipName = "wall_slide";
+                anim.currentClipName = "wall_slide";
+                anim.currentTime = 0.0f;
+            }
+        }
         glm::vec3 toAnchor = anchorPos - playerPos;
         glm::vec3 newPlayerPos = playerPos + glm::normalize(toAnchor) * hookHead_speed * deltaTime;
 
@@ -206,6 +236,13 @@ void GrapplingHook::cancel() {
     // Physik-Velocity optional wiederherstellen (oder bei 0 lassen)
     ecs_datenbank_->rigidbodies.get(*player).velocity = glm::vec3(0.0f);
     ecs_datenbank_->rigidbodies.get(*player).useGravity = true;
+
+    if (ecs_datenbank_->animation.has(*player)) {
+        auto &anim = ecs_datenbank_->animation.get(*player);
+        anim.defaultClipName = "idle";
+        anim.currentClipName = "idle";
+        anim.currentTime = 0.0f;
+    }
 
     // Optional: TargetEntity-Referenz löschen
     // targetEntity = nullptr;

@@ -4,8 +4,8 @@
 
 #include <core/GameEngine.h>
 
-#include "Einfuehrung.h"
-#include "New2DTextWorld.h"
+#include "Worlds/Einfuehrung.h"
+#include "Worlds/New2DTextWorld.h"
 #include "Resources/ImGUIManager.h"
 #include "Resources/audio/audio.h"
 #include "Resources/video/Videoplayer.h"

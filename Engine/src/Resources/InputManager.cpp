@@ -36,6 +36,14 @@ void InputManager::processInput() {
         keyTrigger[key] = (keyDown[key] && !keyDownLastFrame[key]);
     }
 
+    for (int i = 0; i < GAMEPAD_BUTTON_COUNT; ++i) {
+        gamepadButtonsLastFrame[i] = gamepadButtons[i];
+        gamepadButtons[i] = gamepadButtonsRaw[i];
+        const bool pressedNow  = gamepadButtons[i] == GLFW_PRESS;
+        const bool pressedLast = gamepadButtonsLastFrame[i] == GLFW_PRESS;
+        gamepadButtonsTriggered[i] = (pressedNow && !pressedLast) ? GLFW_PRESS : GLFW_RELEASE;
+    }
+
     triggerLeftTriggered  = false;
     triggerRightTriggered = false;
     checkConnected();
@@ -231,6 +239,13 @@ bool InputManager::inputAbility02Triggered() {
     return false;
 }
 
+bool InputManager::inputDashTriggered() {
+    if (gamepadConnected) {
+        return isGamepadButtonHeld(static_cast<int>(GamePad::DASH));
+    }
+    return false;
+}
+
 void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
     if (!nativeWindow) {
         gamepadConnected = false;
@@ -241,7 +256,6 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
     }
 
     bool wasConnected = gamepadConnected;
-    gamepadButtonsLastFrame = gamepadButtons;
 
     bool isPresent = glfwJoystickPresent(GLFW_JOYSTICK_1) != 0 &&
                      glfwJoystickIsGamepad(GLFW_JOYSTICK_1) != 0;
@@ -269,17 +283,10 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
     }
 
     for (int buttonIndex = 0; buttonIndex < GAMEPAD_BUTTON_COUNT; ++buttonIndex) {
-        gamepadButtons[buttonIndex] = state.buttons[buttonIndex];
-
+        gamepadButtonsRaw[buttonIndex] = state.buttons[buttonIndex];
         if (!wasConnected) {
-            gamepadButtonsLastFrame[buttonIndex] = state.buttons[buttonIndex];
-            gamepadButtonsTriggered[buttonIndex] = GLFW_RELEASE;
-            continue;
+            gamepadButtonsRaw[buttonIndex] = GLFW_RELEASE;
         }
-
-        const bool pressedNow = state.buttons[buttonIndex] == GLFW_PRESS;
-        const bool pressedLast = gamepadButtonsLastFrame[buttonIndex] == GLFW_PRESS;
-        gamepadButtonsTriggered[buttonIndex] = (pressedNow && !pressedLast) ? GLFW_PRESS : GLFW_RELEASE;
     }
 
     float prevLeft  = gamepadAxes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER];
