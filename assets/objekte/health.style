@@ -1,6 +1,6 @@
 group: HealthPointEntity;
 mesh: quad;
-shader: GLOWING_2D_SHADER;
+shader: COLOUR_SHADER;
 useTexture: true;
 texturePath: assets/textures/heart.png;
 textureWidth: 512;

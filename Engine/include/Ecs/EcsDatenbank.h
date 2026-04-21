@@ -8,10 +8,10 @@
 
 #include <Ecs/TransformSparseSet.h>
 #include "Ecs/HealthSparseSet.h"
-#include "../../Engine/src/Ecs/AnimationSparseSet.h"
+
 
 #include "Resources/TextureManager.h"
-
+#include "../../Engine/src/Ecs/AnimationSparseSet.h"
 
 namespace ecs {
     class EcsDatenbank {
@@ -31,6 +31,9 @@ namespace ecs {
 //        SparseSet<TextureHandle> texture_handle;
         SparseSet<Color> colors;
 
+        /**
+         *
+         */
         AnimationSparseSet animation;
      //   SparseSet<AnimationStateComponent> animation_old;
 
