@@ -53,15 +53,7 @@ static std::vector<ShaderResEntry> SHADER_PATH_TABLE{
             ShaderType::LIGHT_SHADER,
             "assets/shaders/vertex_shader_light.glsl",
             "assets/shaders/fragment_shader_light.glsl"
-        },
-        {
-        ShaderType::COLOUR_SHADER,
-        "assets/shaders/vertex_shader_light.glsl",
-        "assets/shaders/fragment_shader_light_colour.glsl"
-
         }
-
-
     }
 };
 

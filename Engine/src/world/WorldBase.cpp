@@ -636,7 +636,7 @@ void WorldBase::renderEntities() {
         shader.use();
         //   printf("ShaderID: %d\n", shaderId);
 
-        if (lightShader.targetType == shaderId || shaderId == ShaderType::GLOWING_2D_SHADER) {
+        if (lightShader.targetType == shaderId || shaderId == ShaderType::GLOWING_2D_SHADER || shaderId == lightShader.targetType2) {
             lightShader.setLights(shader);
         }
 

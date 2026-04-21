@@ -111,6 +111,11 @@ private:
     void cubicBezierDrawPoints(glm::vec3 startPoint, glm::vec3 endPoint, float deltaTime);
     void ropeIndicesCalculatePoints();
     void createMeshForRope(const std::vector<Vertex> &ropeVertices, const std::vector<uint16_t> &ropeIndices);
+
+    void showHookHead();
+
+    void hideHookHead();
+
     int segmenteBerechenen(glm::vec3 start_point, glm::vec3 end_point);
 };
 

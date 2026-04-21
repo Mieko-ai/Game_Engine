@@ -20,10 +20,8 @@ GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDaten
     CreateEntity::loadEntity_Option(hookHead, "assets/objekte/pfeil.option", glm::vec3(0));
     world.forceLoad();
 
-    // direkt ausblenden ohne cancel()-Guard
-    ecs_datenbank.colliders.setActive(hookHead, false);
-    ecs_datenbank.mesh_key.setActive(hookHead, false);
-    ecs_datenbank.mesh_handle.setActive(hookHead, false);
+    // hookHead direkt unsichtbar machen
+    hideHookHead();
 }
 
 void GrapplingHook::hitTarget(glm::vec3 pullDirection) {
@@ -87,46 +85,40 @@ void GrapplingHook::destroyAttackbox() {
 
 
 void GrapplingHook::useAbility() {
-    if (targetEntity == nullptr || *targetEntity == kInvalidEntity) return;
+    if (targetEntity == nullptr) return;
+    if (isAbilityActive) return;
+
     hookTarget = *targetEntity;
 
-    if (isAbilityActive) return;
-    if (ecs_datenbank_->parents.has(hookTarget) &&
-        ecs_datenbank_->parents.get(hookTarget).parent == *player) return;
+    if (ecs_datenbank_->parents.has(hookTarget) && ecs_datenbank_->parents.get(hookTarget).parent == *player) return;
     if (hookTarget == *player) return;
 
+    // Nur Komponenten aktivieren, die wirklich existieren
+    showHookHead();
 
+    if (!ecs_datenbank_->transforms.has(*player)) return;
+    if (!ecs_datenbank_->rigidbodies.has(*player)) return;
+    if (!ecs_datenbank_->transforms.has(hookTarget)) return;
+    if (!ecs_datenbank_->transforms.has(hookHead)) return;
 
-    if (!checkEntityComponents("Player", *player, ecs_datenbank_)) return;
-    if (!checkEntityComponents("HookHead", hookHead, ecs_datenbank_)) return;
+    originalDistance = glm::distance(
+        ecs_datenbank_->transforms.getWorldTransformation(*player).position,
+        ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position
+    );
 
-    ecs_datenbank_->colliders.setActive(hookHead, true);
-    ecs_datenbank_->mesh_key.setActive(hookHead, true);
-    ecs_datenbank_->mesh_handle.setActive(hookHead, true);
-
-
-
-
-
-
-
-
-    //Todo wenn player is offGround gravity movement disablen und graviation
-    originalDistance = glm::distance(ecs_datenbank_->transforms.getWorldTransformation(*player).position, ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position);
-
-    //velocity und input resetet damit man währendessen nichts machen kann
     ecs_datenbank_->rigidbodies.get(*player).velocity = glm::vec3(0.0f);
     ecs_datenbank_->rigidbodies.get(*player).useGravity = false;
+
     input = false;
     isAbilityActive = true;
+
     ecs_datenbank_->transforms.get(hookHead).position = ecs_datenbank_->transforms.get(*player).position;
 
-    distance30Percent =  originalDistance * curveMaxPercent;
+    distance30Percent = originalDistance * curveMaxPercent;
     float timeToReach30Percent = distance30Percent / hookHead_speed;
-    gradPerSecond = 45.0f / (timeToReach30Percent);
-    scalarPerSecond = scalarVectorLength / (timeToReach30Percent);
+    gradPerSecond = 45.0f / timeToReach30Percent;
+    scalarPerSecond = scalarVectorLength / timeToReach30Percent;
 
-    // Reset
     rotateFactor = 0.0f;
     scalarFactor = 0.0f;
     hookHeadStartPos = ecs_datenbank_->transforms.get(*player).position;
@@ -134,13 +126,6 @@ void GrapplingHook::useAbility() {
     currentHookAngle = 0.0f;
     phase = GrapplePhase::HookFlying;
     abilityTimeout = maxAbilityDuration;
-
-
-
-
-
-
-
 }
 
 void GrapplingHook::updateMeshVertex(float delta_time, RenderSnapshot &renderSnapShot) {
@@ -295,40 +280,35 @@ void GrapplingHook::grappleLogic(float deltaTime) {
 void GrapplingHook::cancel(bool resetVelocity) {
     if (!isAbilityActive) return;
 
-    // Zustand zurücksetzen
     isAbilityActive = false;
     phase = GrapplePhase::HookFlying;
     destroyAttackbox();
 
-    // HookHead zurück zur Startposition (optional, je nach gewünschtem Verhalten)
-    // Option 1: Unsichtbar machen oder an Player anhängen
-    //ecs_datenbank_->transforms.get(hookHead).position = glm::vec3(0.0f);
+    if (ecs_datenbank_ != nullptr) {
+        if (ecs_datenbank_->transforms.has(hookHead) && ecs_datenbank_->transforms.has(*player)) {
+            ecs_datenbank_->transforms.get(hookHead).position = ecs_datenbank_->transforms.get(*player).position;
+        }
 
-    // Nur Position zurücksetzen — Scale und Rotation des hookHead bleiben original (aus pfeil.option)
-    ecs_datenbank_->transforms.get(hookHead).position = ecs_datenbank_->transforms.get(*player).position;
+        if (resetVelocity && ecs_datenbank_->rigidbodies.has(*player)) {
+            ecs_datenbank_->rigidbodies.get(*player).velocity = glm::vec3(0.0f);
+        }
 
-    // Physik-Velocity optional wiederherstellen (oder bei 0 lassen)
-    if (resetVelocity) {
-        ecs_datenbank_->rigidbodies.get(*player).velocity = glm::vec3(0.0f);
+        if (ecs_datenbank_->rigidbodies.has(*player)) {
+            ecs_datenbank_->rigidbodies.get(*player).useGravity = true;
+        }
+
+        if (!ecs_datenbank_->animation.isDeathActive(*player)) {
+            input = true;
+        }
+
+        if (resetVelocity && ecs_datenbank_->animation.has(*player) && !ecs_datenbank_->animation.isDeathActive(*player)) {
+            bool isGrounded = ecs_datenbank_->rigidbodies.has(*player) && ecs_datenbank_->rigidbodies.get(*player).isGrounded;
+            ecs_datenbank_->animation.setLoop(*player, isGrounded ? "idle" : "jump_fall");
+        }
+
+        // hookHead wieder ausblenden
+        hideHookHead();
     }
-    ecs_datenbank_->rigidbodies.get(*player).useGravity = true;
-
-    if (!ecs_datenbank_->animation.isDeathActive(*player))
-        input = true;
-
-    // Animation nur zurücksetzen wenn abgebrochen — beim Erfolgsfall (hitTarget-Pfad) überschreibt hitTarget() sie danach
-    if (resetVelocity && ecs_datenbank_->animation.has(*player) && !ecs_datenbank_->animation.isDeathActive(*player)) {
-        bool isGrounded = ecs_datenbank_->rigidbodies.get(*player).isGrounded;
-        ecs_datenbank_->animation.setLoop(*player, isGrounded ? "idle" : "jump_fall");
-    }
-
-    // Optional: TargetEntity-Referenz löschen
-    // targetEntity = nullptr;
-
-    ecs_datenbank_->colliders.setActive(hookHead, false);
-    ecs_datenbank_->mesh_key.setActive(hookHead, false);
-    ecs_datenbank_->mesh_handle.setActive(hookHead, false);
-
 }
 
 void GrapplingHook::build_render_data(float deltaTime) {
@@ -552,4 +532,45 @@ bool checkEntityComponents(const char* entityName, Entity entity, ecs::EcsDatenb
     }
 
     return ok;
+}
+
+void GrapplingHook::showHookHead() {
+    if (ecs_datenbank_ == nullptr) return;
+
+    // Nur aktivieren, wenn die Komponente wirklich existiert
+    if (ecs_datenbank_->colliders.has(hookHead)) {
+        ecs_datenbank_->colliders.setActive(hookHead, true);
+    }
+
+    if (ecs_datenbank_->mesh_handle.has(hookHead)) {
+        ecs_datenbank_->mesh_handle.setActive(hookHead, true);
+    }
+
+    // mesh_key NICHT anfassen, wenn es nicht existiert
+    if (ecs_datenbank_->mesh_key.has(hookHead)) {
+        ecs_datenbank_->mesh_key.setActive(hookHead, true);
+    }
+
+    if (ecs_datenbank_->transforms.has(hookHead)) {
+        ecs_datenbank_->transforms.get(hookHead).position = ecs_datenbank_->transforms.get(*player).position;
+    }
+}
+
+void GrapplingHook::hideHookHead() {
+    if (ecs_datenbank_ == nullptr) return;
+
+    // Alles deaktivieren, aber nur wenn vorhanden
+    if (ecs_datenbank_->colliders.has(hookHead)) {
+        ecs_datenbank_->colliders.setActive(hookHead, false);
+    }
+
+    if (ecs_datenbank_->mesh_handle.has(hookHead)) {
+        ecs_datenbank_->mesh_handle.setActive(hookHead, false);
+    }
+
+    // mesh_key bleibt einfach unangetastet, falls es nie existiert
+    // Falls es doch existiert, kannst du es ebenfalls deaktivieren:
+    if (ecs_datenbank_->mesh_key.has(hookHead)) {
+        ecs_datenbank_->mesh_key.setActive(hookHead, false);
+    }
 }

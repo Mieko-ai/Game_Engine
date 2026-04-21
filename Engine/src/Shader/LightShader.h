@@ -19,6 +19,7 @@ public:
 
 
     ShaderType targetType = ShaderType::LIGHT_SHADER;
+    ShaderType targetType2 = ShaderType::COLOUR_SHADER;
     float lightRange     = 20.0f;
     float lightIntensity = 1.0f;
     float ambient        = 0.05f;
