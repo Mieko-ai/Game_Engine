@@ -103,14 +103,7 @@ void GrapplingHook::useAbility() {
     ecs_datenbank_->colliders.setActive(hookHead, true);
     ecs_datenbank_->mesh_key.setActive(hookHead, true);
     ecs_datenbank_->mesh_handle.setActive(hookHead, true);
-    // Target braucht meist weniger → eigene abgespeckte Prüfung
-    if (!ecs_datenbank_->transforms.has(hookTarget)) {
-        std::cout << "Target hat keine Transform\n";
-        ecs_datenbank_->colliders.setActive(hookHead, false);
-        ecs_datenbank_->mesh_key.setActive(hookHead, false);
-        ecs_datenbank_->mesh_handle.setActive(hookHead, false);
-        return;
-    }
+
 
 
 
