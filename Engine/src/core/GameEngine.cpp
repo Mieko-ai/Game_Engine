@@ -120,7 +120,7 @@ void GameEngine::loop() {
             }
         }
         VideoPlayer::renderAll();
-        ImGUIManager::UpdateRenderFrame();
+     //   ImGUIManager::UpdateRenderFrame();
         window.swapBuffers();
 
     }
