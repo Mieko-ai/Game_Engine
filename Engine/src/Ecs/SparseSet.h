@@ -180,6 +180,13 @@ namespace ecs {
             denseEntities.clear();
             denseComponents.clear();
         }
+        // Prüft ob Entity physisch im SparseSet existiert — unabhängig vom Active-Status.
+        bool existsPhysically(Entity entityId) const noexcept {
+            if (entityId >= sparseIndexByEntity.size()) return false;
+            uint32_t idx = sparseIndexByEntity[entityId];
+            if (idx == kInvalidEntity || idx >= denseEntities.size()) return false;
+            return denseEntities[idx] == entityId;
+        }
 
         void reserve_sparse(size_t maxEntityIdPlusOne) {
             if (maxEntityIdPlusOne > sparseIndexByEntity.size()) {
@@ -246,13 +253,7 @@ namespace ecs {
             return entityId < inactiveEntities.size() && inactiveEntities[entityId];
         }
 
-        // Prüft ob Entity physisch im SparseSet existiert — unabhängig vom Active-Status.
-        bool existsPhysically(Entity entityId) const noexcept {
-            if (entityId >= sparseIndexByEntity.size()) return false;
-            uint32_t idx = sparseIndexByEntity[entityId];
-            if (idx == kInvalidEntity || idx >= denseEntities.size()) return false;
-            return denseEntities[idx] == entityId;
-        }
+
 
         // Liefert dichten Index oder kInvalidEntity – ohne Seiteneffekte
         uint32_t index_for(Entity entityId) const noexcept {

@@ -44,7 +44,7 @@ New2DWorld::~New2DWorld() {
 void New2DWorld::setUpWorld() {
     WorldBase::setUpWorld();
     reloadCallback = [this](std::string seed) {
-        clearBehaviorSystemState(); // parentToChildren, childToParent, chase_projektile_timer
+    //    clearBehaviorSystemState(); // parentToChildren, childToParent, chase_projektile_timer
         clearHealthSystem();        // activeHits (verhindert stale Timer bei wiederverwendeten Entity-IDs)
         if (onWorldChange) onWorldChange(new New2DWorld(window, seed));
     };

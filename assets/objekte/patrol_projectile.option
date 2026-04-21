@@ -1,0 +1,16 @@
+stylesheet: assets/objekte/patrol_projectile.style;
+visible: true;
+scale.x: 2;
+scale.y: 0.5;
+scale.z: 1;
+rigidbody.mass: 1;
+rigidbody.useGravity: false;
+rigidbody.static: true;
+collision.layer: LAYER_PROJECTILE;
+collision.mask: LAYER_PLAYER;
+collision.type: Attackbox;
+collision.box.0.width: 0.75;
+collision.box.0.height: 0.75;
+collision.box.0.depth: 1;
+collision.box.0.offset.x: 0;
+collision.box.0.offset.y: 0;

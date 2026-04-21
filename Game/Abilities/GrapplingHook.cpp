@@ -88,17 +88,21 @@ void GrapplingHook::destroyAttackbox() {
 
 void GrapplingHook::useAbility() {
     if (targetEntity == nullptr || *targetEntity == kInvalidEntity) return;
+    hookTarget = *targetEntity;
+
     if (isAbilityActive) return;
-    if (ecs_datenbank_->parents.has(hookTarget) && (ecs_datenbank_->parents.get(hookTarget).parent == *player)) return;
+    if (ecs_datenbank_->parents.has(hookTarget) &&
+        ecs_datenbank_->parents.get(hookTarget).parent == *player) return;
     if (hookTarget == *player) return;
 
-    ecs_datenbank_->colliders.setActive(hookHead, true);
-    ecs_datenbank_->mesh_key.setActive(hookHead, true);
-    ecs_datenbank_->mesh_handle.setActive(hookHead, true);
+
 
     if (!checkEntityComponents("Player", *player, ecs_datenbank_)) return;
     if (!checkEntityComponents("HookHead", hookHead, ecs_datenbank_)) return;
 
+    ecs_datenbank_->colliders.setActive(hookHead, true);
+    ecs_datenbank_->mesh_key.setActive(hookHead, true);
+    ecs_datenbank_->mesh_handle.setActive(hookHead, true);
     // Target braucht meist weniger → eigene abgespeckte Prüfung
     if (!ecs_datenbank_->transforms.has(hookTarget)) {
         std::cout << "Target hat keine Transform\n";
@@ -110,7 +114,6 @@ void GrapplingHook::useAbility() {
 
 
 
-    hookTarget = *targetEntity;
 
 
 
@@ -542,15 +545,15 @@ bool checkEntityComponents(const char* entityName, Entity entity, ecs::EcsDatenb
         std::cout << entityName << " hat keinen Rigidbody\n";
         ok = false;
     }
-    if (!ecs->colliders.has(entity)) {
+    if (!ecs->colliders.existsPhysically(entity)) {
         std::cout << entityName << " hat keinen Collider\n";
         ok = false;
     }
-    if (!ecs->mesh_key.has(entity)) {
+    if (!ecs->mesh_key.existsPhysically(entity)) {
         std::cout << entityName << " hat keinen MeshKey\n";
         ok = false;
     }
-    if (!ecs->mesh_handle.has(entity)) {
+    if (!ecs->mesh_handle.existsPhysically(entity)) {
         std::cout << entityName << " hat keinen MeshHandle\n";
         ok = false;
     }
