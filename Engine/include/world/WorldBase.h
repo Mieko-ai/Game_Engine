@@ -18,6 +18,7 @@
 #include "Resources/InputManager.h"
 #include "Resources/ShaderLibary.h"
 #include "Resources/MeshLibrary.h"
+#include "Shader/LightShader.h"
 
 
 using namespace ecs;
@@ -149,6 +150,8 @@ public:
 
 protected:
     std::function<void(WorldBase *base)> onWorldChange;
+    std::function<void(std::string)>                reloadCallback;
+    std::string seed = "none";
 
     EcsDatenbank ecs_datenbank;
     Window &window;
@@ -181,5 +184,6 @@ protected:
     LineVerticesSnapshotContent globalLineVerticesSnapshotContent;
     SnapshotBuilder<LineVerticesSnapshotContent> lineVerticesSnapShot;
 
+    LightShader lightShader;
 
 };

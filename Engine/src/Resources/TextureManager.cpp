@@ -236,10 +236,11 @@ int TextureManager::findOrCreateArray(int frameWidth,
     newArr.pixelWidth  = frameWidth;
     newArr.pixelHeight = frameHeight;
 
-    int reserveLayers = std::min(s_maxArrayLayers, 256);
-    if (reserveLayers < framesNeeded) {
-        reserveLayers = framesNeeded;
-    }
+    // Cap reservation based on frame memory to avoid GPU OOM for large textures.
+    // A 4096x4096 frame at 256 layers = ~17GB; use exact allocation for frames > 1MB.
+    size_t bytesPerFrame = (size_t)frameWidth * frameHeight * 4;
+    int maxReserve = (bytesPerFrame > 1024u * 1024u) ? framesNeeded : std::min(s_maxArrayLayers, 256);
+    int reserveLayers = std::max(maxReserve, framesNeeded);
 
     newArr.maxLayers  = reserveLayers;
     newArr.usedLayers = 0;

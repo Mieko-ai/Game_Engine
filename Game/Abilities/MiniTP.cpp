@@ -35,12 +35,11 @@ void MiniTP::useAbility() {
     isAbilityActive = true;
     animTimer.start(animSeconds);
 
-    if (ecs_datenbank_->animation.has(*player)) {
-        auto &anim = ecs_datenbank_->animation.get(*player);
-        anim.defaultClipName = "idle";
-        anim.currentClipName = "tp";
-        anim.currentTime = 0.0f;
-    }
+//    if (ecs_datenbank_->animation.has(*player)) {
+//        ecs_datenbank_->animation.setLoop(*player, "idle");
+//    }
+
+
 
 }
 

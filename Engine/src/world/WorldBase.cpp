@@ -3,6 +3,7 @@
 //
 #include "world/WorldBase.h"
 #include "Chunk.h"
+#include <functional>
 #include <iostream>
 #include <thread>
 
@@ -11,8 +12,8 @@
 #include "core/GameLoop.h"
 #include "glm/fwd.hpp"
 
-#include "Physiks/CollisionDetector.h"
 #include "Physiks/CollisionSystem.h"
+#include "Resources/audio/audio.h"
 #include "Physiks/PhysiksSystem.h"
 #include "Behavior/BehaviorSystem.h"
 #include "Resources/ImGUIManager.h"
@@ -20,7 +21,6 @@
 #include "Resources/TextureManager.h"
 #include "Resources/MeshLibrary.h"
 #include "Resources/ShaderLibary.h"
-#include "Resources/video/Videoplayer.h"
 
 
 #ifndef ENABLE_TEXTURE_DEBUG_LOGS
@@ -75,6 +75,17 @@ void WorldBase::stop() {
 }
 
 WorldBase::~WorldBase() {
+    //audio stoppen;
+    for (Entity e : ecs_datenbank.animationSounds.entities()) {
+        auto& soundMap = ecs_datenbank.animationSounds.get(e);
+
+        if (soundMap.currentlyPlayingSound != INVALID_SOUND_ID) {
+            audio::stop_sound(soundMap.currentlyPlayingSound);
+        }
+
+    }
+
+    ecs_datenbank.resetEcs();
     // Update-Loop sicher stoppen, bevor Daten zerstört werden
     if (updateLoop) {
         updateLoop->stop();
@@ -84,6 +95,7 @@ WorldBase::~WorldBase() {
         delete pair.second;
     }
     chunks.clear();
+    lightShader.resetList();
 }
 
 void WorldBase::setUpWorld() {
@@ -300,13 +312,16 @@ void WorldBase::update(float deltaTime) {
         firstFrame = false;
     }
 
+
+
     // physiks
     const float clampedDelta = std::min(deltaTime, 0.05f);
     simulateGravity(ecs_datenbank, clampedDelta);
     collisionEvents(ecs_datenbank, clampedDelta);
     wallCollision(ecs_datenbank);
 
-    updateBehaviour(ecs_datenbank, deltaTime);
+
+    updateBehaviour(ecs_datenbank, inputManager, reloadCallback, deltaTime);
     useHealth(ecs_datenbank, deltaTime);
 
 
@@ -315,11 +330,11 @@ void WorldBase::update(float deltaTime) {
     addEntitiesToRenderSnapshot(ecs_datenbank, deltaTime);
 
 
+    lightShader.update(ecs_datenbank);
     renderSnapShot.buildSnapshot(stagingRenderSnapshot);
     stagingRenderSnapshot.shaderBuckets.clear();
 
     ImGUIManager::buildEcsSnapShotForDebugSystem(ecs_datenbank);
-    inputManager.processInput();
 }
 
 // Helfer: baut aus einer Entity ein Instance3D und hängt es an instanceBuffer an.
@@ -400,6 +415,7 @@ bool WorldBase::buildInstanceForEntity(
 
 void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
     const auto animation_entities = ecs_datenbank.animation.entities();
+    std::vector<std::pair<Entity, std::function<void(Entity)>>> pendingCallbacks;
 
     for (Entity entity : animation_entities) {
         if (!ecs_datenbank.textures.has(entity)) {
@@ -427,12 +443,44 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
             continue;
         }
 
+        // Audio-Trigger: vorherigen Sound stoppen und neuen abspielen wenn sich der Clip ändert
+        if (animState.currentClipName != animState.previousClipName) {
+            const std::string oldClipName = animState.previousClipName;
+            animState.previousClipName = animState.currentClipName;
+            if (ecs_datenbank.animationSounds.has(entity)) {
+                auto& soundMap = ecs_datenbank.animationSounds.get(entity);
+                if (soundMap.currentlyPlayingSound != INVALID_SOUND_ID) {
+                    auto oldClipIt = animState.clips.find(oldClipName);
+                    const bool wasInterruptible = oldClipIt != animState.clips.end()
+                                                  && oldClipIt->second.isInterruptible;
+                    const bool wasOneShot = oldClipIt != animState.clips.end()
+                                            && oldClipIt->second.isOneShot;
+                    // Loop-Sounds stoppen; One-Shot-Sounds bis zum Ende spielen lassen
+                    if (!wasInterruptible && !wasOneShot) {
+                        audio::stop_sound(soundMap.currentlyPlayingSound);
+                    }
+                    soundMap.currentlyPlayingSound = INVALID_SOUND_ID;
+                }
+                // Neuen Sound starten — Loop-Animationen loopen den Sound
+                auto it = soundMap.clipSounds.find(animState.currentClipName);
+                if (it != soundMap.clipSounds.end()) {
+                    const bool loopSound = !clip.isOneShot;
+                    audio::play_sound(it->second, loopSound);
+                    soundMap.currentlyPlayingSound = it->second;
+                }
+                ecs_datenbank.animationSounds.insert_or_assign(entity, soundMap);
+            }
+        }
+
         animState.currentTime += deltaTime;
 
         const double frameDuration = clip.frameCount / clip.framesPerSecond;
 
         if (animState.currentTime >= frameDuration) {
             if (animState.currentClipName != animState.defaultClipName) {
+                // Callback einsammeln bevor Reset
+                ecs_datenbank.animation.fireCallbackIfFinished(
+                    entity, animState.currentClipName, pendingCallbacks);
                 // One-shot: zurück zu default
                 animState.currentClipName = animState.defaultClipName;
                 animState.currentTime = 0.0f;
@@ -442,8 +490,10 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
             }
         }
 
-
-        const int localFrameIndex = static_cast<int>(animState.currentTime * clip.framesPerSecond);
+        const int localFrameIndex = std::min(
+            static_cast<int>(animState.currentTime * clip.framesPerSecond),
+            clip.frameCount - 1
+        );
         const int layerFromBase = clip.startFrameIndex + localFrameIndex;
 
         auto texComp = ecs_datenbank.textures.get(entity);  // Kopie, kein &
@@ -451,6 +501,11 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
         ecs_datenbank.textures.insert_or_assign(entity, texComp);
 
         ecs_datenbank.animation.insert_or_assign(entity, animState);
+    }
+
+    // Nach der Schleife feuern — Entity könnte im Callback zerstört werden
+    for (auto& [entity, callback] : pendingCallbacks) {
+        callback(entity);
     }
 }
 
@@ -479,7 +534,7 @@ void WorldBase::render(double deltaTime) {
     TextureManager::processPendingUploads();
 
     renderEntities(); // normale Szene
-    renderHitBoxen();
+  //  renderHitBoxen();
 }
 
 void WorldBase::renderChunks() {
@@ -581,8 +636,11 @@ void WorldBase::renderEntities() {
         shader.use();
         //   printf("ShaderID: %d\n", shaderId);
 
+        if (lightShader.targetType == shaderId || shaderId == ShaderType::GLOWING_2D_SHADER) {
+            lightShader.setLights(shader);
+        }
 
-        int texLoc = glGetUniformLocation(ShaderLibrary::get(ShaderType::ENTITY_SHADER).ID, "uTexArray");
+        int texLoc = glGetUniformLocation(shader.ID, "uTexArray");
         glUniform1i(texLoc, 0);
 
         //View und Projektion Matrix im shader seten und outline color auf standartfarbe
@@ -719,7 +777,7 @@ void WorldBase::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTim
     RenderSnapshot &writeSnapshot = stagingRenderSnapshot;
     writeSnapshot.deltaTime = deltaTime;
 
-    for (Entity entityId = 0; entityId < world.entityManager.entityCount(); ++entityId) {
+    for (Entity entityId = 0; entityId < world.entityManager.maxEntityId(); ++entityId) {
         if (!world.entityManager.isAlive(entityId)) continue;
         if (!world.shader_key.has(entityId)) continue;
 
@@ -734,10 +792,11 @@ void WorldBase::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTim
 
         if (world.textures.has(entityId)) {
             int textureHandle = resolveTextureId(world, entityId);
-            if (textureHandle == -1) continue;  // Textur noch nicht fertig
-            addEntityToSnapshot(world, entityId, writeSnapshot, textureHandle);
+            // -1 = noch nicht fertig → trotzdem rendern (Farbe), nicht überspringen
+            addEntityToSnapshot(world, entityId, writeSnapshot,
+                                textureHandle != -1 ? textureHandle : -2);
         } else {
-            addEntityToSnapshot(world, entityId, writeSnapshot, -2);  // kein Textur-Skip
+            addEntityToSnapshot(world, entityId, writeSnapshot, -2);
         }
     }
 }

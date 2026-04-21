@@ -1,6 +1,6 @@
 group: Wall;
 mesh: quad;
-shader: ENTITY_SHADER;
+shader: LIGHT_SHADER;
 useTexture: true;
 texturePath: assets/textures/pfeil.png;
 textureWidth: 157;

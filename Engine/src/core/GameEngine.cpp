@@ -58,6 +58,13 @@ GameEngine::~GameEngine() {
     }
 }
 
+void GameEngine::stopWorld() {
+    std::lock_guard<std::mutex> lock(worldMutex);
+    if (currentWorld) {
+        currentWorld->stop();
+    }
+}
+
 void GameEngine::stop() {
     window.terminate();
 }
@@ -103,17 +110,17 @@ void GameEngine::loop() {
         double deltaTime = now - last; // vergangene Zeit in Sekunden
         last = now;
 
-        glfwPollEvents(); // zuerst: GLFW-State aktualisieren, dann render/poll lesen
+        glfwPollEvents();
         window.clear();
-        VideoPlayer::updateAll(static_cast<float>(deltaTime)); // onFinished kann currentWorld setzen
+        VideoPlayer::updateAll(static_cast<float>(deltaTime));
         {
             std::lock_guard<std::mutex> lock(worldMutex);
             if (currentWorld) {
                 currentWorld->render(deltaTime);
             }
         }
-        VideoPlayer::renderAll(); // Video rendert über der Welt
-     //   ImGUIManager::UpdateRenderFrame();
+        VideoPlayer::renderAll();
+        ImGUIManager::UpdateRenderFrame();
         window.swapBuffers();
 
     }

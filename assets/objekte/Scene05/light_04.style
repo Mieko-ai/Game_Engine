@@ -1,0 +1,12 @@
+group: Light;
+mesh: quad;
+shader: LIGHT_SHADER;
+useTexture: true;
+texturePath: assets/textures/lantern.png;
+textureWidth: 4096;
+textureHeight: 4096;
+textureFrameCount: 1;
+color: #FFFFFFFF;
+scale.x: 1;
+scale.y: 1;
+scale.z: 1;

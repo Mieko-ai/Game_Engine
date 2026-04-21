@@ -133,6 +133,7 @@ MeshParser::MeshParser(StyleValueReader reader)
 
 MeshHandle MeshParser::parse() const {
     if (auto s = m_reader.readString("mesh")) {
+        if (*s == "undefined" || s->empty()) return -1;
         return MeshLibrary::requestMesh(*s);
     }
     return -1;
@@ -228,22 +229,34 @@ glm::vec3 ScaleParser::parse() const {
 AnimationParser::AnimationParser(StyleValueReader reader)
     : m_reader(std::move(reader)) {}
 
-ecs::AnimationSet AnimationParser::parse(const StyleMap& styleMap) const {
+AnimationParseResult AnimationParser::parse(const StyleMap& styleMap) const {
     std::unordered_map<std::string, TempClipData> tempClips;
     collectKeys(styleMap, tempClips);
 
-    ecs::AnimationSet result;
+    AnimationParseResult result;
+    auto& animSet = result.animationSet;
 
     for (const auto& [clipName, data] : tempClips) {
         if (!isValidClip(data)) continue;
-
-        result.clips[clipName] = buildClip(data);
-
-        if (result.defaultClipName.empty()) {
-            result.defaultClipName = clipName;
-        }
+        animSet.clips[clipName] = buildClip(data);
+        if (data.hasSoundPath && !data.soundPath.empty())
+            result.soundPaths[clipName] = data.soundPath;
     }
-    result.currentClipName = result.defaultClipName;
+
+    // Expliziter Default — überschreibt zufällige unordered_map-Reihenfolge
+    if (auto def = m_reader.readString("animation.default")) {
+        if (animSet.clips.count(*def))
+            animSet.defaultClipName = *def;
+    }
+    // Fallback: "idle" bevorzugt, sonst erster gültiger Clip (unordered_map-Reihenfolge ist nichtdeterministisch!)
+    if (animSet.defaultClipName.empty() && !animSet.clips.empty()) {
+        if (animSet.clips.count("idle"))
+            animSet.defaultClipName = "idle";
+        else
+            animSet.defaultClipName = animSet.clips.begin()->first;
+    }
+
+    animSet.currentClipName = animSet.defaultClipName;
     return result;
 }
 
@@ -262,6 +275,12 @@ void AnimationParser::collectKeys(const StyleMap& styleMap,
             if (auto v = m_reader.readInt(fullKey)) { clip.frameCount = *v; clip.hasFrameCount = true; }
         } else if (property == "fps") {
             if (auto v = m_reader.readInt(fullKey)) { clip.fps = static_cast<float>(*v); clip.hasFps = true; }
+        } else if (property == "sound") {
+            if (auto v = m_reader.readString(fullKey)) { clip.soundPath = *v; clip.hasSoundPath = true; }
+        } else if (property == "oneShot") {
+            if (auto v = m_reader.readBool(fullKey)) { clip.isOneShot = *v; }
+        } else if (property == "interruptible") {
+            if (auto v = m_reader.readBool(fullKey)) { clip.isInterruptible = *v; }
         }
     }
 }
@@ -275,6 +294,8 @@ ecs::AnimationClip AnimationParser::buildClip(const TempClipData& data) const {
     clip.startFrameIndex = data.startFrame;
     clip.frameCount      = data.frameCount;
     clip.framesPerSecond = data.fps;
+    clip.isOneShot        = data.isOneShot;
+    clip.isInterruptible  = data.isInterruptible;
     return clip;
 }
 
@@ -293,9 +314,18 @@ std::optional<ecs::BehaviorComponent> BehaviorParser::parse() const {
 
     if (*typeStr == "Patrol") {
         ecs::PatrolBehavior patrol;
-        if (auto v = m_reader.readNumeric("behavior.speed"))    patrol.speed    = *v;
-        if (auto v = m_reader.readNumeric("behavior.waitTime")) patrol.waitTime = *v;
-        if (auto v = m_reader.readBool   ("behavior.loop"))     patrol.loop     = *v;
+        if (auto v = m_reader.readNumeric("behavior.speed"))              patrol.speed                = *v;
+        if (auto v = m_reader.readNumeric("behavior.waitTime"))           patrol.waitTime             = *v;
+        if (auto v = m_reader.readBool   ("behavior.loop"))               patrol.loop                 = *v;
+        if (auto v = m_reader.readString ("behavior.targetGroup"))        patrol.targetGroup          = *v;
+        if (auto v = m_reader.readNumeric("behavior.reachAngle"))         patrol.reachAngle           = *v;
+        if (auto v = m_reader.readNumeric("behavior.shootCooldown"))      patrol.shootCooldown        = *v;
+        if (auto v = m_reader.readNumeric("behavior.projectileCount"))    patrol.shootProjectileCount = static_cast<int>(*v);
+        if (auto v = m_reader.readNumeric("behavior.projectileSpeed"))    patrol.projectileSpeed      = *v;
+        if (auto v = m_reader.readNumeric("behavior.projectileDistance")) patrol.projectileDistance   = *v;
+        if (auto v = m_reader.readNumeric("behavior.projectileWaitTime")) patrol.projectileWaitTime   = *v;
+        if (auto v = m_reader.readNumeric("behavior.preFireWaitTime"))   patrol.preFireWaitTime      = *v;
+        if (auto v = m_reader.readNumeric("behavior.range"))             patrol.range                = *v;
         patrol.waypoints = parseWaypoints();
         comp.type = ecs::BehaviorType::Patrol;
         comp.data = patrol;
@@ -317,9 +347,13 @@ std::optional<ecs::BehaviorComponent> BehaviorParser::parse() const {
 
     } else if (*typeStr == "Chase") {
         ecs::ChaseBehavior chase;
-        if (auto v = m_reader.readNumeric("behavior.speed"))        chase.speed        = *v;
-        if (auto v = m_reader.readNumeric("behavior.range"))        chase.range        = *v;
-        if (auto v = m_reader.readNumeric("behavior.stopDistance")) chase.stopDistance = *v;
+        if (auto v = m_reader.readNumeric("behavior.speed"))           chase.speed             = *v;
+        if (auto v = m_reader.readNumeric("behavior.range"))           chase.range             = *v;
+        if (auto v = m_reader.readNumeric("behavior.stopDistance"))    chase.stopDistance      = *v;
+        if (auto v = m_reader.readNumeric("behavior.lerpSpeed"))       chase.lerpSpeed         = *v;
+        if (auto v = m_reader.readString ("behavior.targetGroup"))     chase.targetGroup       = *v;
+        if (auto v = m_reader.readNumeric("behavior.shootCooldown"))   chase.shootCooldown     = *v;
+        if (auto v = m_reader.readNumeric("behavior.projectileCount")) chase.shootProjectileCount = static_cast<int>(*v);
         comp.type = ecs::BehaviorType::Chase;
         comp.data = chase;
 
@@ -340,6 +374,7 @@ std::vector<glm::vec2> BehaviorParser::parseWaypoints() const {
     }
     return waypoints;
 }
+
 
 
 // ─────────────────────────────────────────────────────────────────────────────

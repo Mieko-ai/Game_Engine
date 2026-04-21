@@ -8,6 +8,7 @@
 #include "Abilities.h"
 #include "Physiks/PhysiksSystem.h"
 
+bool checkEntityComponents(const char * str, Entity player, EcsDatenbank * ecs_datenbank);
 
 GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera, WorldBase &world)
     : player(&playerRef),
@@ -25,78 +26,95 @@ GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDaten
     ecs_datenbank.mesh_handle.setActive(hookHead, false);
 }
 
-void GrapplingHook::hitTarget() {
-    glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
-    glm::vec3 playerPos = ecs_datenbank_->transforms.getWorldTransformation(*player).position;
+void GrapplingHook::hitTarget(glm::vec3 pullDirection) {
+    ecs_datenbank_->transforms.get(*player).position = lockedAnchorPos + glm::vec3(0, 0.5f, 0);
+    // velocity.y wird im nächsten Frame gesetzt (pendingJump), nachdem wallCollision
+    // den Spieler aus dem Ziel-Solid herausgeschoben hat — sonst nullt onEnterSolidPushEntityOut sie
+    pendingJump = true;
 
-    playerPos += anchorPos + glm::vec3(0,5,0);
-    ecs_datenbank_->transforms.getWorldTransformation(*player).position = playerPos;
-
-    ecs_datenbank_->rigidbodies.get(*player).velocity.y += JUMP_FORCE * 1.4;
-
-    if (ecs_datenbank_->animation.has(*player)) {
-        auto &anim = ecs_datenbank_->animation.get(*player);
-        anim.defaultClipName = "jump_fall";
-        anim.currentClipName = "air_spin";
-        anim.currentTime = 0.0f;
+    if (ecs_datenbank_->animation.has(*player) && !ecs_datenbank_->animation.isDeathActive(*player)) {
+        ecs_datenbank_->animation.setLoop(*player, "jump_fall");
+        ecs_datenbank_->animation.playOneShot(*player, "air_spin");
     }
 }
 
-void GrapplingHook::checkPlayerCollision() {
-    //Todo hier eigentlich collisionchecken
-    glm::vec3 playerPos = ecs_datenbank_->transforms.getWorldTransformation(*player).position;
-    glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
-    if (glm::distance(playerPos, anchorPos) < 0.5f) {
-        cancel();
-        if (ecs_datenbank_->animation.has(*player)) {
-            auto &anim = ecs_datenbank_->animation.get(*player);
-            anim.defaultClipName = "jump_fall";
-            anim.currentClipName = "air_spin";
-            anim.currentTime = 0.0f;
-        }
-    }
-}
 
 bool GrapplingHook::checkHookHeadCollision() {
     glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
     glm::vec3 topPos    = ecs_datenbank_->transforms.getWorldTransformation(hookHead).position;
 
-    // Ziel erreicht → anheften
+    // Ziel erreicht → Signal an Caller (Bug 17: Caller kontrolliert State-Übergang)
     if (glm::distance(anchorPos, topPos) < 0.5f) {
-        ishookHeadAttached = true;
         return true;
     }
 
-    // Wand getroffen (Player explizit ausschließen, da hookHead dort startet)
-    if (ecs_datenbank_->collidesWithAny(hookHead)) {
-        Entity playerEntity = *player;
-        if (!ecs_datenbank_->collides(hookHead, playerEntity)) {
-            cancel();
-            return true;
+    // Wand getroffen — erst prüfen wenn hookHead weit genug vom Startpunkt weg ist
+    // (verhindert false cancel durch Kollisionsdaten vom vorherigen Frame am Startpunkt)
+    if (glm::distance(topPos, hookHeadStartPos) > hookHeadSafeDistance) {
+        if (ecs_datenbank_->collidesWithAny(hookHead)) {
+            if (!ecs_datenbank_->collides(hookHead, *player)) {
+                cancel(true);
+                return true;
+            }
         }
     }
 
     return false;
 }
 
-void GrapplingHook::useAbility() {
-    if (targetEntity == nullptr) {
-        return; // kein Target → Ability nicht ausführen
-    }
+void GrapplingHook::spawnAttackbox() {
+    if (attackboxEntity != kInvalidEntity) return; //Schutz gegen Doppel-Spawn
+    attackboxEntity = ecs_datenbank_->entityManager.createEntity();
 
+    auto &playerTransform = ecs_datenbank_->transforms.get(*player);
+    ecs::Transformation t;
+    t.position = playerTransform.position;
+    ecs_datenbank_->transforms.insert(attackboxEntity, t);
+
+    ecs::CollisionBody attackbox(LAYER_PLAYER, LAYER_ENTITY, ColliderType::Attackbox);
+    Sphere sphere;
+    sphere.radius = 2.f;
+    sphere.offset = glm::vec3(0.f);
+    attackbox.spheres.push_back(sphere);
+    ecs_datenbank_->colliders.insert(attackboxEntity, std::move(attackbox));
+}
+
+void GrapplingHook::destroyAttackbox() {
+    if (attackboxEntity == kInvalidEntity) return;
+    ecs_datenbank_->destroyEntity(attackboxEntity);
+    attackboxEntity = kInvalidEntity;
+}
+
+
+void GrapplingHook::useAbility() {
+    if (targetEntity == nullptr || *targetEntity == kInvalidEntity) return;
     if (isAbilityActive) return;
-    hookTarget = *targetEntity;
+    if (ecs_datenbank_->parents.has(hookTarget) && (ecs_datenbank_->parents.get(hookTarget).parent == *player)) return;
+    if (hookTarget == *player) return;
 
     ecs_datenbank_->colliders.setActive(hookHead, true);
     ecs_datenbank_->mesh_key.setActive(hookHead, true);
+    ecs_datenbank_->mesh_handle.setActive(hookHead, true);
 
-    //prüfe ob herachie besteht
-    if (ecs_datenbank_->parents.has(hookTarget) && (ecs_datenbank_->parents.get(hookTarget).parent == *player)) {
+    if (!checkEntityComponents("Player", *player, ecs_datenbank_)) return;
+    if (!checkEntityComponents("HookHead", hookHead, ecs_datenbank_)) return;
+
+    // Target braucht meist weniger → eigene abgespeckte Prüfung
+    if (!ecs_datenbank_->transforms.has(hookTarget)) {
+        std::cout << "Target hat keine Transform\n";
+        ecs_datenbank_->colliders.setActive(hookHead, false);
+        ecs_datenbank_->mesh_key.setActive(hookHead, false);
+        ecs_datenbank_->mesh_handle.setActive(hookHead, false);
         return;
-        }
+    }
 
-    // prüfe ob TargetEntity gleich Entity
-    if (hookTarget == *player) return;
+
+
+    hookTarget = *targetEntity;
+
+
+
+
     //Todo wenn player is offGround gravity movement disablen und graviation
     originalDistance = glm::distance(ecs_datenbank_->transforms.getWorldTransformation(*player).position, ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position);
 
@@ -115,6 +133,12 @@ void GrapplingHook::useAbility() {
     // Reset
     rotateFactor = 0.0f;
     scalarFactor = 0.0f;
+    hookHeadStartPos = ecs_datenbank_->transforms.get(*player).position;
+    lockedAnchorPos = glm::vec3(0.0f);
+    currentHookAngle = 0.0f;
+    phase = GrapplePhase::HookFlying;
+    abilityTimeout = maxAbilityDuration;
+
 
 
 
@@ -124,7 +148,7 @@ void GrapplingHook::useAbility() {
 }
 
 void GrapplingHook::updateMeshVertex(float delta_time, RenderSnapshot &renderSnapShot) {
-    if (!isPlayerAttached && !isAbilityActive) return;
+    if (!isAbilityActive) return;
 
     ropeVertices.clear();
     ropeIndices.clear();
@@ -149,99 +173,157 @@ void GrapplingHook::updateMeshVertex(float delta_time, RenderSnapshot &renderSna
 }
 
 void GrapplingHook::updateAbility(float deltaTime, RenderSnapshot &renderSnapShot) {
-
-    if (targetEntity == nullptr) {
-        return; // kein Target → Ability nicht ausführen
+    if (pendingJump) {
+        ecs_datenbank_->rigidbodies.get(*player).velocity.y = JUMP_FORCE * 1.2f;
+        pendingJump = false;
     }
+
+    if (targetEntity == nullptr) return;
     grappleLogic(deltaTime);
     updateMeshVertex(deltaTime, renderSnapShot);
 }
 
 void GrapplingHook::grappleLogic(float deltaTime) {
-
     if (!isAbilityActive) return;
     if (!ecs_datenbank_->transforms.has(hookTarget)) {
-        cancel();
+        cancel(true);
         return;
     }
+
+    abilityTimeout -= deltaTime;
+    if (abilityTimeout <= 0.0f) {
+        cancel(true);
+        return;
+    }
+
     glm::vec3 playerPos = ecs_datenbank_->transforms.getWorldTransformation(*player).position;
     glm::vec3 anchorPos = ecs_datenbank_->transforms.getWorldTransformation(hookTarget).position;
-    glm::vec3 topPos = ecs_datenbank_->transforms.getWorldTransformation(hookHead).position;
+    glm::vec3 topPos    = ecs_datenbank_->transforms.getWorldTransformation(hookHead).position;
 
-    glm::vec3 toTarget = anchorPos - topPos;
-    if (glm::length(toTarget) > 0.01f) {
-        glm::vec3 dir = glm::normalize(toTarget);
-        float angle = std::atan2(dir.y, dir.x);
-        ecs_datenbank_->transforms.get(hookHead).rotation = glm::angleAxis(angle, glm::vec3(0.f, 0.f, 1.f));
-    }
-
-    if (glm::distance(anchorPos, playerPos) < minDistance) {
-        cancel();
-        hitTarget();
-        return;
-    }
-
-    if (!ishookHeadAttached) {
-        // hookHead vorausschicken
+    if (phase == GrapplePhase::HookFlying) {
         glm::vec3 toAnchor = anchorPos - topPos;
         float distToAnchor = glm::length(toAnchor);
 
-        if (distToAnchor > 0.01f) { // Vermeidung von Division durch 0
-            glm::vec3 newTopPos = topPos + glm::normalize(toAnchor) * hookHead_speed * deltaTime;
-
-            // Überschreitet die Hook die maximale Länge?
-            if (glm::distance(newTopPos, playerPos) > maxRopeLength) {
-                cancel();
-                return;
-            }
-
-            ecs_datenbank_->transforms.setWorldPosition(hookHead, newTopPos);
-            checkHookHeadCollision(); // Setzt ishookHeadAttached bei Kontakt
+        // Rotation des HookHead mit Smoothing
+        if (distToAnchor > 0.01f) {
+            glm::vec3 dir = toAnchor / distToAnchor;
+            float targetAngle = std::atan2(dir.y, dir.x);
+            float angleDiff = targetAngle - currentHookAngle;
+            // Kürzesten Weg wählen (wrap um ±π)
+            while (angleDiff >  glm::pi<float>()) angleDiff -= glm::two_pi<float>();
+            while (angleDiff < -glm::pi<float>()) angleDiff += glm::two_pi<float>();
+            currentHookAngle += angleDiff * glm::min(1.0f, 15.0f * deltaTime);
+            ecs_datenbank_->transforms.get(hookHead).rotation =
+                glm::angleAxis(currentHookAngle, glm::vec3(0.f, 0.f, 1.f));
         }
-    } else if (!isPlayerAttached) {
+
+        if (distToAnchor < 0.01f) {
+            // Hook ist bereits am Ziel → Anker einfrieren
+            lockedAnchorPos = anchorPos;
+            phase = GrapplePhase::PlayerPulled;
+            firstPulledFrame = true;
+            spawnAttackbox();
+            return;
+        }
+
+        // Seillänge prüfen (vor Bewegung, mit aktuellen Positionen)
+        if (glm::distance(topPos, playerPos) > maxRopeLength) {
+            cancel(true);
+            return;
+        }
+
+        // Overshoot-Schutz — Hook überspringt Ziel nicht mehr
+        float step = hookHead_speed * deltaTime;
+        float actualStep = glm::min(step, distToAnchor);
+        glm::vec3 newTopPos = topPos + (toAnchor / distToAnchor) * actualStep;
+
+        ecs_datenbank_->transforms.setWorldPosition(hookHead, newTopPos);
+
+        bool hitSomething = checkHookHeadCollision();
+        if (!isAbilityActive) return;
+
+        if (hitSomething) {
+            // Bug 3: Anker bei Attach einfrieren — ab jetzt kein Re-Read des Targets mehr
+            lockedAnchorPos = anchorPos;
+            phase = GrapplePhase::PlayerPulled;
+            firstPulledFrame = true;
+            spawnAttackbox();
+        }
+
+    } else if (phase == GrapplePhase::PlayerPulled) {
+        // Bug 4: hookHead bleibt am eingefrorenen Ankerpunkt — nicht frei beweglich
+        ecs_datenbank_->transforms.setWorldPosition(hookHead, lockedAnchorPos);
+
+        // Attackbox dem Spieler folgen lassen
+        if (attackboxEntity != kInvalidEntity && ecs_datenbank_->transforms.has(attackboxEntity)) {
+            ecs_datenbank_->transforms.get(attackboxEntity).position =
+                ecs_datenbank_->transforms.get(*player).position;
+        }
+
         if (ecs_datenbank_->animation.has(*player)) {
             auto &anim = ecs_datenbank_->animation.get(*player);
-            if (anim.currentClipName != "wall_slide") {
-                anim.defaultClipName = "wall_slide";
-                anim.currentClipName = "wall_slide";
-                anim.currentTime = 0.0f;
+            if (anim.defaultClipName != "wall_slide") {
+                ecs_datenbank_->animation.setLoop(*player, "wall_slide");
             }
         }
-        glm::vec3 toAnchor = anchorPos - playerPos;
-        glm::vec3 newPlayerPos = playerPos + glm::normalize(toAnchor) * hookHead_speed * deltaTime;
 
+        // Ersten Frame abwarten damit das Animationssystem wall_slide und seinen Sound erkennt
+        if (firstPulledFrame) {
+            firstPulledFrame = false;
+            return;
+        }
+
+        glm::vec3 toAnchor = lockedAnchorPos - playerPos;
+        float distToAnchor = glm::length(toAnchor);
+
+
+        float step = hookHead_speed * deltaTime;
+        float distToStop = distToAnchor - minDistance;
+
+
+
+        if (distToStop <= step) {
+            // Nächster Schritt würde minDistance erreichen — sofort triggern bevor
+            // wallCollision den Spieler zurückschieben kann
+            glm::vec3 pullDir = distToAnchor > 0.01f ? toAnchor / distToAnchor : glm::vec3(0.f, 1.f, 0.f);
+            cancel(true);
+            hitTarget(pullDir);
+            return;
+        }
+
+        // distToStop > step → bei vollem Tempo bewegen, kein Overshoot möglich
+        glm::vec3 newPlayerPos = playerPos + (toAnchor / distToAnchor) * step;
         ecs_datenbank_->transforms.setWorldPosition(*player, newPlayerPos);
-        checkPlayerCollision(); // Event + evtl. abbruch()
     }
 }
-void GrapplingHook::cancel() {
+void GrapplingHook::cancel(bool resetVelocity) {
     if (!isAbilityActive) return;
 
     // Zustand zurücksetzen
     isAbilityActive = false;
-    ishookHeadAttached = false;
-    isPlayerAttached = false;
-
-    // Input wieder aktivieren
-    input = true;
+    phase = GrapplePhase::HookFlying;
+    destroyAttackbox();
 
     // HookHead zurück zur Startposition (optional, je nach gewünschtem Verhalten)
     // Option 1: Unsichtbar machen oder an Player anhängen
-    //Todo hookHead unsichtbar machen oderso
     //ecs_datenbank_->transforms.get(hookHead).position = glm::vec3(0.0f);
 
-    // Option 2: Wenn hookHead ein visuelles Objekt bleiben soll:
-    ecs_datenbank_->transforms.get(hookHead) = ecs_datenbank_->transforms.get(*player);
+    // Nur Position zurücksetzen — Scale und Rotation des hookHead bleiben original (aus pfeil.option)
+    ecs_datenbank_->transforms.get(hookHead).position = ecs_datenbank_->transforms.get(*player).position;
 
     // Physik-Velocity optional wiederherstellen (oder bei 0 lassen)
-    ecs_datenbank_->rigidbodies.get(*player).velocity = glm::vec3(0.0f);
+    if (resetVelocity) {
+        ecs_datenbank_->rigidbodies.get(*player).velocity = glm::vec3(0.0f);
+    }
     ecs_datenbank_->rigidbodies.get(*player).useGravity = true;
 
-    if (ecs_datenbank_->animation.has(*player)) {
-        auto &anim = ecs_datenbank_->animation.get(*player);
-        anim.defaultClipName = "idle";
-        anim.currentClipName = "idle";
-        anim.currentTime = 0.0f;
+    if (!ecs_datenbank_->animation.isDeathActive(*player))
+        input = true;
+
+    // Animation nur zurücksetzen wenn abgebrochen — beim Erfolgsfall (hitTarget-Pfad) überschreibt hitTarget() sie danach
+    if (resetVelocity && ecs_datenbank_->animation.has(*player) && !ecs_datenbank_->animation.isDeathActive(*player)) {
+        bool isGrounded = ecs_datenbank_->rigidbodies.get(*player).isGrounded;
+        ecs_datenbank_->animation.setLoop(*player, isGrounded ? "idle" : "jump_fall");
     }
 
     // Optional: TargetEntity-Referenz löschen
@@ -256,7 +338,7 @@ void GrapplingHook::cancel() {
 void GrapplingHook::build_render_data(float deltaTime) {
     // Abilities::build_render_data(deltaTime, renderSnapShot);
 
-    if (!isPlayerAttached && !isAbilityActive) return;
+    if (!isAbilityActive) return;
 
     if (!rope_vertex_builder_snapshot.hasSnapshot()) return;
     const MeshData &mesh_data = rope_vertex_builder_snapshot.getSnapshot();
@@ -448,4 +530,30 @@ void GrapplingHook::createMeshForRope(
 
 
 
+// Prüft mehrere Komponenten für eine Entity kompakt
+bool checkEntityComponents(const char* entityName, Entity entity, ecs::EcsDatenbank* ecs) {
+    bool ok = true;
 
+    if (!ecs->transforms.has(entity)) {
+        std::cout << entityName << " hat keine Transform\n";
+        ok = false;
+    }
+    if (!ecs->rigidbodies.has(entity)) {
+        std::cout << entityName << " hat keinen Rigidbody\n";
+        ok = false;
+    }
+    if (!ecs->colliders.has(entity)) {
+        std::cout << entityName << " hat keinen Collider\n";
+        ok = false;
+    }
+    if (!ecs->mesh_key.has(entity)) {
+        std::cout << entityName << " hat keinen MeshKey\n";
+        ok = false;
+    }
+    if (!ecs->mesh_handle.has(entity)) {
+        std::cout << entityName << " hat keinen MeshHandle\n";
+        ok = false;
+    }
+
+    return ok;
+}

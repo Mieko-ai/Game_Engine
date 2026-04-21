@@ -8,6 +8,7 @@
 
 #include <Ecs/TransformSparseSet.h>
 #include "Ecs/HealthSparseSet.h"
+#include "../../Engine/src/Ecs/AnimationSparseSet.h"
 
 #include "Resources/TextureManager.h"
 
@@ -30,7 +31,7 @@ namespace ecs {
 //        SparseSet<TextureHandle> texture_handle;
         SparseSet<Color> colors;
 
-        SparseSet<AnimationSet> animation;
+        AnimationSparseSet animation;
      //   SparseSet<AnimationStateComponent> animation_old;
 
 
@@ -44,7 +45,7 @@ namespace ecs {
 
         SparseSet<BehaviorComponent> behaviors;
 
-        //Todo soundSet
+        SparseSet<AnimationSoundMap> animationSounds; // clip name → SoundID (Auto-Audio-Trigger)
         //TOdo ParticleEffect – falls VFX vorgesehen
         EntityManager entityManager;
         HealthSparseSet health;
@@ -55,6 +56,8 @@ namespace ecs {
 
 
         void removeEntity(Entity e);
+
+        void resetEcs();
 
         void destroyEntity(Entity entityToDestroy);
 

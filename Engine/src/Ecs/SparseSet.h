@@ -145,7 +145,7 @@ namespace ecs {
 
         // --- Entfernen ---
         bool remove(Entity entityId) {
-            if (!has(entityId)) return false;
+            if (!existsPhysically(entityId)) return false; // has() würde inaktive Entities überspringen → existsPhysically nutzen
             const uint32_t indexToRemove = sparseIndexByEntity[entityId];
             const uint32_t lastIndex = static_cast<uint32_t>(denseEntities.size() - 1);
 

@@ -31,10 +31,15 @@ private:
     const float reactivate = 0.7;
 
     glm::vec3 dashDirection{1.f, 0.f, 0.f};
-    float elapsed = 0.f;
+    float elapsed = 0.1f;
 
-    const float dashSpeed = 20.f;
-    const float accelerationSeconds = 0.4f;
+    const float dashSpeed = 35.f;
+    const float accelerationSeconds = 0.3f;
+
+    Entity attackboxEntity = kInvalidEntity;
+
+    void spawnAttackbox();
+    void destroyAttackbox();
 };
 
 

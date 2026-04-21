@@ -5,10 +5,9 @@
 #include <limits>
 #include <vector>
 
-using Entity = uint64_t;
-inline constexpr uint32_t kInvalidEntity = std::numeric_limits<uint32_t>::max();
+using Entity = uint32_t;
+inline constexpr Entity kInvalidEntity = std::numeric_limits<Entity>::max();
 
-using DataID = uint32_t;
 
 class EntityManager {
 public:
@@ -19,6 +18,7 @@ public:
     void clear();
 
     Entity entityCount() const;
+    Entity maxEntityId() const; // höchste je vergebene ID + 1 (für Render-Loops)
     bool isAlive(Entity entity) const;
 
 

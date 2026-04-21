@@ -28,18 +28,18 @@ public:
     GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera,
                   WorldBase &world);
 
-    void hitTarget();
+    void hitTarget(glm::vec3 pullDirection);
 
     void grappleLogic(float deltaTime);
 
-    void cancel();
+    void cancel(bool resetVelocity = true);
 
     void useAbility() override;
 
     void updateMeshVertex(float delta_time, RenderSnapshot &renderSnapShot);
 
     void updateAbility(float deltaTime, RenderSnapshot &renderSnapShot) override;
-   void build_render_data(float deltaTime) override;
+    void build_render_data(float deltaTime) override;
 private:
     Entity* targetEntity;
     Entity* player;
@@ -60,21 +60,31 @@ private:
 
 
 //Grabble Logic
+    enum class GrapplePhase { HookFlying, PlayerPulled };
+
     Entity hookHead;
     Entity hookTarget;
-    const float hookHead_speed = 30.f;  // hier
-    bool ishookHeadAttached = false;
+    const float hookHead_speed = 30.f;
+    GrapplePhase phase = GrapplePhase::HookFlying;
 
     const float minDistance = 2.0f;
-    const float maxRopeLength = 200.0f;
+    const float maxRopeLength = 20.0f;
+    const float hookHeadSafeDistance = 2.5f; // Mindestdistanz bevor Wandkollision geprüft wird
+    static constexpr float maxAbilityDuration = 10.0f;
 
+    glm::vec3 hookHeadStartPos = glm::vec3(0.0f);
+    glm::vec3 lockedAnchorPos = glm::vec3(0.0f); // eingefroren beim Attach
+    float currentHookAngle = 0.0f;               // für Rotations-Smoothing
+    float abilityTimeout = 0.0f;
+    bool pendingJump = false;
+    bool firstPulledFrame = false;
 
-    bool isPlayerAttached = false;
-
-
-    void checkPlayerCollision();
 
     bool checkHookHeadCollision();
+
+    Entity attackboxEntity = kInvalidEntity;
+    void spawnAttackbox();
+    void destroyAttackbox();
 
 
     float originalDistance = 0.0f;

@@ -1,0 +1,57 @@
+#version 330 core
+
+// --- Mesh-Attribute (pro Vertex, aus deinem statischen Mesh-VBO) ---
+layout(location = 0) in vec3 inLocalPosition; // 3D-Vertex-Position im Modellraum
+layout(location = 1) in vec2 inLocalUV;       // UV im Mesh
+
+// --- Instanz-Attribute (pro Instanz, aus deinem Instance-VBO) ---
+layout(location = 2) in vec3 inWorldPosition; // Welt-Translation
+layout(location = 3) in vec3 inScale;         // Nicht-uniforme Skalierung
+// Quaternion (x,y,z,w). W = real/skalare Komponente.
+layout(location = 4) in vec4 inRotationQuat;
+layout(location = 5) in vec4 inTint;          // RGBA (premultiplied empfohlen)
+layout(location = 6) in int  inLayer;         // Layer-Index für sampler2DArray
+
+// --- VS->FS ---
+out vec2 vUV;
+out vec4 vTint;
+out vec2 vWorldPos;
+
+
+flat out int vLayer;
+
+// --- Uniforms ---
+uniform mat4 uViewProj;
+
+// Hilfsfunktion: Quaternion -> 3x3 Rotationsmatrix
+mat3 quatToMat3(vec4 q) {
+    // Normieren (sicher gegen krumme Eingaben)
+    vec4 n = normalize(q);
+    float x = n.x, y = n.y, z = n.z, w = n.w;
+
+    float xx = x*x, yy = y*y, zz = z*z;
+    float xy = x*y, xz = x*z, yz = y*z;
+    float wx = w*x, wy = w*y, wz = w*z;
+
+    // Standard-Formel (rechtsdrehend)
+    return mat3(
+    1.0 - 2.0*(yy + zz),  2.0*(xy - wz),        2.0*(xz + wy),
+    2.0*(xy + wz),        1.0 - 2.0*(xx + zz),  2.0*(yz - wx),
+    2.0*(xz - wy),        2.0*(yz + wx),        1.0 - 2.0*(xx + yy)
+    );
+}
+
+void main()
+{
+    // Skalieren -> Rotieren -> Translieren
+    vec3 scaledLocal = inLocalPosition * inScale;
+    vec3 rotated     = quatToMat3(inRotationQuat) * scaledLocal;
+    vec3 worldPos    = rotated + inWorldPosition;
+
+    gl_Position = uViewProj * vec4(worldPos, 1.0);
+
+    vWorldPos = worldPos.xy;
+    vUV    = inLocalUV;
+    vTint  = inTint;
+    vLayer = inLayer;
+}

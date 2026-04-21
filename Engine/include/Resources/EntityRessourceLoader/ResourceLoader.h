@@ -1,5 +1,7 @@
 #pragma once
 #include <string>
+
+#include "Parsers.h"
 #include "ResourceData.h"
 #include "core/StyleParser.h"
 #include "Resources/ShaderLibary.h"
@@ -36,10 +38,11 @@ private:
     TextureHandle     parseTexture    (const StyleMap& styleMap) const;
     glm::vec4         parseColor      (const StyleMap& styleMap) const;
     glm::vec3         parseScale      (const StyleMap& styleMap) const;
-    ecs::AnimationSet parseAnimation  (const StyleMap& styleMap) const;
+    AnimationParseResult parseAnimation  (const StyleMap& styleMap) const;
     bool              parseUseTexture (const StyleMap& styleMap) const;
     std::string       parseGroup      (const StyleMap& styleMap) const;
     std::optional<ecs::BehaviorComponent> parseBehavior(const StyleMap& styleMap) const;
+    std::optional<float>                  parseHealth  (const StyleMap& styleMap) const;
 };
 
 

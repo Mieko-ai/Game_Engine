@@ -5,15 +5,19 @@
 #ifndef GAME_ENVIROMENT_NEW2DTEXTWORLD_H
 #define GAME_ENVIROMENT_NEW2DTEXTWORLD_H
 #include <memory>
+#include <unordered_map>
 #include <world/WorldBase.h>
+#include "Resources/audio/audio.h"
 #include "../Player.h"
 
 
-class New2DTextWorld : public WorldBase{
+class New2DWorld : public WorldBase{
 public:
-    New2DTextWorld(Window &window);
+    New2DWorld(Window &window);
 
-    ~New2DTextWorld() override = default;
+    New2DWorld(Window &window, std::string seed);
+
+    ~New2DWorld() override;
     void setUpWorld() override;
 
     void updateHealthPointEntities();
@@ -26,7 +30,10 @@ private:
 
 
     void changeTarget();
+    void updateCombatSoundtrack();
 
+    SoundID combatSoundtrack = INVALID_SOUND_ID; // TODO: in setUpWorld laden
+    bool    combatTrackActive = false;
 
 
 
@@ -49,7 +56,10 @@ private:
     glm::vec3 previousPlayerPosition = glm::vec3(0.0f);
 
     std::vector<Entity> entities;
+    std::unordered_map<Entity, ShaderId> originalShaders;
     const float range = 50.f;
+
+    const float maxAngle = glm::radians(40.0f);
 };
 
 

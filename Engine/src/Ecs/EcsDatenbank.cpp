@@ -17,10 +17,50 @@ namespace ecs {
         shader_key.remove(e);
         //texture_handle.remove(e);
         colliders.remove(e);
+        animationSounds.remove(e);
         entityManager.destroyEntity(e);
 
     }
 
+    void EcsDatenbank::resetEcs() {
+        // --- Alle Komponenten killen ---
+        group.clear();
+        nameTag.clear();
+        transforms.clear();
+        rigidbodies.clear();
+        useTextures.clear();
+        textures.clear();
+        animation.clear();
+        // animation_old.clear();
+        colors.clear();
+        mesh_key.clear();
+        mesh_handle.clear();
+        shader_key.clear();
+        // texture_handle.clear();
+        colliders.clear();
+        behaviors.clear();
+        animationSounds.clear();
+        health.clear();
+
+        // --- Animation spezifischer Zustand ---
+        animation.clear();
+        // Falls du nur entity-spezifisch hast:
+        // -> brauchst du ggf. eigene Funktion im Animation-System
+
+        // --- Collision Cache reset ---
+        collisionPairSet.clear();
+        collidingEntities.clear();
+
+        // --- EntityManager resetten ---
+        entityManager.clear();
+        // WICHTIG: Falls es die Funktion nicht gibt → unbedingt hinzufügen!
+        // Sonst bleiben IDs fragmentiert / wachsen ins Unendliche
+
+        // --- Optional: Reservierungen behalten oder freigeben ---
+        // Wenn du Memory behalten willst → nichts tun
+        // Wenn du komplett clean willst:
+        // shrink_to_fit_all();
+    }
     void EcsDatenbank::destroyEntity(Entity entityToDestroy) {
         removeEntityFrom(entityToDestroy,
                          group,
@@ -28,6 +68,7 @@ namespace ecs {
                          transforms,
                          rigidbodies,
                          useTextures,
+                         textures,
                          animation,
              //            animation_old,
                          colors,
@@ -35,8 +76,12 @@ namespace ecs {
                          mesh_handle,
                          shader_key,
                          //texture_handle,
-                         colliders
+                         colliders,
+                         behaviors,
+                         animationSounds
         );
+        health.remove(entityToDestroy);
+        animation.removeCallbackFor(entityToDestroy);
         entityManager.destroyEntity(entityToDestroy);
 
     }

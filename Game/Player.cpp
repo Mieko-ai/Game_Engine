@@ -21,8 +21,6 @@ Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, World
     assert(ecs_datenbank.rigidbodies.has(entity)                                       && "Player entity missing: Rigidbody");
     assert(ecs_datenbank.colliders.has(entity)                                         && "Player entity missing: Collider");
 
-    std::cout << "debug" << std::endl;
-
     auto hook = std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera, world);
     grabblinghookAbillity = hook.get();
     abilities_.push_back(std::move(hook));
@@ -38,6 +36,11 @@ Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, World
 
 
 void Player::update(float deltaTime, InputManager &inputManager) {
+    if (!input) return;
+
+    // Death-Animation hat oberste Priorität — kein Input oder Animations-Logik erlaubt
+    if (world.animation.has(playerEntity) && world.animation.isDeathActive(playerEntity)) return;
+
       //PLayerMovements
     auto &transform = world.transforms.get(playerEntity);
     auto &rigidbody = world.rigidbodies.get(playerEntity);
@@ -47,15 +50,11 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
     bool jumpHeld = inputManager.inputJumpHeld();
     if (rigidbody.isGrounded && jumpHeld && !jumpButtonWasHeld) {
-
         if (world.animation.has(playerEntity)) {
-            world.animation.get(playerEntity).defaultClipName = "jump_fall";
-            world.animation.get(playerEntity).currentClipName = "jump";
-            world.animation.get(playerEntity).currentTime = 0.0f;
-
+            world.animation.setLoop(playerEntity, "jump_fall");
+            world.animation.playOneShot(playerEntity, "jump");
         }
         rigidbody.velocity.y = JUMP_FORCE;
-
     }
     if (!rigidbody.isGrounded && jumpButtonWasHeld && !jumpHeld && rigidbody.velocity.y > 0.0f) {
         rigidbody.velocity.y *= 0.25f;
@@ -66,16 +65,15 @@ void Player::update(float deltaTime, InputManager &inputManager) {
         auto &anim = world.animation.get(playerEntity);
 
         if (!rigidbody.isGrounded && anim.defaultClipName != "jump_fall") {
-            anim.defaultClipName = "jump_fall";
-            // steigt noch → jump, fällt bereits → jump_fall
-            anim.currentClipName = (rigidbody.velocity.y > 0.0f) ? "jump" : "jump_fall";
-            anim.currentTime = 0.0f;
+            world.animation.setLoop(playerEntity, "jump_fall");
+            if (rigidbody.velocity.y > 0.0f)
+                world.animation.playOneShot(playerEntity, "jump");
         }
 
-        if (rigidbody.isGrounded && anim.defaultClipName == "jump_fall" && rigidbody.velocity.y <= 0.0f) {
-            anim.defaultClipName = "idle";
-            anim.currentClipName = "grounding";
-            anim.currentTime = 0.0f;
+        if (rigidbody.isGrounded && anim.defaultClipName == "jump_fall" && rigidbody.velocity.y <= 0.0f
+            && !world.animation.isDeathActive(playerEntity)) {
+            world.animation.setLoop(playerEntity, "idle");
+            world.animation.playOneShot(playerEntity, "grounding");
         }
     }
 
@@ -100,10 +98,11 @@ void Player::update(float deltaTime, InputManager &inputManager) {
 
 
     float speed = PLAYER_SPEED;
-    glm::vec2 movementDirection = inputManager.getDirectionalInput();
+    glm::vec2 rawDir = inputManager.getDirectionalInput();
+    glm::vec2 movementDirection = glm::length(rawDir) > 0.001f ? glm::normalize(rawDir) : rawDir;
 
     if (inputManager.inputSprintTriggered() && input) {
-        speed = PLAYER_SPEED * 2;
+        speed = PLAYER_SPEED * PLAYER_SPRINT_MULTIPLICATION;
     }
     // kleine Toleranz, damit Floating-Point-Mist nicht nervt
     float epsilon = 0.3f;
@@ -125,9 +124,7 @@ void Player::update(float deltaTime, InputManager &inputManager) {
         if (anim.defaultClipName != "jump_fall") {
             const std::string targetClip = hasX ? "run" : "idle";
             if (anim.defaultClipName != targetClip) {
-                anim.defaultClipName = targetClip;
-                anim.currentClipName = targetClip;
-                anim.currentTime = 0.0f;
+                world.animation.setLoop(playerEntity, targetClip);
             }
         }
     }

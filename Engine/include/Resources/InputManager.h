@@ -101,6 +101,8 @@ private:
     float triggerRightLast      = -1.0f;
     bool  triggerLeftTriggered  = false;
     bool  triggerRightTriggered = false;
+    bool  triggerLeftForUpdate  = false;
+    bool  triggerRightForUpdate = false;
 
     void pollGamepad(GLFWwindow *nativeWindow);
     void checkConnected();

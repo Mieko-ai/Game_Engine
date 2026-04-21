@@ -93,11 +93,18 @@ StylesheetResourses StyleResourceParser::parse(const StyleMap& styleMap) const {
     res.texture_handle = parseTexture   (styleMap);
     res.color          = parseColor     (styleMap);
     res.scale          = parseScale     (styleMap);
-    res.animationSet   = parseAnimation (styleMap);
     res.useTexture     = parseUseTexture(styleMap);
     res.group          = parseGroup     (styleMap);
     res.behavior       = parseBehavior  (styleMap);
+    res.health         = parseHealth    (styleMap);
+    auto animResult    = parseAnimation (styleMap);
+    res.animationSet   = std::move(animResult.animationSet);
+    res.animationSoundPaths = std::move(animResult.soundPaths);
     return res;
+}
+
+std::optional<float> StyleResourceParser::parseHealth(const StyleMap& styleMap) const {
+    return StyleValueReader(styleMap).readNumeric("health");
 }
 
 MeshHandle StyleResourceParser::parseMesh(const StyleMap& styleMap) const {
@@ -120,7 +127,7 @@ glm::vec3 StyleResourceParser::parseScale(const StyleMap& styleMap) const {
     return ScaleParser(StyleValueReader(styleMap)).parse();
 }
 
-ecs::AnimationSet StyleResourceParser::parseAnimation(const StyleMap& styleMap) const {
+AnimationParseResult StyleResourceParser::parseAnimation(const StyleMap& styleMap) const {
     return AnimationParser(StyleValueReader(styleMap)).parse(styleMap);
 }
 

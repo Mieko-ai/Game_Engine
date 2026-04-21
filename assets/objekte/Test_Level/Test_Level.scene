@@ -1,4 +1,4 @@
-// camera.transform.position.z: 12.54;  (recommended based on editor zoom)
+// camera.transform.position.z: 12.54;  (recommended based on editor zoom);
 scene.name: Test_Level;
 scene.gravity.x: 0;
 scene.gravity.y: -9.8;

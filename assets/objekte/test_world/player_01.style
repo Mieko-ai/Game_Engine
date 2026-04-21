@@ -1,16 +1,17 @@
 group: Player;
 mesh: quad;
-shader: ENTITY_SHADER;
+shader: LIGHT_SHADER;
 useTexture: true;
 texturePath: assets/textures/playerSpriteSheet.png;
 textureWidth: 48;
 textureHeight: 48;
 textureFrameCount: 73;
-color: #000000FF;
+color: #FFFFFFFF;
 scale.x: 2;
 scale.y: 2;
 scale.z: 1;
 
+animation.default: idle;
 animation.idle.startFrame: 0;
 animation.idle.frameCount: 10;
 animation.idle.fps: 6;
@@ -18,44 +19,77 @@ animation.idle.fps: 6;
 animation.jump.startFrame: 10;
 animation.jump.frameCount: 5;
 animation.jump.fps: 6;
-
+animation.jump.oneShot: true;
 
 animation.jump_fall.startFrame: 15;
 animation.jump_fall.frameCount: 1;
 animation.jump_fall.fps: 6;
+animation.jump_fall.sound: assets/audio/fall.wav;
 
 animation.grounding.startFrame: 16;
 animation.grounding.frameCount: 9;
 animation.grounding.fps: 6;
+animation.grounding.sound: assets/audio/SoundJump.wav;
+animation.grounding.oneShot: true;
+animation.grounding.interruptible: true;
 
 animation.run.startFrame: 25;
 animation.run.frameCount: 8;
 animation.run.fps: 6;
+animation.run.sound: assets/audio/data_pion-st2-footstep-sfx-323055.wav;
 
 animation.air_spin.startFrame: 33;
 animation.air_spin.frameCount: 6;
 animation.air_spin.fps: 6;
+animation.air_spin.sound: assets/audio/airSpin.wav;
+animation.air_spin.oneShot: true;
 
 animation.roll.startFrame: 39;
 animation.roll.frameCount: 7;
 animation.roll.fps: 6;
+animation.roll.sound: assets/audio/grabblingHook.wav;
+animation.roll.oneShot: true;
+animation.roll.interruptible: true;
 
 animation.push.startFrame: 46;
 animation.push.frameCount: 10;
 animation.push.fps: 6;
+animation.push.sound: assets/audio/test.mp3;
+animation.push.oneShot: true;
 
 animation.hurt.startFrame: 56;
 animation.hurt.frameCount: 4;
 animation.hurt.fps: 6;
+animation.hurt.sound: assets/audio/hurt.wav;
+animation.hurt.oneShot: true;
 
 animation.death.startFrame: 60;
 animation.death.frameCount: 10;
 animation.death.fps: 6;
+animation.death.sound: assets/audio/death.wav;
+animation.death.oneShot: true;
 
 animation.wall_slide.startFrame: 70;
 animation.wall_slide.frameCount: 3;
 animation.wall_slide.fps: 6;
+animation.wall_slide.sound: assets/audio/grabblingHook.wav;
+animation.wall_slide.oneShot: true;
+animation.wall_slide.interruptible: true;
 
 animation.wall_slide_stay.startFrame: 72;
 animation.wall_slide_stay.frameCount: 1;
 animation.wall_slide_stay.fps: 6;
+
+collision.box.0.width: 1.25;
+collision.box.0.height: 1.5;
+collision.box.0.depth: 1;
+collision.box.0.offset.x: 0;
+collision.box.0.offset.y: 0;
+
+rigidbody.mass: NaN;
+rigidbody.useGravity: true;
+rigidbody.static: false;
+collision.layer: LAYER_PLAYER;
+collision.mask: LAYER_ENTITY | LAYER_PROJECTILE | LAYER_WALL;
+collision.type: Hitbox;
+health: 3;

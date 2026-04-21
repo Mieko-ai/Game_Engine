@@ -138,6 +138,8 @@ add_library(GameEngine
         # World
         Engine/src/world/Chunk.cpp
         Engine/src/world/WorldBase.cpp
+        Engine/src/Shader/lightShader.cpp
+        Engine/src/Shader/lightShader.h
 )
 
 target_include_directories(GameEngine
@@ -176,7 +178,7 @@ target_link_libraries(GameEngine
 # =========================================================
 add_executable(Game
         Game/Abilities/Abilities.cpp
-        Game/Worlds/New2DTextWorld.cpp
+        Game/Worlds/New2DWorld.cpp
         Game/Player.cpp
         Game/globals.cpp
         Game/Abilities/GrapplingHook.cpp

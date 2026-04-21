@@ -57,6 +57,14 @@ namespace ecs {
             setWorldTransformation(entityId, worldTransform);
         }
 
+        // Setzt den Parent und passt den lokalen Transform an,
+        // sodass World-Position, -Rotation und -Scale erhalten bleiben.
+        void setParentPreserveWorldTransform(Entity child, Entity newParent) {
+            Transformation worldBefore = getWorldTransformation(child);
+            parentSparseSet.set(child, Parent{newParent});
+            setWorldTransformation(child, worldBefore);
+        }
+
     private:
 
         Transformation get_WorldTrans(Entity entityId) const {

@@ -25,6 +25,10 @@ Entity EntityManager::entityCount() const{
     return activeEntityCount;
 }
 
+Entity EntityManager::maxEntityId() const {
+    return nextEntityId;
+}
+
 bool EntityManager::isAlive(Entity entity) const {
     return entity < aliveEntities.size() && aliveEntities[entity];
 }
