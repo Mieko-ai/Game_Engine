@@ -20,7 +20,6 @@ enum class ShaderType {
     COLOUR_SHADER
 };
 
-
 struct ShaderResEntry {
     ShaderType type;
     const char *vertex;

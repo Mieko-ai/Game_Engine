@@ -8,7 +8,7 @@ rigidbody.useGravity: false;
 rigidbody.static: true;
 collision.layer: LAYER_WALL;
 collision.mask: LAYER_PLAYER | LAYER_ENTITY | LAYER_PROJECTILE;
-collision.type: Solid;
+collision.type: None;
 collision.box.0.width: 16.5;
 collision.box.0.height: 4;
 collision.box.0.depth: 1;

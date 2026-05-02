@@ -1,6 +1,6 @@
 group: Enemy;
 mesh: quad;
-shader: LIGHT_SHADER;
+shader: COLOUR_SHADER;
 useTexture: true;
 texturePath: assets\textures\patroll.png;
 textureWidth: 32;
