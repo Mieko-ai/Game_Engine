@@ -14,7 +14,8 @@ static const float FALL_GRAVITY_MULTIPLIER = 2.0f; // Schnelleres Fallen als Ste
 static const float MAX_FALL_SPEED          = -600.0f; // Begrenzt maximale Fallgeschwindigkeit (CCD-Sicherheit)
 //player variables
 static const float JUMP_FORCE = 20.0f;
-static const float PLAYER_SPEED = 5.0f;
+static const float PLAYER_SPEED = 7.0f;
+static const int PLAYER_SPRINT_MULTIPLICATION = 2;
 
 // ─────────────────────────────────────────────────────────────
 //  CCD: Sweep-Test nach unten
@@ -39,6 +40,7 @@ static float sweepDownward(EcsDatenbank &world, Entity entityId, float moveDelta
 
     for (Entity solidId : world.colliders.entities()) {
         if (solidId == entityId) continue;
+        if (!world.colliders.has(solidId)) continue;
 
         const CollisionBody &solid = world.colliders.get(solidId);
         if (solid.colliderType != ColliderType::Solid) continue;
@@ -59,7 +61,7 @@ static float sweepDownward(EcsDatenbank &world, Entity entityId, float moveDelta
             if (std::abs(myCenterX - solidCenterX) >= myHalfX + solidHalfX) continue;
 
             // Solid muss unterhalb des Spieler-Bodens liegen (noch nicht eingetaucht)
-            if (solidTop >= myBottom) continue;
+            if (solidTop > myBottom) continue;
 
             // Würde die Bewegung den Solid-Top unterschreiten? → Begrenzen
             if (myBottom + moveDeltaY < solidTop) {
@@ -93,9 +95,12 @@ static float sweepHorizontal(EcsDatenbank &world, Entity entityId, float moveDel
         : myCenterX - myBox.length.x * 0.5f;
 
     float safeDelta = moveDeltaX;
+    // Boden-Tiles mit minimaler Überschneidung (skin depth) nicht als Wand werten
+    constexpr float verticalSkin = 0.05f;
 
     for (Entity solidId : world.colliders.entities()) {
         if (solidId == entityId) continue;
+        if (!world.colliders.has(solidId)) continue;
         const CollisionBody &solid = world.colliders.get(solidId);
         if (solid.colliderType != ColliderType::Solid) continue;
 
@@ -109,21 +114,21 @@ static float sweepHorizontal(EcsDatenbank &world, Entity entityId, float moveDel
             float solidHalfY   = solidBox.length.y * 0.5f;
             float solidCenterY = solidTr.position.y + solidBox.offset.y;
 
-            // Kein vertikales Overlap → Solid ist ober-/unterhalb
-            if (std::abs(myCenterY - solidCenterY) >= myHalfY + solidHalfY) continue;
+            // Overlap muss größer als verticalSkin sein — filtert Boden-Penetration heraus
+            if (std::abs(myCenterY - solidCenterY) >= myHalfY + solidHalfY - verticalSkin) continue;
 
             float solidCenterX = solidTr.position.x + solidBox.offset.x;
 
             if (moveDeltaX > 0.0f) {
                 float solidLeft = solidCenterX - solidBox.length.x * 0.5f;
-                if (solidLeft <= myEdge) continue;
+                if (solidLeft < myEdge) continue; // Wand ist bereits hinter dem Player
                 if (myEdge + moveDeltaX > solidLeft) {
                     float limited = solidLeft - myEdge;
                     safeDelta = std::min(safeDelta, limited);
                 }
             } else {
                 float solidRight = solidCenterX + solidBox.length.x * 0.5f;
-                if (solidRight >= myEdge) continue;
+                if (solidRight > myEdge) continue; // Wand ist bereits hinter dem Player
                 if (myEdge + moveDeltaX < solidRight) {
                     float limited = solidRight - myEdge;
                     safeDelta = std::max(safeDelta, limited);
@@ -159,7 +164,7 @@ inline void addGravityToEntity(EcsDatenbank &world, float deltaTime, Entity enti
     if (movement.y < 0.0f) {
         float safeY = sweepDownward(world, entityId, movement.y);
         if (safeY > movement.y) {
-            rb->velocity.y = 0.0f;
+            rb-> velocity.y = 0.0f;
             rb->isGrounded = true;
             movement.y = safeY;
         }

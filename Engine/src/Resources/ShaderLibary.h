@@ -15,7 +15,9 @@ enum class ShaderType {
     ENTITY_SHADER,
     GLOWING_2D_SHADER,
     LINES_SHADER,
-    ROPE_SHADER
+    ROPE_SHADER,
+    LIGHT_SHADER,
+    COLOUR_SHADER
 };
 
 struct ShaderResEntry {
@@ -33,7 +35,7 @@ static std::vector<ShaderResEntry> SHADER_PATH_TABLE{
         },
         {
             ShaderType::GLOWING_2D_SHADER,
-            "assets/shaders/vertex_shader.glsl",
+            "assets/shaders/vertex_shader_light.glsl",
             "assets/shaders/outlineColor_fragmentShader.glsl"
         },
         {
@@ -45,6 +47,16 @@ static std::vector<ShaderResEntry> SHADER_PATH_TABLE{
             ShaderType::ROPE_SHADER,
             "assets/shaders/vertex_shader_rope.glsl",
             "assets/shaders/fragment_shader_rope.glsl"
+        },
+        {
+            ShaderType::LIGHT_SHADER,
+            "assets/shaders/vertex_shader_light.glsl",
+            "assets/shaders/fragment_shader_light.glsl"
+        },
+        {
+            ShaderType::COLOUR_SHADER,
+            "assets/shaders/vertex_shader_light.glsl",
+            "assets/shaders/fragment_shader_light_colour.glsl"
         }
     }
 };

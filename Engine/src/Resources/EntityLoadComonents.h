@@ -3,6 +3,7 @@
 //
 #pragma once
 #include <string>
+#include <unordered_map>
 
 #include "magic_enum.hpp"
 #include "ShaderLibary.h"
@@ -35,6 +36,8 @@ struct StylesheetResourses {
     std::optional<TextureHandle> texture_handle;
     std::optional<ecs::AnimationSet>      animationSet;
     std::optional<ecs::BehaviorComponent> behavior;
+    std::optional<float> health;
+    std::unordered_map<std::string, std::string> animationSoundPaths; // clip → Dateipfad
 
     void applyToDatabase(Entity entity, ecs::EcsDatenbank &database) const {
         addToSparseSetIfPresent(database.shader_key, entity, shaderID); // ShaderType  -> ShaderId
@@ -57,7 +60,8 @@ struct StylesheetResourses {
             database.useTextures.insert_or_assign(entity, ecs::UseTexture{true});
         }
 
-
+        if (health.has_value())
+            database.health.setHealth(entity, *health, database);
     }
 };
 

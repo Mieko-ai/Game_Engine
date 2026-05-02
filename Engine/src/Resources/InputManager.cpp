@@ -36,6 +36,16 @@ void InputManager::processInput() {
         keyTrigger[key] = (keyDown[key] && !keyDownLastFrame[key]);
     }
 
+    for (int i = 0; i < GAMEPAD_BUTTON_COUNT; ++i) {
+        gamepadButtonsLastFrame[i] = gamepadButtons[i];
+        gamepadButtons[i] = gamepadButtonsRaw[i];
+        const bool pressedNow  = gamepadButtons[i] == GLFW_PRESS;
+        const bool pressedLast = gamepadButtonsLastFrame[i] == GLFW_PRESS;
+        gamepadButtonsTriggered[i] = (pressedNow && !pressedLast) ? GLFW_PRESS : GLFW_RELEASE;
+    }
+
+    triggerLeftForUpdate  = triggerLeftTriggered;
+    triggerRightForUpdate = triggerRightTriggered;
     triggerLeftTriggered  = false;
     triggerRightTriggered = false;
     checkConnected();
@@ -44,7 +54,6 @@ void InputManager::processInput() {
 void InputManager::checkConnected() {
     if (lastConnectedGamepad != gamepadConnected) {
         lastConnectedGamepad = gamepadConnected;
-        std::cout << "Gamepad Connected: " << gamepadConnected << std::endl;
     }
 }
 
@@ -82,13 +91,9 @@ glm::vec2 InputManager::getDirectionalInput() {
     if (gamepadConnected) {
         glm::vec2 leftStickDirection = getLeftStickDirection();
 
-        // Wenn der Stick eine relevante Richtung hat, nimm die direkt:
         if (glm::length(leftStickDirection) > 0.0f) {
-            // Mindestausgabe 10% damit sofort Outcome spürbar ist
-            float len = glm::length(leftStickDirection);
-            glm::vec2 adjusted = (leftStickDirection / len) * (0.2f + len * 0.8f);
-            lastResolvedDirection = adjusted;
-            return adjusted;
+            lastResolvedDirection = leftStickDirection;
+            return leftStickDirection;
         }
         // Wenn Stick neutral ist, fällst du automatisch auf Keyboard zurück.
     }
@@ -219,14 +224,21 @@ bool InputManager::inputSprintTriggered() {
 
 bool InputManager::inputAbility01Triggered() {
     if (gamepadConnected) {
-        return triggerLeftTriggered || isKeyPressed(static_cast<int>(KeyBord::ABILITY01));
+        return triggerLeftForUpdate || isKeyPressed(static_cast<int>(KeyBord::ABILITY01));
     }
     return isKeyPressed(static_cast<int>(KeyBord::ABILITY01));
 }
 
 bool InputManager::inputAbility02Triggered() {
     if (gamepadConnected) {
-        return triggerRightTriggered;
+        return triggerRightForUpdate;
+    }
+    return false;
+}
+
+bool InputManager::inputDashTriggered() {
+    if (gamepadConnected) {
+        return isGamepadButtonPressed(static_cast<int>(GamePad::DASH));
     }
     return false;
 }
@@ -241,7 +253,6 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
     }
 
     bool wasConnected = gamepadConnected;
-    gamepadButtonsLastFrame = gamepadButtons;
 
     bool isPresent = glfwJoystickPresent(GLFW_JOYSTICK_1) != 0 &&
                      glfwJoystickIsGamepad(GLFW_JOYSTICK_1) != 0;
@@ -269,17 +280,10 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
     }
 
     for (int buttonIndex = 0; buttonIndex < GAMEPAD_BUTTON_COUNT; ++buttonIndex) {
-        gamepadButtons[buttonIndex] = state.buttons[buttonIndex];
-
+        gamepadButtonsRaw[buttonIndex] = state.buttons[buttonIndex];
         if (!wasConnected) {
-            gamepadButtonsLastFrame[buttonIndex] = state.buttons[buttonIndex];
-            gamepadButtonsTriggered[buttonIndex] = GLFW_RELEASE;
-            continue;
+            gamepadButtonsRaw[buttonIndex] = GLFW_RELEASE;
         }
-
-        const bool pressedNow = state.buttons[buttonIndex] == GLFW_PRESS;
-        const bool pressedLast = gamepadButtonsLastFrame[buttonIndex] == GLFW_PRESS;
-        gamepadButtonsTriggered[buttonIndex] = (pressedNow && !pressedLast) ? GLFW_PRESS : GLFW_RELEASE;
     }
 
     float prevLeft  = gamepadAxes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER];

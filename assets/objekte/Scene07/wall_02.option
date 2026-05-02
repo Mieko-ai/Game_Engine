@@ -1,0 +1,16 @@
+stylesheet: assets/objekte/Scene07/wall_02.style;
+visible: true;
+scale.x: 1;
+scale.y: 1;
+scale.z: 1;
+rigidbody.mass: 1;
+rigidbody.useGravity: false;
+rigidbody.static: true;
+collision.layer: LAYER_WALL;
+collision.mask: LAYER_PLAYER | LAYER_ENTITY | LAYER_PROJECTILE;
+collision.type: Solid;
+collision.box.0.width: 5;
+collision.box.0.height: 2;
+collision.box.0.depth: 1;
+collision.box.0.offset.x: 0;
+collision.box.0.offset.y: 0;

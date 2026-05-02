@@ -1,12 +1,11 @@
 #pragma once
 #include <vector>
-#include <cstdint>
-#include <limits>
 #include <cassert>
 #include <iostream>
 #include <ostream>
 #include <utility>   // std::move, std::swap
 #include <type_traits>
+
 
 namespace ecs {
     /**
@@ -23,6 +22,7 @@ namespace ecs {
     class SparseSet {
     public:
         // --- Abfragen ---
+
         bool has(Entity entityId) const noexcept {
             return entityId < sparseIndexByEntity.size()
                    && sparseIndexByEntity[entityId] != kInvalidEntity
@@ -134,7 +134,7 @@ namespace ecs {
 
         template<typename... Args>
         bool emplace(Entity entityId, Args &&... args) {
-            if (has(entityId)) return false;
+            if (existsPhysically(entityId)) return false;
             ensure_sparse_capacity(entityId);
             const uint32_t denseIndex = static_cast<uint32_t>(denseEntities.size());
             denseEntities.push_back(entityId);
@@ -145,7 +145,7 @@ namespace ecs {
 
         // --- Entfernen ---
         bool remove(Entity entityId) {
-            if (!has(entityId)) return false;
+            if (!existsPhysically(entityId)) return false; // has() würde inaktive Entities überspringen → existsPhysically nutzen
             const uint32_t indexToRemove = sparseIndexByEntity[entityId];
             const uint32_t lastIndex = static_cast<uint32_t>(denseEntities.size() - 1);
 
@@ -180,6 +180,13 @@ namespace ecs {
             denseEntities.clear();
             denseComponents.clear();
         }
+        // Prüft ob Entity physisch im SparseSet existiert — unabhängig vom Active-Status.
+        bool existsPhysically(Entity entityId) const noexcept {
+            if (entityId >= sparseIndexByEntity.size()) return false;
+            uint32_t idx = sparseIndexByEntity[entityId];
+            if (idx == kInvalidEntity || idx >= denseEntities.size()) return false;
+            return denseEntities[idx] == entityId;
+        }
 
         void reserve_sparse(size_t maxEntityIdPlusOne) {
             if (maxEntityIdPlusOne > sparseIndexByEntity.size()) {
@@ -194,20 +201,22 @@ namespace ecs {
 
         // Upsert + Referenz zurückgeben
         T &set(Entity entityId, const T &value = T{}) {
-            if (!has(entityId)) {
-                insert(entityId, value);
-            } else {
+            if (existsPhysically(entityId)) {
+                setActive(entityId, true);
                 denseComponents[sparseIndexByEntity[entityId]] = value;
+            } else {
+                insert(entityId, value);
             }
             return denseComponents[sparseIndexByEntity[entityId]];
         }
 
         // Overload für move
         T &set(Entity entityId, T &&value) {
-            if (!has(entityId)) {
-                insert(entityId, std::move(value));
-            } else {
+            if (existsPhysically(entityId)) {
+                setActive(entityId, true);
                 denseComponents[sparseIndexByEntity[entityId]] = std::move(value);
+            } else {
+                insert(entityId, std::move(value));
             }
             return denseComponents[sparseIndexByEntity[entityId]];
         }
@@ -244,13 +253,7 @@ namespace ecs {
             return entityId < inactiveEntities.size() && inactiveEntities[entityId];
         }
 
-        // Prüft ob Entity physisch im SparseSet existiert — unabhängig vom Active-Status.
-        bool existsPhysically(Entity entityId) const noexcept {
-            if (entityId >= sparseIndexByEntity.size()) return false;
-            uint32_t idx = sparseIndexByEntity[entityId];
-            if (idx == kInvalidEntity || idx >= denseEntities.size()) return false;
-            return denseEntities[idx] == entityId;
-        }
+
 
         // Liefert dichten Index oder kInvalidEntity – ohne Seiteneffekte
         uint32_t index_for(Entity entityId) const noexcept {

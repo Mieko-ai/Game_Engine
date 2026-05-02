@@ -4,8 +4,8 @@
 
 #include <core/GameEngine.h>
 
-#include "Einfuehrung.h"
-#include "New2DTextWorld.h"
+#include "Worlds/Einfuehrung.h"
+#include "Worlds/New2DWorld.h"
 #include "Resources/ImGUIManager.h"
 #include "Resources/audio/audio.h"
 #include "Resources/video/Videoplayer.h"
@@ -16,13 +16,14 @@ int main(int argc, char *argv[]) {
     GameEngine engine("Game");
 
 
+
     TextureManager::init();
     ShaderLibrary::init();
     ImGUIManager::init(engine.getWindow().getGLFWwindow());
     Loaderloop::init();
     audio::init();
 
-    SoundID bgm = audio::load_sound("assets/audio/title_screen.wav");
+  //  SoundID bgm = audio::load_sound("assets/audio/title_screen.wav");
  //   audio::play_sound(bgm, true);
     audio::set_master_volume(0.1);
 
@@ -32,7 +33,7 @@ int main(int argc, char *argv[]) {
     VideoPlayer::play(slot);
 
 
-    auto *world = new New2DTextWorld(
+    auto *world = new Einfuehrung(
         engine.getWindow()
     );
 
@@ -48,12 +49,12 @@ int main(int argc, char *argv[]) {
 
 
     VideoPlayer::setOnFinished([world]() {
-   //     world->begin();          // Logo sofort starten (Main-Thread, noch während updateAll läuft)
+        world->begin();          // Logo sofort starten (Main-Thread, noch während updateAll läuft)
         world->startUpdateLoop();
     }, slot);
     engine.renderLoop();
 
-
+    engine.stopWorld();
     VideoPlayer::shutdown();
     Loaderloop::shutdown();
     ImGUIManager::Shutdown();

@@ -16,6 +16,22 @@ inline glm::vec3 lerp(glm::vec3 a, glm::vec3 b, float t) {
     return a + (b - a) * t;
 }
 
+inline glm::vec2 lerp(glm::vec2 a, glm::vec2 b, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    return a + (b - a) * t;
+}
+
+inline glm::vec2 exponentialDecay(glm::vec2 current, glm::vec2 target, float speed, float delta) {
+    float t = 1.0f - std::exp(-speed * delta);
+    return current + (target - current) * t;
+}
+
+inline glm::vec2 smoothstep(glm::vec2 a, glm::vec2 b, float t, float delta) {
+    t = std::clamp(t * delta, 0.0f, 1.0f);
+    float smoothT = t * t * (3.0f - 2.0f * t);
+    return a + (b - a) * smoothT;
+}
+
 // 2. SLERP - Sphärische lineare Interpolation
 // Ideal für Richtungsvektoren und sanfte Bogenbewegungen
 inline glm::vec3 slerp(glm::vec3 a, glm::vec3 b, float t, float delta) {
@@ -166,4 +182,24 @@ inline glm::vec3 vectorFromPointToPlane(
 
     // Kürzester Vektor vom Punkt zur Ebene
     return -signedDistance * normalizedPlaneNormal;
+}
+
+
+inline glm::vec3 rotatePointAroundCenter(
+    const glm::vec3& center,        // Drehzentrum
+    const glm::vec3& point,         // Punkt der rotiert wird
+    const glm::vec3& rotationAxis,  // Achse (z.B. (0,1,0) für Y)
+    float angleRadians              // Winkel in Radiant!
+) {
+    // 1. Relativer Vektor vom Zentrum zum Punkt
+    glm::vec3 relativePosition = point - center;
+
+    // 2. Quaternion für Rotation erzeugen
+    glm::quat rotationQuaternion = glm::angleAxis(angleRadians, glm::normalize(rotationAxis));
+
+    // 3. Rotieren
+    glm::vec3 rotatedPosition = rotationQuaternion * relativePosition;
+
+    // 4. Zurück in Weltkoordinaten
+    return center + rotatedPosition;
 }

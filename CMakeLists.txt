@@ -138,7 +138,8 @@ add_library(GameEngine
         # World
         Engine/src/world/Chunk.cpp
         Engine/src/world/WorldBase.cpp
-        Engine/src/Ecs/HealthSparseSet.h
+        Engine/src/Shader/lightShader.cpp
+        Engine/src/Shader/lightShader.h
 )
 
 target_include_directories(GameEngine
@@ -176,20 +177,23 @@ target_link_libraries(GameEngine
 # Game (Executable)
 # =========================================================
 add_executable(Game
-        Game/Abilities.cpp
-        Game/New2DTextWorld.cpp
+        Game/Abilities/Abilities.cpp
+        Game/Worlds/New2DWorld.cpp
         Game/Player.cpp
-        Game/GrapplingHook.cpp
+        Game/globals.cpp
+        Game/Abilities/GrapplingHook.cpp
         Game/Game.cpp
-        Game/Einfuehrung.cpp
-        Game/Einfuehrung.h
-        Game/HealthSystem.h
+        Game/Worlds/Einfuehrung.cpp
+        Game/Abilities/MiniTP.cpp
+        Game/Abilities/dash.cpp
 
 )
 
 target_link_libraries(Game
         GameEngine
 )
+
+target_precompile_headers(Game REUSE_FROM GameEngine)
 
 add_custom_command(TARGET Game POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

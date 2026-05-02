@@ -10,6 +10,7 @@
 
 #include "Resources/TextureManager.h"
 #include "Resources/EntityRessourceLoader/ResourceLoader.h"
+#include "Resources/audio/audio.h"
 
 
 LoadResult EntityLoader::prepareComponents(LoadRequest request) {
@@ -38,6 +39,18 @@ void EntityLoader::commitToWorld(LoadResult result, EcsDatenbank &ecs_datenbank_
     result.optionsheet_resources.applyToDatabase(entity, ecs_datenbank_ptr);
     if (result.pos.has_value()) {
         ecs_datenbank_ptr.transforms.get(entity).position = result.pos.value();
+    }
+
+    // Animation-Sounds laden (audio.h nur in .cpp eingebunden, nicht im Header)
+    const auto& soundPaths = result.stylesheet_resources.animationSoundPaths;
+    if (!soundPaths.empty()) {
+        ecs::AnimationSoundMap soundMap;
+        for (const auto& [clipName, path] : soundPaths) {
+            SoundID id = audio::load_sound(path);
+            if (id != INVALID_SOUND_ID)
+                soundMap.clipSounds[clipName] = id;
+        }
+        ecs_datenbank_ptr.animationSounds.insert_or_assign(entity, std::move(soundMap));
     }
 }
 

@@ -97,10 +97,15 @@ private:
 };
 
 
+struct AnimationParseResult {
+    ecs::AnimationSet animationSet;
+    std::unordered_map<std::string, std::string> soundPaths; // clip name → Dateipfad
+};
+
 class AnimationParser {
 public:
     explicit AnimationParser(StyleValueReader reader);
-    ecs::AnimationSet parse(const StyleMap& styleMap) const;
+    AnimationParseResult parse(const StyleMap& styleMap) const;
 
 private:
     struct TempClipData {
@@ -110,6 +115,10 @@ private:
         int   startFrame    = 0;
         int   frameCount    = 0;
         float fps           = 10.0f;
+        std::string soundPath;
+        bool  hasSoundPath    = false;
+        bool  isOneShot       = false;
+        bool  isInterruptible = false;
     };
 
     void               collectKeys(const StyleMap& styleMap,

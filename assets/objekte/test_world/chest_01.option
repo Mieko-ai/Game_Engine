@@ -1,0 +1,16 @@
+stylesheet: assets/objekte/test_world/chest_01.style;
+visible: true;
+scale.x: 1;
+scale.y: 1;
+scale.z: 1;
+rigidbody.mass: 1;
+rigidbody.useGravity: false;
+rigidbody.static: true;
+collision.layer: LAYER_ENTITY;
+collision.mask: LAYER_PLAYER | LAYER_WALL;
+collision.type: Hitbox;
+collision.box.0.width: 1;
+collision.box.0.height: 1;
+collision.box.0.depth: 1;
+collision.box.0.offset.x: 0;
+collision.box.0.offset.y: 0;

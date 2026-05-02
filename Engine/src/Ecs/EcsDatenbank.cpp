@@ -1,61 +1,144 @@
 #include "ecs/EcsDatenbank.h"
 #include "Physiks/CollisionDetector.h"
 
+// 🔥 Wichtig: Zugriff auf Behavior-Globals
+#include "Behavior/BehaviorSystem.h"
+
 namespace ecs {
+
     void EcsDatenbank::removeEntity(Entity e) {
-       // auto lock = lockForWrite();
         group.remove(e);
         nameTag.remove(e);
         transforms.remove(e);
         rigidbodies.remove(e);
         useTextures.remove(e);
+        textures.remove(e);
         animation.remove(e);
-      //  animation_old.remove(e);
         colors.remove(e);
         mesh_key.remove(e);
         mesh_handle.remove(e);
         shader_key.remove(e);
-        //texture_handle.remove(e);
         colliders.remove(e);
-        entityManager.destroyEntity(e);
+        behaviors.remove(e);
+        animationSounds.remove(e);
+        health.remove(e);
 
+        animation.removeCallbackFor(e);
+
+        entityManager.destroyEntity(e);
+    }
+
+    void EcsDatenbank::resetEcs() {
+        // --- Komponenten ---
+        group.clear();
+        nameTag.clear();
+        transforms.clear();
+        rigidbodies.clear();
+        useTextures.clear();
+        textures.clear();
+        animation.clear();
+        colors.clear();
+        mesh_key.clear();
+        mesh_handle.clear();
+        shader_key.clear();
+        colliders.clear();
+        behaviors.clear();
+        animationSounds.clear();
+        health.clear();
+
+        // --- Collision Cache ---
+        collisionPairSet.clear();
+        collidingEntities.clear();
+
+        // --- Behavior-System (🔥 WICHTIG) ---
+        clearBehaviorSystemState();
+
+        // --- EntityManager ---
+        entityManager.clear();
     }
 
     void EcsDatenbank::destroyEntity(Entity entityToDestroy) {
-        removeEntityFrom(entityToDestroy,
-                         group,
-                         nameTag,
-                         transforms,
-                         rigidbodies,
-                         useTextures,
-                         animation,
-             //            animation_old,
-                         colors,
-                         mesh_key,
-                         mesh_handle,
-                         shader_key,
-                         //texture_handle,
-                         colliders
-        );
-        entityManager.destroyEntity(entityToDestroy);
 
+        // ❗ Safety: wenn schon tot → nix tun
+        if (!entityManager.isAlive(entityToDestroy))
+            return;
+
+        // =========================================================
+        // 1. CHILDREN ZUERST (Kopie!)
+        // =========================================================
+        if (parentToChildren.count(entityToDestroy)) {
+            auto children = parentToChildren[entityToDestroy]; // Kopie!
+
+            for (Entity child : children) {
+                destroyEntity(child); // rekursiv
+            }
+
+            parentToChildren.erase(entityToDestroy);
+        }
+
+        // =========================================================
+        // 2. AUS PARENT ENTFERNEN
+        // =========================================================
+        if (childToParent.count(entityToDestroy)) {
+            Entity parent = childToParent[entityToDestroy];
+
+            auto &siblings = parentToChildren[parent];
+            siblings.erase(
+                std::remove(siblings.begin(), siblings.end(), entityToDestroy),
+                siblings.end()
+            );
+
+            childToParent.erase(entityToDestroy);
+        }
+
+        // =========================================================
+        // 3. TIMER CLEANUP (🔥 DEIN URSPRUNGSPROBLEM)
+        // =========================================================
+        chase_projektile_timer.erase(entityToDestroy);
+        patrol_projektile_timer.erase(entityToDestroy);
+
+        // =========================================================
+        // 4. KOMPONENTEN ENTFERNEN
+        // =========================================================
+        removeEntityFrom(entityToDestroy,
+            group,
+            nameTag,
+            transforms,
+            rigidbodies,
+            useTextures,
+            textures,
+            animation,
+            colors,
+            mesh_key,
+            mesh_handle,
+            shader_key,
+            colliders,
+            behaviors,
+            animationSounds
+        );
+
+        health.remove(entityToDestroy);
+        animation.removeCallbackFor(entityToDestroy);
+
+        // =========================================================
+        // 5. FINAL: ENTITY KILLEN
+        // =========================================================
+        entityManager.destroyEntity(entityToDestroy);
     }
+
     void EcsDatenbank::duplicateEntity(Entity entityID, Entity duplicateOf) {
         duplicate(entityID, duplicateOf,
-                  group,
-                  nameTag,
-                  transforms,
-                  rigidbodies,
-                  useTextures,
-                  animation,
-         //         animation_old,
-                  colors,
-                  mesh_key,
-                  shader_key,
-                  //texture_handle,
-                  colliders
+            group,
+            nameTag,
+            transforms,
+            rigidbodies,
+            useTextures,
+            animation,
+            colors,
+            mesh_key,
+            shader_key,
+            colliders
         );
-
     }
 
     bool EcsDatenbank::collidesNow(Entity a, Entity b) {
@@ -64,7 +147,9 @@ namespace ecs {
 
         const CollisionBody &ca = colliders.get(a);
         const CollisionBody &cb = colliders.get(b);
-        if ((ca.mask & cb.layer) == 0 || (cb.mask & ca.layer) == 0) return false;
+
+        if ((ca.mask & cb.layer) == 0 || (cb.mask & ca.layer) == 0)
+            return false;
 
         CollisionEvent event;
         return ColliderLogic::checkCollision(a, b, *this, event);
@@ -81,43 +166,8 @@ namespace ecs {
     }
 
     void EcsDatenbank::addForce(Entity e, const glm::vec3 &f) {
-        if (auto* rb = rigidbodies.try_get(e, "1")) rb->forceAccum += f;
+        if (auto* rb = rigidbodies.try_get(e, "1"))
+            rb->forceAccum += f;
     }
-    //
-    // void EntityData::assignMesh(Entity entityId, const MeshKey& meshKey) {
-    //     // 1) Dedup: Hole/erzeuge Handle für MeshKey
-    //     Handle meshHandle = meshPool.acquire(meshKey);
-    //
-    //     // 2) Entity -> Handle setzen (insert_or_assign: neu oder überschreiben)
-    //     meshHandles.insert_or_assign(entityId, MeshHandle{ meshHandle });
-    // }
-    //
-    // void EntityData::removeMesh(Entity entityId) {
-    //     if (!meshHandles.has(entityId)) return;
-    //     Handle meshHandle = meshHandles.get(entityId).value;
-    //
-    //     // 1) Entity verliert den Handle
-    //     meshHandles.remove(entityId);
-    //
-    //     // 2) Refcount senken; ggf. MeshKey im Pool löschen
-    //     meshPool.release(meshHandle);
-    // }
-    //
-    // void EntityData::assignShader(Entity entityId, const std::string& shaderKey) {
-    //     Handle shaderHandle = shaderPool.acquire(shaderKey);
-    //     shaderHandles.insert_or_assign(entityId, ShaderHandle{ shaderHandle });
-    // }
-    //
 
-    //
-    //
-    //
-    // void EntityData::removeShader(Entity entityId) {
-    //     if (!shaderHandles.has(entityId)) return;
-    //     Handle shaderHandle = shaderHandles.get(entityId).value;
-    //     shaderHandles.remove(entityId);
-    //     shaderPool.release(shaderHandle);
-    // }
-
-
-} // namespace Ecs
+} // namespace ecs

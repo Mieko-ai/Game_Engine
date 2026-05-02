@@ -1,0 +1,689 @@
+// camera.transform.position.z: 19.74;
+scene.name: Scene02;
+scene.gravity.x: 0;
+scene.gravity.y: -9.8;
+scene.gravity.z: 0;
+
+entity.0: player_01;
+player_01.option: assets/objekte/Scene02/player_01.option;
+player_01.position.x: 0;
+player_01.position.y: 0;
+player_01.position.z: 0;
+player_01.rotation.x: 0;
+player_01.rotation.y: 0;
+player_01.rotation.z: 0;
+
+entity.1: door;
+door.option: assets/objekte/Scene02/door.option;
+door.position.x: -8.5;
+door.position.y: 1.2;
+door.position.z: -0.5;
+door.rotation.x: 0;
+door.rotation.y: 0;
+door.rotation.z: 0;
+
+entity.2: wall_01;
+wall_01.option: assets/objekte/Scene02/wall_01.option;
+wall_01.position.x: 0;
+wall_01.position.y: -3;
+wall_01.position.z: 0;
+wall_01.rotation.x: 0;
+wall_01.rotation.y: 0;
+wall_01.rotation.z: 0;
+
+entity.3: wall_02;
+wall_02.option: assets/objekte/Scene02/wall_01.option;
+wall_02.position.x: 2;
+wall_02.position.y: -3;
+wall_02.position.z: 0;
+wall_02.rotation.x: 0;
+wall_02.rotation.y: 0;
+wall_02.rotation.z: 0;
+
+entity.4: wall_03;
+wall_03.option: assets/objekte/Scene02/wall_01.option;
+wall_03.position.x: 4;
+wall_03.position.y: -3;
+wall_03.position.z: 0;
+wall_03.rotation.x: 0;
+wall_03.rotation.y: 0;
+wall_03.rotation.z: 0;
+
+entity.5: wall_04;
+wall_04.option: assets/objekte/Scene02/wall_01.option;
+wall_04.position.x: 6;
+wall_04.position.y: -3;
+wall_04.position.z: 0;
+wall_04.rotation.x: 0;
+wall_04.rotation.y: 0;
+wall_04.rotation.z: 0;
+
+entity.6: wall_05;
+wall_05.option: assets/objekte/Scene02/wall_01.option;
+wall_05.position.x: 8;
+wall_05.position.y: -3;
+wall_05.position.z: 0;
+wall_05.rotation.x: 0;
+wall_05.rotation.y: 0;
+wall_05.rotation.z: 0;
+
+entity.7: wall_06;
+wall_06.option: assets/objekte/Scene02/wall_01.option;
+wall_06.position.x: 10;
+wall_06.position.y: -3;
+wall_06.position.z: 0;
+wall_06.rotation.x: 0;
+wall_06.rotation.y: 0;
+wall_06.rotation.z: 0;
+
+entity.8: wall_08;
+wall_08.option: assets/objekte/Scene02/wall_01.option;
+wall_08.position.x: -10;
+wall_08.position.y: -3;
+wall_08.position.z: 0;
+wall_08.rotation.x: 0;
+wall_08.rotation.y: 0;
+wall_08.rotation.z: 0;
+
+entity.9: wall_09;
+wall_09.option: assets/objekte/Scene02/wall_01.option;
+wall_09.position.x: -8;
+wall_09.position.y: -3;
+wall_09.position.z: 0;
+wall_09.rotation.x: 0;
+wall_09.rotation.y: 0;
+wall_09.rotation.z: 0;
+
+entity.10: wall_10;
+wall_10.option: assets/objekte/Scene02/wall_01.option;
+wall_10.position.x: -6;
+wall_10.position.y: -3;
+wall_10.position.z: 0;
+wall_10.rotation.x: 0;
+wall_10.rotation.y: 0;
+wall_10.rotation.z: 0;
+
+entity.11: wall_11;
+wall_11.option: assets/objekte/Scene02/wall_11.option;
+wall_11.position.x: -4;
+wall_11.position.y: -3;
+wall_11.position.z: 0;
+wall_11.rotation.x: 0;
+wall_11.rotation.y: 0;
+wall_11.rotation.z: 0;
+
+entity.12: wall_12;
+wall_12.option: assets/objekte/Scene02/wall_01.option;
+wall_12.position.x: -2;
+wall_12.position.y: -3;
+wall_12.position.z: 0;
+wall_12.rotation.x: 0;
+wall_12.rotation.y: 0;
+wall_12.rotation.z: 0;
+
+entity.13: chase;
+chase.option: assets/objekte/Scene02/light_01.option;
+chase.position.x: 0;
+chase.position.y: 0;
+chase.position.z: 0;
+chase.rotation.x: 0;
+chase.rotation.y: 0;
+chase.rotation.z: 0;
+
+entity.14: enemy_01;
+enemy_01.option: assets/objekte/Scene02/light_01.option;
+enemy_01.position.x: 0;
+enemy_01.position.y: 0;
+enemy_01.position.z: 0;
+enemy_01.rotation.x: 0;
+enemy_01.rotation.y: 0;
+enemy_01.rotation.z: 0;
+
+entity.15: wall_07;
+wall_07.option: assets/objekte/Scene02/wall_01.option;
+wall_07.position.x: 22;
+wall_07.position.y: -3;
+wall_07.position.z: 0;
+wall_07.rotation.x: 0;
+wall_07.rotation.y: 0;
+wall_07.rotation.z: 0;
+
+entity.16: wall_13;
+wall_13.option: assets/objekte/Scene02/wall_01.option;
+wall_13.position.x: 24;
+wall_13.position.y: -3;
+wall_13.position.z: 0;
+wall_13.rotation.x: 0;
+wall_13.rotation.y: 0;
+wall_13.rotation.z: 0;
+
+entity.17: wall_14;
+wall_14.option: assets/objekte/Scene02/wall_01.option;
+wall_14.position.x: 26;
+wall_14.position.y: -3;
+wall_14.position.z: 0;
+wall_14.rotation.x: 0;
+wall_14.rotation.y: 0;
+wall_14.rotation.z: 0;
+
+entity.18: wall_15;
+wall_15.option: assets/objekte/Scene02/wall_01.option;
+wall_15.position.x: 28;
+wall_15.position.y: -3;
+wall_15.position.z: 0;
+wall_15.rotation.x: 0;
+wall_15.rotation.y: 0;
+wall_15.rotation.z: 0;
+
+entity.19: wall_16;
+wall_16.option: assets/objekte/Scene02/wall_01.option;
+wall_16.position.x: 30;
+wall_16.position.y: -3;
+wall_16.position.z: 0;
+wall_16.rotation.x: 0;
+wall_16.rotation.y: 0;
+wall_16.rotation.z: 0;
+
+entity.20: wall_17;
+wall_17.option: assets/objekte/Scene02/wall_01.option;
+wall_17.position.x: 32;
+wall_17.position.y: -3;
+wall_17.position.z: 0;
+wall_17.rotation.x: 0;
+wall_17.rotation.y: 0;
+wall_17.rotation.z: 0;
+
+entity.21: wall_18;
+wall_18.option: assets/objekte/Scene02/wall_01.option;
+wall_18.position.x: 12;
+wall_18.position.y: -3;
+wall_18.position.z: 0;
+wall_18.rotation.x: 0;
+wall_18.rotation.y: 0;
+wall_18.rotation.z: 0;
+
+entity.22: wall_19;
+wall_19.option: assets/objekte/Scene02/wall_01.option;
+wall_19.position.x: 14;
+wall_19.position.y: -3;
+wall_19.position.z: 0;
+wall_19.rotation.x: 0;
+wall_19.rotation.y: 0;
+wall_19.rotation.z: 0;
+
+entity.23: wall_20;
+wall_20.option: assets/objekte/Scene02/wall_01.option;
+wall_20.position.x: 16;
+wall_20.position.y: -3;
+wall_20.position.z: 0;
+wall_20.rotation.x: 0;
+wall_20.rotation.y: 0;
+wall_20.rotation.z: 0;
+
+entity.24: wall_21;
+wall_21.option: assets/objekte/Scene02/wall_11.option;
+wall_21.position.x: 18;
+wall_21.position.y: -3;
+wall_21.position.z: 0;
+wall_21.rotation.x: 0;
+wall_21.rotation.y: 0;
+wall_21.rotation.z: 0;
+
+entity.25: wall_22;
+wall_22.option: assets/objekte/Scene02/wall_01.option;
+wall_22.position.x: 20;
+wall_22.position.y: -3;
+wall_22.position.z: 0;
+wall_22.rotation.x: 0;
+wall_22.rotation.y: 0;
+wall_22.rotation.z: 0;
+
+entity.26: wall_23;
+wall_23.option: assets/objekte/Scene02/wall_01.option;
+wall_23.position.x: 44;
+wall_23.position.y: -3;
+wall_23.position.z: 0;
+wall_23.rotation.x: 0;
+wall_23.rotation.y: 0;
+wall_23.rotation.z: 0;
+
+entity.27: wall_24;
+wall_24.option: assets/objekte/Scene02/wall_01.option;
+wall_24.position.x: 46;
+wall_24.position.y: -3;
+wall_24.position.z: 0;
+wall_24.rotation.x: 0;
+wall_24.rotation.y: 0;
+wall_24.rotation.z: 0;
+
+entity.28: wall_25;
+wall_25.option: assets/objekte/Scene02/wall_01.option;
+wall_25.position.x: 48;
+wall_25.position.y: -3;
+wall_25.position.z: 0;
+wall_25.rotation.x: 0;
+wall_25.rotation.y: 0;
+wall_25.rotation.z: 0;
+
+entity.29: wall_26;
+wall_26.option: assets/objekte/Scene02/wall_01.option;
+wall_26.position.x: 50;
+wall_26.position.y: -3;
+wall_26.position.z: 0;
+wall_26.rotation.x: 0;
+wall_26.rotation.y: 0;
+wall_26.rotation.z: 0;
+
+entity.30: wall_27;
+wall_27.option: assets/objekte/Scene02/wall_01.option;
+wall_27.position.x: 52;
+wall_27.position.y: -3;
+wall_27.position.z: 0;
+wall_27.rotation.x: 0;
+wall_27.rotation.y: 0;
+wall_27.rotation.z: 0;
+
+entity.31: wall_28;
+wall_28.option: assets/objekte/Scene02/wall_01.option;
+wall_28.position.x: 54;
+wall_28.position.y: -3;
+wall_28.position.z: 0;
+wall_28.rotation.x: 0;
+wall_28.rotation.y: 0;
+wall_28.rotation.z: 0;
+
+entity.32: wall_29;
+wall_29.option: assets/objekte/Scene02/wall_01.option;
+wall_29.position.x: 34;
+wall_29.position.y: -3;
+wall_29.position.z: 0;
+wall_29.rotation.x: 0;
+wall_29.rotation.y: 0;
+wall_29.rotation.z: 0;
+
+entity.33: wall_30;
+wall_30.option: assets/objekte/Scene02/wall_01.option;
+wall_30.position.x: 36;
+wall_30.position.y: -3;
+wall_30.position.z: 0;
+wall_30.rotation.x: 0;
+wall_30.rotation.y: 0;
+wall_30.rotation.z: 0;
+
+entity.34: wall_31;
+wall_31.option: assets/objekte/Scene02/wall_01.option;
+wall_31.position.x: 38;
+wall_31.position.y: -3;
+wall_31.position.z: 0;
+wall_31.rotation.x: 0;
+wall_31.rotation.y: 0;
+wall_31.rotation.z: 0;
+
+entity.35: wall_32;
+wall_32.option: assets/objekte/Scene02/wall_11.option;
+wall_32.position.x: 40;
+wall_32.position.y: -3;
+wall_32.position.z: 0;
+wall_32.rotation.x: 0;
+wall_32.rotation.y: 0;
+wall_32.rotation.z: 0;
+
+entity.36: wall_33;
+wall_33.option: assets/objekte/Scene02/wall_01.option;
+wall_33.position.x: 42;
+wall_33.position.y: -3;
+wall_33.position.z: 0;
+wall_33.rotation.x: 0;
+wall_33.rotation.y: 0;
+wall_33.rotation.z: 0;
+
+entity.37: wall_34;
+wall_34.option: assets/objekte/Scene02/wall_01.option;
+wall_34.position.x: 31;
+wall_34.position.y: -1;
+wall_34.position.z: 0;
+wall_34.rotation.x: 0;
+wall_34.rotation.y: 0;
+wall_34.rotation.z: 0;
+
+entity.38: wall_35;
+wall_35.option: assets/objekte/Scene02/wall_01.option;
+wall_35.position.x: 39;
+wall_35.position.y: -1;
+wall_35.position.z: 0;
+wall_35.rotation.x: 0;
+wall_35.rotation.y: 0;
+wall_35.rotation.z: 0;
+
+entity.39: wall_36;
+wall_36.option: assets/objekte/Scene02/wall_01.option;
+wall_36.position.x: 39;
+wall_36.position.y: 1;
+wall_36.position.z: 0;
+wall_36.rotation.x: 0;
+wall_36.rotation.y: 0;
+wall_36.rotation.z: 0;
+
+entity.40: wall_37;
+wall_37.option: assets/objekte/Scene02/wall_01.option;
+wall_37.position.x: 43.5;
+wall_37.position.y: 3.5;
+wall_37.position.z: 0;
+wall_37.rotation.x: 0;
+wall_37.rotation.y: 0;
+wall_37.rotation.z: 0;
+
+entity.41: wall_38;
+wall_38.option: assets/objekte/Scene02/wall_01.option;
+wall_38.position.x: 56;
+wall_38.position.y: -3;
+wall_38.position.z: 0;
+wall_38.rotation.x: 0;
+wall_38.rotation.y: 0;
+wall_38.rotation.z: 0;
+
+entity.42: wall_39;
+wall_39.option: assets/objekte/Scene02/wall_01.option;
+wall_39.position.x: 58;
+wall_39.position.y: -3;
+wall_39.position.z: 0;
+wall_39.rotation.x: 0;
+wall_39.rotation.y: 0;
+wall_39.rotation.z: 0;
+
+entity.43: wall_40;
+wall_40.option: assets/objekte/Scene02/wall_01.option;
+wall_40.position.x: 60;
+wall_40.position.y: -3;
+wall_40.position.z: 0;
+wall_40.rotation.x: 0;
+wall_40.rotation.y: 0;
+wall_40.rotation.z: 0;
+
+entity.44: wall_41;
+wall_41.option: assets/objekte/Scene02/wall_01.option;
+wall_41.position.x: 62;
+wall_41.position.y: -3;
+wall_41.position.z: 0;
+wall_41.rotation.x: 0;
+wall_41.rotation.y: 0;
+wall_41.rotation.z: 0;
+
+entity.45: wall_42;
+wall_42.option: assets/objekte/Scene02/wall_01.option;
+wall_42.position.x: 74;
+wall_42.position.y: -3;
+wall_42.position.z: 0;
+wall_42.rotation.x: 0;
+wall_42.rotation.y: 0;
+wall_42.rotation.z: 0;
+
+entity.46: wall_43;
+wall_43.option: assets/objekte/Scene02/wall_01.option;
+wall_43.position.x: 76;
+wall_43.position.y: -3;
+wall_43.position.z: 0;
+wall_43.rotation.x: 0;
+wall_43.rotation.y: 0;
+wall_43.rotation.z: 0;
+
+entity.47: wall_44;
+wall_44.option: assets/objekte/Scene02/wall_01.option;
+wall_44.position.x: 78;
+wall_44.position.y: -3;
+wall_44.position.z: 0;
+wall_44.rotation.x: 0;
+wall_44.rotation.y: 0;
+wall_44.rotation.z: 0;
+
+entity.48: wall_45;
+wall_45.option: assets/objekte/Scene02/wall_01.option;
+wall_45.position.x: 80;
+wall_45.position.y: -3;
+wall_45.position.z: 0;
+wall_45.rotation.x: 0;
+wall_45.rotation.y: 0;
+wall_45.rotation.z: 0;
+
+entity.49: wall_46;
+wall_46.option: assets/objekte/Scene02/wall_01.option;
+wall_46.position.x: 82;
+wall_46.position.y: -3;
+wall_46.position.z: 0;
+wall_46.rotation.x: 0;
+wall_46.rotation.y: 0;
+wall_46.rotation.z: 0;
+
+entity.50: wall_47;
+wall_47.option: assets/objekte/Scene02/wall_01.option;
+wall_47.position.x: 84;
+wall_47.position.y: -3;
+wall_47.position.z: 0;
+wall_47.rotation.x: 0;
+wall_47.rotation.y: 0;
+wall_47.rotation.z: 0;
+
+entity.51: wall_48;
+wall_48.option: assets/objekte/Scene02/wall_01.option;
+wall_48.position.x: 64;
+wall_48.position.y: -3;
+wall_48.position.z: 0;
+wall_48.rotation.x: 0;
+wall_48.rotation.y: 0;
+wall_48.rotation.z: 0;
+
+entity.52: wall_49;
+wall_49.option: assets/objekte/Scene02/wall_01.option;
+wall_49.position.x: 66;
+wall_49.position.y: -3;
+wall_49.position.z: 0;
+wall_49.rotation.x: 0;
+wall_49.rotation.y: 0;
+wall_49.rotation.z: 0;
+
+entity.53: wall_50;
+wall_50.option: assets/objekte/Scene02/wall_01.option;
+wall_50.position.x: 68;
+wall_50.position.y: -3;
+wall_50.position.z: 0;
+wall_50.rotation.x: 0;
+wall_50.rotation.y: 0;
+wall_50.rotation.z: 0;
+
+entity.54: wall_51;
+wall_51.option: assets/objekte/Scene02/wall_11.option;
+wall_51.position.x: 70;
+wall_51.position.y: -3;
+wall_51.position.z: 0;
+wall_51.rotation.x: 0;
+wall_51.rotation.y: 0;
+wall_51.rotation.z: 0;
+
+entity.55: wall_52;
+wall_52.option: assets/objekte/Scene02/wall_01.option;
+wall_52.position.x: 72;
+wall_52.position.y: -3;
+wall_52.position.z: 0;
+wall_52.rotation.x: 0;
+wall_52.rotation.y: 0;
+wall_52.rotation.z: 0;
+
+entity.56: wall_53;
+wall_53.option: assets/objekte/Scene02/wall_01.option;
+wall_53.position.x: 53;
+wall_53.position.y: 6;
+wall_53.position.z: 0;
+wall_53.rotation.x: 0;
+wall_53.rotation.y: 0;
+wall_53.rotation.z: 0;
+
+entity.57: wall_54;
+wall_54.option: assets/objekte/Scene02/wall_01.option;
+wall_54.position.x: 86;
+wall_54.position.y: -3;
+wall_54.position.z: 0;
+wall_54.rotation.x: 0;
+wall_54.rotation.y: 0;
+wall_54.rotation.z: 0;
+
+entity.58: wall_55;
+wall_55.option: assets/objekte/Scene02/wall_01.option;
+wall_55.position.x: 88;
+wall_55.position.y: -3;
+wall_55.position.z: 0;
+wall_55.rotation.x: 0;
+wall_55.rotation.y: 0;
+wall_55.rotation.z: 0;
+
+entity.59: wall_56;
+wall_56.option: assets/objekte/Scene02/wall_01.option;
+wall_56.position.x: 100;
+wall_56.position.y: -3;
+wall_56.position.z: 0;
+wall_56.rotation.x: 0;
+wall_56.rotation.y: 0;
+wall_56.rotation.z: 0;
+
+entity.60: wall_57;
+wall_57.option: assets/objekte/Scene02/wall_01.option;
+wall_57.position.x: 102;
+wall_57.position.y: -3;
+wall_57.position.z: 0;
+wall_57.rotation.x: 0;
+wall_57.rotation.y: 0;
+wall_57.rotation.z: 0;
+
+entity.61: wall_58;
+wall_58.option: assets/objekte/Scene02/wall_01.option;
+wall_58.position.x: 104;
+wall_58.position.y: -3;
+wall_58.position.z: 0;
+wall_58.rotation.x: 0;
+wall_58.rotation.y: 0;
+wall_58.rotation.z: 0;
+
+entity.62: wall_59;
+wall_59.option: assets/objekte/Scene02/wall_01.option;
+wall_59.position.x: 106;
+wall_59.position.y: -3;
+wall_59.position.z: 0;
+wall_59.rotation.x: 0;
+wall_59.rotation.y: 0;
+wall_59.rotation.z: 0;
+
+entity.63: wall_60;
+wall_60.option: assets/objekte/Scene02/wall_01.option;
+wall_60.position.x: 108;
+wall_60.position.y: -3;
+wall_60.position.z: 0;
+wall_60.rotation.x: 0;
+wall_60.rotation.y: 0;
+wall_60.rotation.z: 0;
+
+entity.64: wall_61;
+wall_61.option: assets/objekte/Scene02/wall_01.option;
+wall_61.position.x: 110;
+wall_61.position.y: -3;
+wall_61.position.z: 0;
+wall_61.rotation.x: 0;
+wall_61.rotation.y: 0;
+wall_61.rotation.z: 0;
+
+entity.65: wall_62;
+wall_62.option: assets/objekte/Scene02/wall_01.option;
+wall_62.position.x: 90;
+wall_62.position.y: -3;
+wall_62.position.z: 0;
+wall_62.rotation.x: 0;
+wall_62.rotation.y: 0;
+wall_62.rotation.z: 0;
+
+entity.66: wall_63;
+wall_63.option: assets/objekte/Scene02/wall_01.option;
+wall_63.position.x: 92;
+wall_63.position.y: -3;
+wall_63.position.z: 0;
+wall_63.rotation.x: 0;
+wall_63.rotation.y: 0;
+wall_63.rotation.z: 0;
+
+entity.67: wall_64;
+wall_64.option: assets/objekte/Scene02/wall_01.option;
+wall_64.position.x: 94;
+wall_64.position.y: -3;
+wall_64.position.z: 0;
+wall_64.rotation.x: 0;
+wall_64.rotation.y: 0;
+wall_64.rotation.z: 0;
+
+entity.68: wall_65;
+wall_65.option: assets/objekte/Scene02/wall_11.option;
+wall_65.position.x: 96;
+wall_65.position.y: -3;
+wall_65.position.z: 0;
+wall_65.rotation.x: 0;
+wall_65.rotation.y: 0;
+wall_65.rotation.z: 0;
+
+entity.69: wall_66;
+wall_66.option: assets/objekte/Scene02/wall_01.option;
+wall_66.position.x: 98;
+wall_66.position.y: -3;
+wall_66.position.z: 0;
+wall_66.rotation.x: 0;
+wall_66.rotation.y: 0;
+wall_66.rotation.z: 0;
+
+entity.70: chest_01;
+chest_01.option: assets/objekte/Scene02/chest_01.option;
+chest_01.position.x: 105;
+chest_01.position.y: 1.2;
+chest_01.position.z: -0.5;
+chest_01.rotation.x: 0;
+chest_01.rotation.y: 0;
+chest_01.rotation.z: 0;
+
+entity.71: light_01;
+light_01.option: assets/objekte/Scene02/light_01.option;
+light_01.position.x: -4;
+light_01.position.y: 4.5;
+light_01.position.z: 0;
+light_01.rotation.x: 0;
+light_01.rotation.y: 0;
+light_01.rotation.z: 0;
+
+entity.72: light_02;
+light_02.option: assets/objekte/Scene02/light_01.option;
+light_02.position.x: 32.5;
+light_02.position.y: 5;
+light_02.position.z: 0;
+light_02.rotation.x: 0;
+light_02.rotation.y: 0;
+light_02.rotation.z: 0;
+
+entity.73: light_03;
+light_03.option: assets/objekte/Scene02/light_01.option;
+light_03.position.x: 52.5;
+light_03.position.y: 10.5;
+light_03.position.z: 0;
+light_03.rotation.x: 0;
+light_03.rotation.y: 0;
+light_03.rotation.z: 0;
+
+entity.74: light_04;
+light_04.option: assets/objekte/Scene02/light_01.option;
+light_04.position.x: 101.5;
+light_04.position.y: 4.5;
+light_04.position.z: 0;
+light_04.rotation.x: 0;
+light_04.rotation.y: 0;
+light_04.rotation.z: 0;
+
+entity.75: wall_67;
+wall_67.option: assets/objekte/Scene02/wall_67.option;
+wall_67.position.x: 13.5;
+wall_67.position.y: 2.5;
+wall_67.position.z: 0;
+wall_67.rotation.x: 0;
+wall_67.rotation.y: 0;
+wall_67.rotation.z: 0;

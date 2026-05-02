@@ -22,6 +22,7 @@ public:
     void renderLoop();
 
     void stop();
+    void stopWorld();
 
 
     void handleWorldChange(WorldBase* world_base); // Wird von Update Aufgerufen

@@ -8,8 +8,6 @@
 
 #include <magic_enum.hpp>
 
-
-#include <ostream>
 #include <unordered_map>
 
 std::unordered_map<ShaderType, Shader> ShaderLibrary::shaderPrograms{};

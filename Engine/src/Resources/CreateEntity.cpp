@@ -19,7 +19,8 @@ void CreateEntity::loadScene(std::string szene_file) {
     Loaderloop::enqueue_request(req);
 }
 
-void CreateEntity::loadEntity_Option(unsigned long long entity, ::std::string option_sheet, glm::vec3 positiion) {
+void CreateEntity::loadEntity_Option(Entity entity, ::std::string option_sheet, glm::vec3 positiion) {
+
     LoadRequest req;
 
     req.entityId = entity;
@@ -27,9 +28,10 @@ void CreateEntity::loadEntity_Option(unsigned long long entity, ::std::string op
     req.pos = positiion;
 
     Loaderloop::enqueue_request(req);
+
 }
 
-void CreateEntity::loadEntity_Option(unsigned long long entity, ::std::string option_sheet) {
+void CreateEntity::loadEntity_Option(Entity entity, ::std::string option_sheet) {
     LoadRequest req;
 
     req.entityId = entity;

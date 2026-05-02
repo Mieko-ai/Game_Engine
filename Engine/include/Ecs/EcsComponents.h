@@ -1,4 +1,6 @@
 #pragma once
+#include <cstdint>
+#include <functional>
 #include <stack>
 #include <string>
 #include <variant>
@@ -18,7 +20,8 @@ enum class ColliderType {
     Solid, // Wand/Objekt blockiert
     Trigger, // löst Events aus
     Hitbox, // kann Schaden empfangen
-    Attackbox // verursacht Schaden
+    Attackbox, // verursacht Schaden
+    None
 };
 
 enum CollisionLayer : uint32_t {
@@ -156,6 +159,8 @@ namespace ecs {
         int startFrameIndex = 0; // erster Frame im SpriteSheet
         int frameCount = 0; // wie viele Frames gehören zu der Animation
         float framesPerSecond = 10.0f; // Abspielgeschwindigkeit
+        bool isOneShot = false; // einmalig abspielen, dann zurück zu defaultClipName
+        bool isInterruptible = false; // setLoop() kann diesen One-Shot sofort unterbrechen
     };
 
 
@@ -180,6 +185,13 @@ namespace ecs {
         // ✅ Aktueller Zustand
         std::string currentClipName;     // "walk"
         float currentTime = 0.0f;        // Sekunden seit Start der Animation
+        std::string previousClipName;    // für Audio-Trigger: letzter abgespielter Clip
+    };
+
+    // Mappt Animations-Clip-Namen auf SoundIDs — wird in WorldBase für Auto-Audio-Trigger genutzt
+    struct AnimationSoundMap {
+        std::unordered_map<std::string, uint32_t> clipSounds; // clip name -> SoundID
+        uint32_t currentlyPlayingSound = UINT32_MAX; // INVALID_SOUND_ID: zum Stoppen beim Clip-Wechsel
     };
 
 
@@ -195,17 +207,45 @@ namespace ecs {
         bool  loop     = true;
         std::vector<glm::vec2> waypoints;
 
+        // Laufzeit-Zustand
         int   currentIndex = 0;
-        float waitTimer    = 0.0f;
         int   direction    = 1;
+        float waitTimer    = 0.0f;
 
+        // Schuss-Einstellungen (nur für "Enemie"-Entitäten relevant)
+        Entity      targetEntity         = kInvalidEntity;
+        std::string targetGroup;                  // lazy Suche, z.B. "Player"
+        float       reachAngle           = 45.0f; // Fächerbreite in Grad
+        float       shootCooldown        = 3.0f;
+        float       shootCooldownTimer   = 0.0f;
+        int         shootProjectileCount = 5;
+        float       projectileSpeed      = 4.0f;
+        float       projectileDistance   = 40.0f; // Distanz bis Projektil deaktiviert wird
+        float       projectileWaitTime   = 1.0f;  // Wartezeit im Pool nach Ankunft
 
+        float       preFireWaitTime      = 1.0f;  // Wartezeit nach Placement, bevor Schüsse beginnen
+        float       range                = 20.0f; // Maximale Distanz zum Spieler, ab der geschossen wird
+
+        // Placement-/Fire-Zustand (intern)
+        bool        isPlacing            = false;
+        float       placementDelayTimer  = 0.0f;
+        int         placementIndex       = 0;
+        bool        isCharging           = false; // Warte-Phase nach Placement, vor erstem Schuss
+        float       chargeTimer          = 0.0f;
+        bool        isFiring             = false; // Schuss-Phase: Projektile nacheinander abfeuern
+        float       fireDelayTimer       = 0.0f;
+        int         fireIndex            = 0;
+        bool        isWaiting            = false; // Abkühlzeit nach letztem Schuss
+        float       shootWaitTimer       = 0.0f;
+        glm::vec3   cachedEnemiePos      = glm::vec3(0.0f);
+        glm::vec3   cachedDirection      = glm::vec3(1.0f, 0.0f, 0.0f);
     };
 
     struct InteractableBehavior {
         float       radius    = 2.0f;
         std::string prompt;
-        std::string onInteract;
+        std::string onInteract;          // Szenen-Datei die geladen wird, z.B. "assets/objekte/level_01.scene"
+        Entity      playerEntity = kInvalidEntity;  // wird lazy gesucht
     };
 
     struct EventListenerBehavior {
@@ -214,10 +254,35 @@ namespace ecs {
     };
 
     struct ChaseBehavior {
-        float speed        = 3.0f;
-        float range        = 10.0f;
-        float stopDistance = 1.0f;
-        Entity targetEntity = 0;
+        Entity      targetEntity    = kInvalidEntity;
+        std::string targetGroup;         // Gruppe die verfolgt wird, z.B. "Player"
+        float  speed           = 3.0f;
+        float  range           = 10.0f;
+        float  stopDistance    = 1.0f;   // Basiswert — wird zur Laufzeit nie überschrieben
+
+        // Temporärer Override (z.B. durch eine Fähigkeit)
+        float  overrideStopDistance = -1.0f;  // < 0 = kein Override aktiv
+        float  overrideTimer        = 0.0f;
+
+        // Verzögerung bevor das Verfolgen stoppt (verhindert Flackern an der Grenze)
+        float  stopDelay      = 0.3f;
+        float  stopDelayTimer = 0.0f;
+
+        // Zurückweichen: Verzögerung bevor Enemy flieht (gibt Spieler ein Zeitfenster)
+        float  fleeDelay      = 0.6f;   // Sekunden bis Enemy anfängt wegzugehen
+        float  fleeDelayTimer = 0.0f;
+
+        // Fähigkeits-Pause: extern gesetzt, friert Chase komplett ein
+        float  abilityPauseTimer = 0.0f;
+
+        // Schuss-Cooldown
+        float shootCooldown      = 2.0f;  // Sekunden zwischen Schüssen
+        float shootCooldownTimer = 0.0f;  // Laufzeit-Zähler
+        int   shootProjectileCount = 5;   // Maximale Pool-Größe (bis zu N Projektile gleichzeitig)
+
+        // Laufzeit: aktuelles Bewegungsziel (wird per lerp angefahren)
+        glm::vec2 moveTarget     = glm::vec2(0.0f);
+        float     lerpSpeed      = 3.0f;  // wie schnell er dem Ziel folgt
     };
 
     struct FollowPointBehaviour{
@@ -233,6 +298,11 @@ namespace ecs {
     struct  Health {
         float value = 1.0f;
         std::stack<Entity> healthpoints;
+    };
+
+    struct AnimationCallback {
+        std::string clipName;
+        std::function<void(Entity)> onFinished;
     };
 
     /*

@@ -27,7 +27,8 @@ enum class GamePad {
     JUMP      = GLFW_GAMEPAD_BUTTON_B,
     SPRINT    = GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER,
     CROUCH    = GLFW_GAMEPAD_BUTTON_CIRCLE,
-    ABILITY01 = GLFW_GAMEPAD_BUTTON_LEFT_THUMB
+    ABILITY01 = GLFW_GAMEPAD_BUTTON_LEFT_THUMB,
+    DASH      = GLFW_GAMEPAD_BUTTON_LEFT_BUMPER
 };
 
 class InputManager {
@@ -68,6 +69,7 @@ public:
     bool inputJumpHeld();
     bool inputJumpRelease();
     bool inputAbility02Triggered();
+    bool inputDashTriggered();
 
 private:
     Window &window;
@@ -88,6 +90,7 @@ private:
     bool gamepadConnected{false};
     bool lastConnectedGamepad{false};
     int  disconnectedFrames{0};
+    std::array<unsigned char, GAMEPAD_BUTTON_COUNT> gamepadButtonsRaw{};
     std::array<unsigned char, GAMEPAD_BUTTON_COUNT> gamepadButtons{};
     std::array<unsigned char, GAMEPAD_BUTTON_COUNT> gamepadButtonsLastFrame{};
     std::array<unsigned char, GAMEPAD_BUTTON_COUNT> gamepadButtonsTriggered{};
@@ -98,6 +101,8 @@ private:
     float triggerRightLast      = -1.0f;
     bool  triggerLeftTriggered  = false;
     bool  triggerRightTriggered = false;
+    bool  triggerLeftForUpdate  = false;
+    bool  triggerRightForUpdate = false;
 
     void pollGamepad(GLFWwindow *nativeWindow);
     void checkConnected();
