@@ -27,7 +27,7 @@ private:
     std::atomic<bool> running{false};
     std::thread loopThread;
     WorldBase* world{nullptr};
-    double targetDeltaSeconds{1.0 / 120.0}; // 120 Updates pro Sekunde
+    double targetDeltaSeconds{1.0 / 5.0}; // 120 Updates pro Sekunde
 };
 
 #endif //GAME_ENVIROMENT_GAMELOOP_H

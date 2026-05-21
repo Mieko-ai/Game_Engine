@@ -2,18 +2,19 @@
 // Created by Konstantin on 24.12.2025.
 //
 
-#include <core/GameEngine.h>
+#include <core/Engine_Game.h>
 
 #include "Worlds/Einfuehrung.h"
 #include "Worlds/New2DWorld.h"
 #include "Resources/ImGUIManager.h"
 #include "Resources/audio/audio.h"
 #include "Resources/video/Videoplayer.h"
+#include "Worlds/flecsSystemTest.h"
 
 
 int main(int argc, char *argv[]) {
 
-    GameEngine engine("Game");
+    Engine_Game engine("Game");
 
 
 
@@ -27,13 +28,13 @@ int main(int argc, char *argv[]) {
  //   audio::play_sound(bgm, true);
     audio::set_master_volume(0.1);
 
-    int slot = VideoPlayer::queue({"assets/video/loadingScreen.avi"}, false);
+ //   int slot = VideoPlayer::queue({"assets/video/loadingScreen.avi"}, false);
 
-    mainSlot = slot;
-    VideoPlayer::play(slot);
+ //   mainSlot = slot;
+ //   VideoPlayer::play(slot);
 
 
-    auto *world = new Einfuehrung(
+    auto *world = new flecsSystemTest(
         engine.getWindow()
     );
 
@@ -48,10 +49,11 @@ int main(int argc, char *argv[]) {
 
 
 
-    VideoPlayer::setOnFinished([world]() {
-        world->begin();          // Logo sofort starten (Main-Thread, noch während updateAll läuft)
-        world->startUpdateLoop();
-    }, slot);
+    // VideoPlayer::setOnFinished([world]() {
+    //     world->begin();          // Logo sofort starten (Main-Thread, noch während updateAll läuft)
+    //     world->startUpdateLoop();
+    // }, slot);
+    world->startUpdateLoop();
     engine.renderLoop();
 
     engine.stopWorld();

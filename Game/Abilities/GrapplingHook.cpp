@@ -10,7 +10,7 @@
 
 bool checkEntityComponents(const char * str, Entity player, EcsDatenbank * ecs_datenbank);
 
-GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera, WorldBase &world)
+GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera, WorldBase_old &world)
     : player(&playerRef),
       targetEntity(&targetRef),
       ecs_datenbank_(&ecs_datenbank),

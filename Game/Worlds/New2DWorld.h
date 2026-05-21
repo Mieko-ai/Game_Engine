@@ -6,12 +6,12 @@
 #define GAME_ENVIROMENT_NEW2DTEXTWORLD_H
 #include <memory>
 #include <unordered_map>
-#include <world/WorldBase.h>
+#include <world/WorldBase_old.h>
 #include "Resources/audio/audio.h"
 #include "../Player.h"
 
 
-class New2DWorld : public WorldBase{
+class New2DWorld : public WorldBase_old{
 public:
     New2DWorld(Window &window);
 
@@ -25,10 +25,6 @@ public:
     void update(float deltaTime) override;
     void render(double deltaTime) override;
 private:
-
-
-
-
     void changeTarget();
     void updateCombatSoundtrack();
 

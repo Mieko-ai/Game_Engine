@@ -2,7 +2,7 @@
 // Created by Konstantin on 24.12.2025.
 //
 
-#include "core/GameEngine.h"
+#include "core/Engine_Game.h"
 #include <thread>
 
 #include "Resources/ImGUIManager.h"
@@ -11,11 +11,11 @@
 #include "Resources/video/Videoplayer.h"
 
 
-GameEngine::GameEngine(std::string windowName) : window(1000, 700, windowName){
+Engine_Game::Engine_Game(std::string windowName) : window(1000, 700, windowName){
     window.init();
 }
 
-void GameEngine::configureWorld(WorldBase *world_base) {
+void Engine_Game::configureWorld(WorldBase_old *world_base) {
     if (!window.getGLFWwindow()) return;
 
 
@@ -39,18 +39,18 @@ void GameEngine::configureWorld(WorldBase *world_base) {
 
     currentWorld = world_base; // Ownership übertragen
     ecs_datenbank = &currentWorld->get_EcsDatenbank();  // Adresse speichern
-    currentWorld->setWorldChangeCallback([this](WorldBase *next) {
+    currentWorld->setWorldChangeCallback([this](WorldBase_old *next) {
         handleWorldChange(next);
     });
 
 }
 
-void GameEngine::renderLoop() {
+void Engine_Game::renderLoop() {
     loop();
 }
 
 
-GameEngine::~GameEngine() {
+Engine_Game::~Engine_Game() {
     if (currentWorld) {
         currentWorld->stop();
         delete currentWorld;
@@ -58,23 +58,23 @@ GameEngine::~GameEngine() {
     }
 }
 
-void GameEngine::stopWorld() {
+void Engine_Game::stopWorld() {
     std::lock_guard<std::mutex> lock(worldMutex);
     if (currentWorld) {
         currentWorld->stop();
     }
 }
 
-void GameEngine::stop() {
+void Engine_Game::stop() {
     window.terminate();
 }
 
-void GameEngine::handleWorldChange(WorldBase *world_base) {
+void Engine_Game::handleWorldChange(WorldBase_old *world_base) {
     int slot = mainSlot;
     VideoPlayer::setLoop(true, slot);
     VideoPlayer::play(slot);
 
-    WorldBase* oldWorld;
+    WorldBase_old* oldWorld;
     {
         std::lock_guard<std::mutex> lock(worldMutex);
         oldWorld = currentWorld;
@@ -87,7 +87,7 @@ void GameEngine::handleWorldChange(WorldBase *world_base) {
         delete oldWorld;
 
         world_base->setUpWorld(); // Laden ohne Mutex → Video spielt weiter
-        world_base->setWorldChangeCallback([this](WorldBase *next) {
+        world_base->setWorldChangeCallback([this](WorldBase_old *next) {
             handleWorldChange(next);
         });
 
@@ -103,7 +103,7 @@ void GameEngine::handleWorldChange(WorldBase *world_base) {
     }).detach();
 }
 
-void GameEngine::loop() {
+void Engine_Game::loop() {
     double last = glfwGetTime();
     while (!window.shouldClose()) {
         double now = glfwGetTime();
@@ -120,7 +120,7 @@ void GameEngine::loop() {
             }
         }
         VideoPlayer::renderAll();
-     //   ImGUIManager::UpdateRenderFrame();
+        ImGUIManager::UpdateRenderFrame();
         window.swapBuffers();
 
     }

@@ -2,7 +2,7 @@
 // Created by Konstantin on 03.09.2025.
 //
 #include "world/WorldBase.h"
-#include "Chunk.h"
+#include "../../../Engine_/world/Chunk.h"
 #include <functional>
 #include <iostream>
 #include <thread>
@@ -58,23 +58,23 @@ namespace {
 #endif
 
 
-WorldBase::WorldBase(Window &window) : ecs_datenbank(), window(window), inputManager(window) {
+WorldBase_old::WorldBase_old(Window &window) : ecs_datenbank(), window(window), inputManager(window) {
 }
 
-void WorldBase::requestStop() {
+void WorldBase_old::requestStop() {
     if (updateLoop) updateLoop->requestStop();
 }
 
-void WorldBase::waitForStop() {
+void WorldBase_old::waitForStop() {
     if (updateLoop) updateLoop->waitForStop();
 }
 
-void WorldBase::stop() {
+void WorldBase_old::stop() {
     requestStop();
     waitForStop();
 }
 
-WorldBase::~WorldBase() {
+WorldBase_old::~WorldBase_old() {
     //audio stoppen;
     for (Entity e : ecs_datenbank.animationSounds.entities()) {
         auto& soundMap = ecs_datenbank.animationSounds.get(e);
@@ -98,16 +98,16 @@ WorldBase::~WorldBase() {
     lightShader.resetList();
 }
 
-void WorldBase::setUpWorld() {
+void WorldBase_old::setUpWorld() {
     camera = Camera(glm::vec3(0, 10, 15.74));
 }
 
-void WorldBase::startUpdateLoop() {
+void WorldBase_old::startUpdateLoop() {
     updateLoop = std::make_unique<GameLoop>(this);
     updateLoop->start();
 }
 
-void WorldBase::updateLoader() {
+void WorldBase_old::updateLoader() {
     // daten im Ecs richtig einbinden vom LoaderLoop
     Loaderloop::take_ready_cpu(readyCpuResults_);
 
@@ -120,7 +120,7 @@ void WorldBase::updateLoader() {
     readyCpuResults_.clear();
 }
 
-void WorldBase::forceLoad() {
+void WorldBase_old::forceLoad() {
     Loaderloop::waitUntilDone();          // blockiert bis alle Jobs fertig
     Loaderloop::take_ready_cpu(readyCpuResults_);  // drain (non-blocking)
 
@@ -276,7 +276,7 @@ void addColliderGeometryToDebugVisualization(LineVerticesSnapshotContent &hit_bo
     }
 }
 
-void WorldBase::uploadHitBoxenInLineVertices() {
+void WorldBase_old::uploadHitBoxenInLineVertices() {
     if (showHitboxes) {
         globalLineVerticesSnapshotContent.isShown = true;
         auto const colliderEntity = ecs_datenbank.colliders.entities();
@@ -289,10 +289,10 @@ void WorldBase::uploadHitBoxenInLineVertices() {
     }
 }
 
-void WorldBase::buildSnapShot() {
+void WorldBase_old::buildSnapShot() {
 }
 
-void WorldBase::update(float deltaTime) {
+void WorldBase_old::update(float deltaTime) {
 
     updateLoader();
 
@@ -339,7 +339,7 @@ void WorldBase::update(float deltaTime) {
 
 // Helfer: baut aus einer Entity ein Instance3D und hängt es an instanceBuffer an.
 // Gibt false zurück, wenn Entity nicht zeichnen soll (z.B. keine Transform)
-bool WorldBase::buildInstanceForEntity(
+bool WorldBase_old::buildInstanceForEntity(
     Entity entity,
     Instance3D &outInstance,
     const EcsDatenbank &world
@@ -413,7 +413,7 @@ bool WorldBase::buildInstanceForEntity(
     return true;
 }
 
-void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
+void WorldBase_old::updateAllAnimationsAndApply(double deltaTime) {
     const auto animation_entities = ecs_datenbank.animation.entities();
     std::vector<std::pair<Entity, std::function<void(Entity)>>> pendingCallbacks;
 
@@ -509,7 +509,7 @@ void WorldBase::updateAllAnimationsAndApply(double deltaTime) {
     }
 }
 
-Chunk *WorldBase::getChunk(int cx, int cz) {
+Chunk *WorldBase_old::getChunk(int cx, int cz) {
     auto key = std::make_pair(cx, cz);
     auto it = chunks.find(key);
     if (it != chunks.end()) {
@@ -519,7 +519,7 @@ Chunk *WorldBase::getChunk(int cx, int cz) {
 }
 
 
-void WorldBase::loadChunk(int cx, int cz) {
+void WorldBase_old::loadChunk(int cx, int cz) {
     auto key = std::make_pair(cx, cz);
     if (chunks.find(key) == chunks.end()) {
         chunks[key] = new Chunk(cx, cz);
@@ -527,7 +527,7 @@ void WorldBase::loadChunk(int cx, int cz) {
     }
 }
 
-void WorldBase::render(double deltaTime) {
+void WorldBase_old::render(double deltaTime) {
     inputManager.pollFromMainThread(); // GLFW-Calls immer vom Haupt-Thread
 
     MeshLibrary::handleMeshLoadRequest();
@@ -537,7 +537,7 @@ void WorldBase::render(double deltaTime) {
   //  renderHitBoxen();
 }
 
-void WorldBase::renderChunks() {
+void WorldBase_old::renderChunks() {
     for (auto &pair: chunks) {
         pair.second->buildMesh();
     }
@@ -545,7 +545,7 @@ void WorldBase::renderChunks() {
 
 
 // Helfer: macht Upload + Draw für eine fertige Liste Instanzen
-void WorldBase::drawBatch(
+void WorldBase_old::drawBatch(
     const Mesh &meshRef,
     const std::vector<Instance3D> &instanceBuffer
 ) {
@@ -571,7 +571,7 @@ void WorldBase::drawBatch(
 }
 
 
-void WorldBase::drawHitBox(const std::vector<glm::vec3> &vecs) {
+void WorldBase_old::drawHitBox(const std::vector<glm::vec3> &vecs) {
     if (vecs.empty()) return;
 
     unsigned int vertexArrayObject;
@@ -612,7 +612,7 @@ void WorldBase::drawHitBox(const std::vector<glm::vec3> &vecs) {
 }
 
 
-void WorldBase::renderHitBoxen() {
+void WorldBase_old::renderHitBoxen() {
     LineVerticesSnapshotContent hitBoxSnapshotContent = lineVerticesSnapShot.getSnapshot();
     if (!hitBoxSnapshotContent.isShown) return;
     drawHitBox(hitBoxSnapshotContent.lineVertices);
@@ -620,7 +620,7 @@ void WorldBase::renderHitBoxen() {
 
 // Haupt-Render-Funktion
 
-void WorldBase::renderEntities() {
+void WorldBase_old::renderEntities() {
     const RenderSnapshot &snapshotForRender = renderSnapShot.getSnapshot();
     // ViewProj vorbereiten
     glm::mat4 projection = window.getProjektion();
@@ -678,7 +678,7 @@ void WorldBase::renderEntities() {
 }
 
 
-void WorldBase::drawInstanced(const std::vector<Instance3D> &instanceBuffer, const Mesh *meshRef) {
+void WorldBase_old::drawInstanced(const std::vector<Instance3D> &instanceBuffer, const Mesh *meshRef) {
     if (instanceBuffer.empty()) {
         // FALL 1: World-Space Mesh
         glDrawElements(
@@ -717,7 +717,7 @@ void WorldBase::drawInstanced(const std::vector<Instance3D> &instanceBuffer, con
     }
 }
 
-void WorldBase::uploadInstances(GLuint vboInstances,
+void WorldBase_old::uploadInstances(GLuint vboInstances,
                                 const Instance3D *instanceData,
                                 size_t instanceCount) {
     const GLsizeiptr bytesNeeded = static_cast<GLsizeiptr>(instanceCount * sizeof(Instance3D));
@@ -737,7 +737,7 @@ void WorldBase::uploadInstances(GLuint vboInstances,
     }
 }
 
-glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
+glm::vec2 WorldBase_old::getEntityScreenPosition(Entity entity) {
     // Prüfen ob Entity existiert und Transform-Komponente hat
     if (!ecs_datenbank.transforms.has(entity))
         return glm::vec2(-1.0f); // ungültig = unsichtbar
@@ -773,7 +773,7 @@ glm::vec2 WorldBase::getEntityScreenPosition(Entity entity) {
     return glm::vec2(screenX, screenY);
 }
 
-void WorldBase::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTime) {
+void WorldBase_old::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTime) {
     RenderSnapshot &writeSnapshot = stagingRenderSnapshot;
     writeSnapshot.deltaTime = deltaTime;
 
@@ -801,7 +801,7 @@ void WorldBase::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTim
     }
 }
 // Haupt-Funktion (bleibt übersichtlich)
-bool WorldBase::addEntityToSnapshot(EcsDatenbank& world, Entity entityId,
+bool WorldBase_old::addEntityToSnapshot(EcsDatenbank& world, Entity entityId,
                                      RenderSnapshot& writeSnapshot, int textureId) {
     // kein resolveTextureId mehr hier
     Instance3D instanceData{};
@@ -816,7 +816,7 @@ bool WorldBase::addEntityToSnapshot(EcsDatenbank& world, Entity entityId,
 }
 
 
-int WorldBase::resolveTextureId(EcsDatenbank &world, Entity entityId) {
+int WorldBase_old::resolveTextureId(EcsDatenbank &world, Entity entityId) {
     bool hasTextureHandle = world.textures.has(entityId);
     bool hasUseTextureComponent = world.useTextures.has(entityId);
     bool useTextureFlag = hasUseTextureComponent ? world.useTextures.get(entityId).value : true;
@@ -831,7 +831,7 @@ int WorldBase::resolveTextureId(EcsDatenbank &world, Entity entityId) {
     return -1; // keine gültige Textur
 }
 
-void WorldBase::insertIntoBucket(
+void WorldBase_old::insertIntoBucket(
     RenderSnapshot &snapshot,
     ShaderType shaderId,
     MeshID meshId,
@@ -845,6 +845,6 @@ void WorldBase::insertIntoBucket(
     textureBucket.instances.push_back(instanceData);
 }
 
-EcsDatenbank &WorldBase::get_EcsDatenbank() {
+EcsDatenbank &WorldBase_old::get_EcsDatenbank() {
     return ecs_datenbank;
 }

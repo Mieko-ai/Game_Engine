@@ -114,7 +114,7 @@ public:
     }
 
 
-    void update(float delta_time, InputManager &input_manager, EcsDatenbank &world) {
+    void update(float delta_time, InputManager &input_manager, ecs::EcsDatenbank &world) {
         if (!isMovable) return;
         if (followEntity != nullptr) {
             updateFollowTarget(delta_time, world.transforms.get(*followEntity).position);

@@ -15,7 +15,9 @@
 
 using namespace ecs;
 
-Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase &world) :world(ecs_datenbank), playerEntity(entity){
+
+
+Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase_old &world) :world(ecs_datenbank), playerEntity(entity){
     assert(ecs_datenbank.transforms.has(entity)                                        && "Player entity missing: Transform");
     assert(ecs_datenbank.shader_key.has(entity)                                        && "Player entity missing: Shader");
     assert(ecs_datenbank.rigidbodies.has(entity)                                       && "Player entity missing: Rigidbody");

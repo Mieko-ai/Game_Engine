@@ -66,11 +66,11 @@ struct LineVerticesSnapshotContent {
 };
 
 
-class WorldBase {
+class WorldBase_old {
 public:
-    WorldBase(Window &window);
+    WorldBase_old(Window &window);
 
-    void setWorldChangeCallback(std::function<void(WorldBase *base)> cb) {
+    void setWorldChangeCallback(std::function<void(WorldBase_old *base)> cb) {
         onWorldChange = std::move(cb);
     }
 
@@ -78,12 +78,8 @@ public:
     void waitForStop(); // warten bis Update-Thread fertig ist
     void stop();        // beides zusammen
 
-    virtual ~WorldBase();
+    virtual ~WorldBase_old();
 
-    // Muss von abgeleiteten Welten implementiert werden
-
-    //Update
-    //Ecs
     virtual void setUpWorld();
 
     void startUpdateLoop();
@@ -92,7 +88,6 @@ public:
 
     void forceLoad();
 
-    void physik(float delta_time, Entity entity);
 
     void uploadHitBoxenInLineVertices();
 
@@ -149,12 +144,14 @@ public:
     EcsDatenbank &get_EcsDatenbank();
 
 protected:
-    std::function<void(WorldBase *base)> onWorldChange;
+    std::function<void(WorldBase_old *base)> onWorldChange;
     std::function<void(std::string)>                reloadCallback;
     std::string seed = "none";
 
     EcsDatenbank ecs_datenbank;
     Window &window;
+    InputManager inputManager;
+
 
     std::map<std::pair<int, int>, Chunk *> chunks;
     RenderSnapshot stagingRenderSnapshot;
@@ -169,7 +166,6 @@ protected:
     std::vector<LoadResult> readyCpuResults_;
 
 
-    InputManager inputManager;
 
     bool addEntityToSnapshot(EcsDatenbank &world, Entity entityId, RenderSnapshot &writeSnapshot, int textureId);
 

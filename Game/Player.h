@@ -18,9 +18,7 @@
 
 class Player {
 public:
-    Player(ecs::EcsDatenbank &ecs_datenbank, glm::vec3 pos, Camera &camera);
-
-    Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase &world);
+    Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase_old &world);
 
 
 
@@ -49,7 +47,7 @@ private:
 
     glm::vec3 jumpforce = glm::vec3(0, 50, 0);
 
-    Entity tagetEntiy;
+    Entity tagetEntiy{};
 
     std::vector<std::unique_ptr<Abilities>> abilities_;
     GrapplingHook* grabblinghookAbillity = nullptr;

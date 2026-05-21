@@ -85,6 +85,7 @@ set_target_properties(imgui PROPERTIES UNITY_BUILD OFF)
 # -------- FFmpeg --------
 set(FFMPEG_DIR "${CMAKE_SOURCE_DIR}/lib/ffmpeg")
 add_library(ffmpeg INTERFACE)
+
 target_include_directories(ffmpeg INTERFACE
         ${FFMPEG_DIR}/include
 )
@@ -97,6 +98,19 @@ target_link_libraries(ffmpeg INTERFACE
 )
 
 
+# -------- Flecs --------
+add_library(flecs STATIC
+        lib/flecs/flecs.c
+)
+
+target_include_directories(flecs PUBLIC
+        lib/flecs
+)
+
+target_link_libraries(flecs PUBLIC
+        ws2_32
+        dbghelp
+)
 
 # =========================================================
 # Engine (Library)
@@ -104,7 +118,7 @@ target_link_libraries(ffmpeg INTERFACE
 add_library(GameEngine
         # Core
         Engine/src/core/GameLoop.cpp
-        Engine/src/core/GameEngine.cpp
+        Engine/src/core/Engine_Game.cpp
 
 
         # ECS
@@ -136,16 +150,28 @@ add_library(GameEngine
         Engine/src/Resources/video/Videoplayer.cpp
 
         # World
-        Engine/src/world/Chunk.cpp
-        Engine/src/world/WorldBase.cpp
+        Engine_/world/Chunk.cpp
+    #    Engine/src/world/WorldBase.cpp
         Engine/src/Shader/lightShader.cpp
         Engine/src/Shader/lightShader.h
+
+        Engine_/core/ME_Plugin.h
+        Engine_/Game-Engine.h
+        Engine_/ecs/ecs_rendersnapshot.cpp
+        Engine_/ecs/ecs_rendersnapshot.h
+        Engine_/render/render_drawEntities.cpp
+        Engine_/render/render_drawEntities.h
+        Engine_/world/WorldBase.cpp
+        Engine_/world/WorldBase.h
+        Engine_/ecs/ecs_gravity.cpp
+        Engine_/ecs/ecs_gravity.h
 )
 
 target_include_directories(GameEngine
         PUBLIC
         Engine/include
         Engine/src
+        Engine_
 )
 
 target_precompile_headers(GameEngine PRIVATE
@@ -158,6 +184,9 @@ target_precompile_headers(GameEngine PRIVATE
         # OpenGL
         <glad/glad.h>
         <GLFW/glfw3.h>
+
+        #flecs
+        <flecs.h>
 )
 
 target_link_libraries(GameEngine
@@ -171,6 +200,7 @@ target_link_libraries(GameEngine
         ffmpeg
         miniaudio
         opengl32
+        flecs
 )
 
 # =========================================================
@@ -186,6 +216,8 @@ add_executable(Game
         Game/Worlds/Einfuehrung.cpp
         Game/Abilities/MiniTP.cpp
         Game/Abilities/dash.cpp
+        Game/Worlds/flecsSystemTest.cpp
+        Game/Worlds/flecsSystemTest.h
 
 )
 

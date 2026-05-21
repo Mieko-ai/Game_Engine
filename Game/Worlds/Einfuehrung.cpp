@@ -6,11 +6,11 @@
 
 #include "Resources/video/Videoplayer.h"
 
-Einfuehrung::Einfuehrung(Window &window) : WorldBase(window) {
+Einfuehrung::Einfuehrung(Window &window) : WorldBase_old(window) {
 }
 
 void Einfuehrung::setUpWorld() {
-    WorldBase::setUpWorld();
+    WorldBase_old::setUpWorld();
     bestätigen_sound = audio::load_sound("assets/audio/minecraft_click.mp3");
     logo_video_slot = VideoPlayer::queue({"assets/video/Mieko-Intro.av1"});
     controllerConnect_video_slot = VideoPlayer::queue({"assets/video/ControllerConnect.avi"}, true);
@@ -35,7 +35,7 @@ void Einfuehrung::begin() {
 
 void Einfuehrung::update(float deltaTime) {
     inputManager.processInput();
-    WorldBase::update(deltaTime);
+    WorldBase_old::update(deltaTime);
 
     if (playBestätigen) {
         if (inputManager.isGamepadButtonHeld(GLFW_GAMEPAD_BUTTON_A)) {
@@ -55,5 +55,5 @@ void Einfuehrung::update(float deltaTime) {
 }
 
 void Einfuehrung::render(double deltaTime) {
-    WorldBase::render(deltaTime);
+    WorldBase_old::render(deltaTime);
 }

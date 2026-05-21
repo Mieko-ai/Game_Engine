@@ -13,25 +13,18 @@
 #include "Behavior/BehaviorSystem.h"
 #include "Health/HealthSystem.h"
 
-
-Entity dirt;
-
-
 int targetEntity = 0;
 
 
-GpuLoadRequest gpu;
-
-GpuWorldUpdate gpuUpdate;
 
 
 
 New2DWorld::New2DWorld(Window &window)
-    : WorldBase(window), player(nullptr) {
+    : WorldBase_old(window), player(nullptr) {
 }
 
 New2DWorld::New2DWorld(Window &window, std::string seed)
-    : WorldBase(window), player(nullptr) {
+    : WorldBase_old(window), player(nullptr) {
     this->seed = seed;
 }
 
@@ -42,7 +35,7 @@ New2DWorld::~New2DWorld() {
 }
 
 void New2DWorld::setUpWorld() {
-    WorldBase::setUpWorld();
+    WorldBase_old::setUpWorld();
     reloadCallback = [this](std::string seed) {
     //    clearBehaviorSystemState(); // parentToChildren, childToParent, chase_projektile_timer
         clearHealthSystem();        // activeHits (verhindert stale Timer bei wiederverwendeten Entity-IDs)
@@ -124,12 +117,12 @@ void New2DWorld::update(float deltaTime) {
             onWorldChange(new New2DWorld(window, seed));
         }
     }
-    WorldBase::update(deltaTime);
+    WorldBase_old::update(deltaTime);
 
 }
 
 void New2DWorld::render(double deltaTime) {
-    WorldBase::render(deltaTime);
+    WorldBase_old::render(deltaTime);
 
     if (!ecs_datenbank.transforms.has(player->player_entity())) return;
     player->renderPlayer(deltaTime);

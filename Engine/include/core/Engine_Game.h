@@ -8,16 +8,16 @@
 #include <mutex>
 #include <Render/Window.h>
 #include <Ecs/EcsDatenbank.h>
-#include <world/WorldBase.h>
+#include <world/WorldBase_old.h>
 
 inline int mainSlot = -1;
 
-class GameEngine {
+class Engine_Game {
 public:
-    GameEngine(std::string windowName);
-    ~GameEngine();
+    Engine_Game(std::string windowName);
+    ~Engine_Game();
 
-    void configureWorld(WorldBase* world_base);
+    void configureWorld(WorldBase_old* world_base);
 
     void renderLoop();
 
@@ -25,7 +25,7 @@ public:
     void stopWorld();
 
 
-    void handleWorldChange(WorldBase* world_base); // Wird von Update Aufgerufen
+    void handleWorldChange(WorldBase_old* world_base); // Wird von Update Aufgerufen
     /*
      *1. Render unterbrechen
      *2. LadeScreen Anzeigen
@@ -41,7 +41,7 @@ public:
 private:
     Window window;
     EcsDatenbank *ecs_datenbank = nullptr;
-    WorldBase *currentWorld = nullptr;
+    WorldBase_old *currentWorld = nullptr;
     std::mutex worldMutex;
 
 

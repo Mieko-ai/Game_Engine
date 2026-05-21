@@ -8,7 +8,7 @@
 #include "Resources/audio/audio.h"
 
 
-class Einfuehrung : public WorldBase {
+class Einfuehrung : public WorldBase_old {
 public:
     Einfuehrung(Window &window);
 

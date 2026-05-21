@@ -5,7 +5,7 @@
 
 // ... existing code ...
 
-GameLoop::GameLoop(WorldBase *world) : world(world) {
+GameLoop::GameLoop(WorldBase_old *world) : world(world) {
 }
 
 // ... existing code ...
