@@ -9,6 +9,8 @@
 #include "ecs/EcsDatenbank.h"
 #include <algorithm>
 
+#ifndef PHYSICS_CONSTANTS_DEFINED
+#define PHYSICS_CONSTANTS_DEFINED
 static const glm::vec3 GRAVITY_VEC(0.0f, -60.0f, 0.0f);
 static const float FALL_GRAVITY_MULTIPLIER = 2.0f; // Schnelleres Fallen als Steigen
 static const float MAX_FALL_SPEED          = -600.0f; // Begrenzt maximale Fallgeschwindigkeit (CCD-Sicherheit)
@@ -16,6 +18,7 @@ static const float MAX_FALL_SPEED          = -600.0f; // Begrenzt maximale Fallg
 static const float JUMP_FORCE = 20.0f;
 static const float PLAYER_SPEED = 7.0f;
 static const int PLAYER_SPRINT_MULTIPLICATION = 2;
+#endif
 
 // ─────────────────────────────────────────────────────────────
 //  CCD: Sweep-Test nach unten

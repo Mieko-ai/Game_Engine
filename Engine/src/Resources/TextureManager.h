@@ -95,7 +95,7 @@ public:
     // Muss nach GL-Context einmal aufgerufen werden
     static void init();
 
-    // Loader-Thread: SpriteSheet anfragen (CPU-dekodieren, Job enqueuen)
+    // Loader-Thread: SpriteSheet anf/*/ragen (CPU-dekodieren, Job enqueuen)
     // Gibt sofort einen stabilen Handle zurück, den du am Entity speichern kannst
     static TextureHandle enqueueLoadRequest(const std::string& path,
                                             int frameWidth,

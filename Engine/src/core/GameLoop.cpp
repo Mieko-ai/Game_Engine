@@ -5,7 +5,7 @@
 
 // ... existing code ...
 
-GameLoop::GameLoop(WorldBase_old *world) : world(world) {
+GameLoop::GameLoop(WorldBase *world) : world(world) {
 }
 
 // ... existing code ...
@@ -56,7 +56,7 @@ void GameLoop::run() {
     //    printf("Upatezeit: %.3f ms (%.1f FPS)\n", ms, 1.0/deltaTime);
 
         if (world) {
-            world->update(deltaTime);
+            world->manageUpdate(deltaTime);
         }
         // --- Frame Limiter ---
         double workTime = glfwGetTime() - now;

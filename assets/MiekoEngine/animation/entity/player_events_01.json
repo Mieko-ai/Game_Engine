@@ -1,0 +1,114 @@
+{
+  "default": "idle",
+  "texture": {
+    "path": "assets/textures/playerSpriteSheet.png",
+    "width": 48,
+    "height": 48,
+    "frameCount": 73
+  },
+  "texture_clips": {
+    "idle": {
+      "startFrame": 0,
+      "frameCount": 10,
+      "fps": 6
+    },
+    "jump": {
+      "startFrame": 10,
+      "frameCount": 5,
+      "fps": 6,
+      "oneShot": true
+    },
+    "jump_fall": {
+      "startFrame": 15,
+      "frameCount": 1,
+      "fps": 6
+    },
+    "grounding": {
+      "startFrame": 16,
+      "frameCount": 9,
+      "fps": 6,
+      "oneShot": true,
+      "interruptible": true
+    },
+    "run": {
+      "startFrame": 25,
+      "frameCount": 8,
+      "fps": 6
+    },
+    "air_spin": {
+      "startFrame": 33,
+      "frameCount": 6,
+      "fps": 6,
+      "oneShot": true
+    },
+    "roll": {
+      "startFrame": 39,
+      "frameCount": 7,
+      "fps": 6,
+      "oneShot": true,
+      "interruptible": true
+    },
+    "push": {
+      "startFrame": 46,
+      "frameCount": 10,
+      "fps": 6,
+      "oneShot": true
+    },
+    "hurt": {
+      "startFrame": 56,
+      "frameCount": 4,
+      "fps": 6,
+      "oneShot": true
+    },
+    "death": {
+      "startFrame": 60,
+      "frameCount": 10,
+      "fps": 6,
+      "oneShot": true
+    },
+    "wall_slide": {
+      "startFrame": 70,
+      "frameCount": 3,
+      "fps": 6,
+      "oneShot": true,
+      "interruptible": true
+    },
+    "wall_slide_stay": {
+      "startFrame": 72,
+      "frameCount": 1,
+      "fps": 6
+    }
+  },
+  "sound_clips": {
+    "jump_fall": {
+      "0": "assets/audio/fall.wav"
+    },
+    "grounding": {
+      "0": "assets/audio/SoundJump.wav"
+    },
+    "run": {
+      "2": "assets/audio/data_pion-st2-footstep-sfx-323055.wav",
+      "6": "assets/audio/data_pion-st2-footstep-sfx-323055.wav"
+    },
+    "air_spin": {
+      "0": "assets/audio/airSpin.wav"
+    },
+    "roll": {
+      "0": "assets/audio/grabblingHook.wav"
+    },
+    "push": {
+      "0": "assets/audio/test.mp3"
+    },
+    "hurt": {
+      "0": "assets/audio/hurt.wav"
+    },
+    "death": {
+      "0": "assets/audio/death.wav"
+    },
+    "wall_slide": {
+      "0": "assets/audio/grabblingHook.wav"
+    }
+  },
+  "skeletal_clips": {
+  }
+}

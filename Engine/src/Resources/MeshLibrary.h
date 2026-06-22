@@ -5,9 +5,11 @@
 #include <vector>
 #include <unordered_map>
 #include <string>
+#include <cstdint>
 
 #include "core/ThreadSafeQueue.h"
 #include "glm/glm.hpp"
+#include "world/ChunkMeshData.h"
 
 enum class IndexType : uint8_t { U16, U32 };
 
@@ -28,6 +30,7 @@ struct Mesh {
 struct Vertex {
     glm::vec3 position;
     glm::vec2 uv;
+    int textureSlot = -1;  // -1 = Fallback auf Instanz-Layer
 };
 
 struct MeshData {
@@ -66,7 +69,7 @@ struct Instance3D {
 
 using MeshID = uint32_t;
 constexpr MeshID kInvalidMesh = -1;
-using MeshHandle = uint32_t;
+using MeshHandle = uint32_t;        // mesh handle ist sicher auch wenn mesh(MeshID) noch nicht bereicht ist und wird im ecs gespeichert, meshID nicht(wird im snapshot übergeben)
 
 #include <atomic>
 
@@ -78,6 +81,26 @@ struct MeshRuntimeInfo {
 struct loadMeshRequest {
     MeshID meshID = 0;
     MeshData meshData;
+};
+
+struct ChunkMeshUploadRequest {
+    int chunkX   = 0;
+    int chunkZ   = 0;
+    int lodLevel = 0;
+    std::vector<uint32_t> vertices;
+    std::vector<uint32_t> indices;
+};
+
+struct ChunkGpuMesh {
+    unsigned vao         = 0;
+    unsigned vbo         = 0;
+    unsigned ebo         = 0;
+    int      indexCount  = 0;
+    int      vertexCount = 0;   // for GL_POINTS draw (point-cloud LOD)
+    int      chunkX     = 0;
+    int      chunkZ     = 0;
+    int      lodLevel   = -1;
+    bool     valid      = false;
 };
 
 
@@ -117,10 +140,17 @@ public:
     static MeshHandle requestMesh(const std::string& meshName);
     static bool isMeshReady(MeshHandle handle);
     //not threadSafe
-    static MeshID getMeshIDFromHandle(MeshHandle handle);
+    static MeshID getMeshIDFromHandle(MeshHandle handle);  // nur update
     static Mesh* getMeshFromHandle(MeshHandle handle);
 
     static void handleMeshLoadRequest();
+
+    // Chunk mesh GPU path (render thread only)
+    static void enqueueChunkMeshUpload(ChunkMeshUploadRequest req);
+    static void handleChunkMeshUploads();
+    static ChunkGpuMesh* getChunkMesh(int cx, int cz);
+    static void releaseChunkMesh(int cx, int cz);
+    static const std::unordered_map<int64_t, ChunkGpuMesh>& getChunkMeshMap();
 
 private:
     //  static std::unordered_map<std::string, Mesh> meshes;
@@ -129,6 +159,8 @@ private:
     static std::unordered_map<std::string, int> names;
 
     static Mesh create2DQuadMesh(); // interner Helfer
+    Mesh createCube();
+
     static void giveMeshInstanceLayout(MeshID mesh_id);
 
     void changeCapcity(int newCapacity);
@@ -137,8 +169,13 @@ private:
     static std::unordered_map<std::string, MeshHandle> handleCache;
     static std::mutex meshMutex;
 
-    static ThreadSafeQueue<loadMeshRequest> meshLoadRequestQueue;
+    static ThreadSafeQueue<loadMeshRequest>          meshLoadRequestQueue;
+    static ThreadSafeQueue<ChunkMeshUploadRequest>   chunkUploadQueue_;
+    static std::unordered_map<int64_t, ChunkGpuMesh> chunkMeshes_;
 
+    static int64_t chunkKey(int cx, int cz) {
+        return (static_cast<int64_t>(cx) << 32) | static_cast<uint32_t>(cz);
+    }
 
     // Low-level GPU helpers
     static unsigned int createVAO();

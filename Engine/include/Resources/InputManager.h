@@ -65,6 +65,7 @@ public:
 
     glm::vec2 getLeftStickDirection() const;
     glm::vec2 getRightStickDirection() const;
+    glm::vec2 getMouseDelta() const;
 
     bool inputJumpHeld();
     bool inputJumpRelease();
@@ -109,6 +110,10 @@ private:
 
     bool f11PrevRaw = false;
 
+    glm::vec2 mousePos{0.0f, 0.0f};
+    glm::vec2 mouseDeltaRaw{0.0f, 0.0f};
+    glm::vec2 mouseDelta{0.0f, 0.0f};
+    bool mouseFirstFrame{true};
 
 };
 

@@ -81,7 +81,7 @@ void HealthSparseSet::updateHealthPointPositions(ecs::EcsDatenbank &ecs) {
 
             if (!ecs.mesh_key.has(hp)) {
                 // Noch nicht geladen → laden anstoßen, aber Entity versteckt lassen (scale 0).
-                CreateEntity::loadEntity_Option(hp, "assets/objekte/health.option", worldTarget);
+                CreateEntity::loadEntity_withStyleTag(hp, "assets/objekte/health.option", worldTarget);
                 ecs.transforms.get(hp).scale = glm::vec3(0.0f);
             } else {
                 // Bereits geladen → Zielposition jeden Frame aktualisieren

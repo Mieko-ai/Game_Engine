@@ -260,7 +260,7 @@ int TextureManager::findOrCreateArray(int frameWidth,
 
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
     s_arrays.push_back(newArr);
@@ -398,6 +398,29 @@ TextureHandle TextureManager::registerTexture(const std::string& path,
     std::vector<unsigned char> pixels = loadImageRGBA8(path, sheetW, sheetH);
     if (pixels.empty()) {
         return -1;
+    }
+
+    // Resize single-frame image to the requested frame dimensions if sizes differ
+    if (frameCount == 1 && (sheetW != frameWidth || sheetH != frameHeight)) {
+        std::cout << "[TM] Resize " << path << " "
+                  << sheetW << "x" << sheetH << " -> "
+                  << frameWidth << "x" << frameHeight << "\n";
+        std::vector<unsigned char> scaled(frameWidth * frameHeight * 4);
+        for (int y = 0; y < frameHeight; y++) {
+            for (int x = 0; x < frameWidth; x++) {
+                int sx = x * sheetW / frameWidth;
+                int sy = y * sheetH / frameHeight;
+                int si = (sy * sheetW + sx) * 4;
+                int di = (y * frameWidth + x) * 4;
+                scaled[di+0] = pixels[si+0];
+                scaled[di+1] = pixels[si+1];
+                scaled[di+2] = pixels[si+2];
+                scaled[di+3] = pixels[si+3];
+            }
+        }
+        pixels = std::move(scaled);
+        sheetW = frameWidth;
+        sheetH = frameHeight;
     }
 
     if (sheetW < frameWidth * frameCount || sheetH < frameHeight) {

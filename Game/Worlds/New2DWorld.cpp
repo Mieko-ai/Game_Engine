@@ -4,6 +4,7 @@
 
 #include "New2DWorld.h"
 #include "Resources/audio/audio.h"
+#include "Resources/CreateEntity.h"
 #include <algorithm>
 #include <cassert>
 #include <random>
@@ -69,7 +70,8 @@ void New2DWorld::setUpWorld() {
         }
         if (!foundPlayer && group.value == "Player") {
             foundPlayer = true;
-            player = std::make_unique<Player>(ecs_datenbank, e, camera, *this);
+            player = std::make_unique<Player>(ecs_datenbank, e, camera);
+            forceLoad(); // loads hookHead mesh created by GrapplingHook
             camera.setFollowEntity(player->player_entity_ptr());
         }
     }
@@ -109,7 +111,7 @@ void New2DWorld::update(float deltaTime) {
     camera.update(deltaTime, inputManager, ecs_datenbank);
 
     for (const auto& ability : player->abilities()) {
-        ability->updateAbility(deltaTime, stagingRenderSnapshot);
+      //  ability->updateAbility(deltaTime, stagingRenderSnapshot);
     }
 
     if (inputManager.isKeyPressed(GLFW_KEY_V)) {

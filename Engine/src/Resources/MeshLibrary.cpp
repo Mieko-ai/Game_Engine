@@ -17,7 +17,9 @@ std::deque<MeshRuntimeInfo> MeshLibrary::runtimeInfo;
 std::unordered_map<std::string, MeshHandle> MeshLibrary::handleCache;
 std::mutex MeshLibrary::meshMutex;
 
-ThreadSafeQueue<loadMeshRequest> MeshLibrary::meshLoadRequestQueue;
+ThreadSafeQueue<loadMeshRequest>          MeshLibrary::meshLoadRequestQueue;
+ThreadSafeQueue<ChunkMeshUploadRequest>   MeshLibrary::chunkUploadQueue_;
+std::unordered_map<int64_t, ChunkGpuMesh> MeshLibrary::chunkMeshes_;
 
 
 
@@ -50,6 +52,8 @@ MeshID MeshLibrary::getOrCreateID(const std::string &mesh_name) {
     Mesh created_mesh;
     if (mesh_name == "quad") {
         created_mesh = create2DQuadMesh();
+    } else if (mesh_name == "cube") {
+        created_mesh = createCube();
     } else if (mesh_name.rfind("obj,", 0) == 0) {
         // "obj,<pfad-zum-obj>"
         const std::string obj_path = mesh_name.substr(4);
@@ -111,7 +115,7 @@ GLuint MeshLibrary::createEBO(const void *data, size_t sizeBytes) {
     return ebo;
 }
 
-// Vertex-Layout für Basis-Vertices (location 0: pos, 1: uv)
+// Vertex-Layout für Basis-Vertices (location 0: pos, 1: uv, 7: textureSlot)
 void MeshLibrary::setupVertexLayout() {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE,
@@ -119,7 +123,11 @@ void MeshLibrary::setupVertexLayout() {
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE,
                           sizeof(Vertex), (void *) offsetof(Vertex, uv));
+    glEnableVertexAttribArray(7);
+    glVertexAttribIPointer(7, 1, GL_INT, sizeof(Vertex),
+                           (void *) offsetof(Vertex, textureSlot));
 }
+
 
 // Instanz-Layout (location 2–6)
 void MeshLibrary::setupInstanceLayout() {
@@ -195,10 +203,10 @@ MeshID MeshLibrary::createMesh(const std::vector<Vertex> &vertices,
 
 MeshData meshData2DQuad() {
     const std::vector<Vertex> vertices = {
-        {glm::vec3(-0.5f, -0.5f, 0.0f), glm::vec2(0.0f, 0.0f)},
-        {glm::vec3(0.5f, -0.5f, 0.0f), glm::vec2(1.0f, 0.0f)},
-        {glm::vec3(0.5f, 0.5f, 0.0f), glm::vec2(1.0f, 1.0f)},
-        {glm::vec3(-0.5f, 0.5f, 0.0f), glm::vec2(0.0f, 1.0f)},
+        {glm::vec3(-0.5f, -0.5f, 0.0f), glm::vec2(0.0f, 0.0f), -1},
+        {glm::vec3( 0.5f, -0.5f, 0.0f), glm::vec2(1.0f, 0.0f), -1},
+        {glm::vec3( 0.5f,  0.5f, 0.0f), glm::vec2(1.0f, 1.0f), -1},
+        {glm::vec3(-0.5f,  0.5f, 0.0f), glm::vec2(0.0f, 1.0f), -1},
     };
     const std::vector<uint16_t> indices = {0, 1, 2, 0, 2, 3};
     MeshData mesh_data;
@@ -206,11 +214,86 @@ MeshData meshData2DQuad() {
     mesh_data.indices = indices;
     return mesh_data;
 }
+
+MeshData meshDataCube() {
+    const std::vector<Vertex> vertices = {
+        // Front (+Z) → Slot 0
+        {glm::vec3(-0.5f, -0.5f,  0.5f), glm::vec2(0.0f, 0.0f), 0},
+        {glm::vec3( 0.5f, -0.5f,  0.5f), glm::vec2(1.0f, 0.0f), 0},
+        {glm::vec3( 0.5f,  0.5f,  0.5f), glm::vec2(1.0f, 1.0f), 0},
+        {glm::vec3(-0.5f,  0.5f,  0.5f), glm::vec2(0.0f, 1.0f), 0},
+
+        // Back (-Z) → Slot 1
+        {glm::vec3( 0.5f, -0.5f, -0.5f), glm::vec2(0.0f, 0.0f), 1},
+        {glm::vec3(-0.5f, -0.5f, -0.5f), glm::vec2(1.0f, 0.0f), 1},
+        {glm::vec3(-0.5f,  0.5f, -0.5f), glm::vec2(1.0f, 1.0f), 1},
+        {glm::vec3( 0.5f,  0.5f, -0.5f), glm::vec2(0.0f, 1.0f), 1},
+
+        // Left (-X) → Slot 2
+        {glm::vec3(-0.5f, -0.5f, -0.5f), glm::vec2(0.0f, 0.0f), 2},
+        {glm::vec3(-0.5f, -0.5f,  0.5f), glm::vec2(1.0f, 0.0f), 2},
+        {glm::vec3(-0.5f,  0.5f,  0.5f), glm::vec2(1.0f, 1.0f), 2},
+        {glm::vec3(-0.5f,  0.5f, -0.5f), glm::vec2(0.0f, 1.0f), 2},
+
+        // Right (+X) → Slot 3
+        {glm::vec3( 0.5f, -0.5f,  0.5f), glm::vec2(0.0f, 0.0f), 3},
+        {glm::vec3( 0.5f, -0.5f, -0.5f), glm::vec2(1.0f, 0.0f), 3},
+        {glm::vec3( 0.5f,  0.5f, -0.5f), glm::vec2(1.0f, 1.0f), 3},
+        {glm::vec3( 0.5f,  0.5f,  0.5f), glm::vec2(0.0f, 1.0f), 3},
+
+        // Top (+Y) → Slot 4
+        {glm::vec3(-0.5f,  0.5f,  0.5f), glm::vec2(0.0f, 0.0f), 4},
+        {glm::vec3( 0.5f,  0.5f,  0.5f), glm::vec2(1.0f, 0.0f), 4},
+        {glm::vec3( 0.5f,  0.5f, -0.5f), glm::vec2(1.0f, 1.0f), 4},
+        {glm::vec3(-0.5f,  0.5f, -0.5f), glm::vec2(0.0f, 1.0f), 4},
+
+        // Bottom (-Y) → Slot 5
+        {glm::vec3(-0.5f, -0.5f, -0.5f), glm::vec2(0.0f, 0.0f), 5},
+        {glm::vec3( 0.5f, -0.5f, -0.5f), glm::vec2(1.0f, 0.0f), 5},
+        {glm::vec3( 0.5f, -0.5f,  0.5f), glm::vec2(1.0f, 1.0f), 5},
+        {glm::vec3(-0.5f, -0.5f,  0.5f), glm::vec2(0.0f, 1.0f), 5},
+    };
+
+    const std::vector<uint16_t> indices = {
+         0,  1,  2,  0,  2,  3,   // Front
+         4,  5,  6,  4,  6,  7,   // Back
+         8,  9, 10,  8, 10, 11,   // Left
+        12, 13, 14, 12, 14, 15,   // Right
+        16, 17, 18, 16, 18, 19,   // Top
+        20, 21, 22, 20, 22, 23,   // Bottom
+    };
+
+    MeshData mesh_data;
+    mesh_data.vertices = vertices;
+    mesh_data.indices = indices;
+    return mesh_data;
+}
+
+
 // ─── create2DQuadMesh ────────────────────────────────────────────────────
 
 Mesh MeshLibrary::create2DQuadMesh() {
 
     MeshData data = meshData2DQuad();
+
+    MeshID mesh_id = createMesh(data.vertices, data.indices, false);
+    Mesh *mesh = getMesh(mesh_id);
+
+    // Instance-VBO anhängen
+    glBindVertexArray(mesh->vao);
+    mesh->vboInstances = createVBO(nullptr, 100500 * sizeof(Instance3D), true);
+    // createVBO bindet GL_ARRAY_BUFFER bereits — Layout direkt aufrufen
+    setupInstanceLayout();
+    glBindVertexArray(0);
+
+    return *mesh;
+}
+
+// ─── createCube ──────────────────────────────────────────────────────────
+
+Mesh MeshLibrary::createCube() {
+
+    MeshData data = meshDataCube();
 
     MeshID mesh_id = createMesh(data.vertices, data.indices, false);
     Mesh *mesh = getMesh(mesh_id);
@@ -274,6 +357,77 @@ void MeshLibrary::modifyMesh(MeshID meshID,
 }
 
 
+// ─── Chunk mesh GPU upload (render thread only) ──────────────────────────
+
+void MeshLibrary::enqueueChunkMeshUpload(ChunkMeshUploadRequest req) {
+    chunkUploadQueue_.push(std::move(req));
+}
+
+void MeshLibrary::handleChunkMeshUploads() {
+    std::vector<ChunkMeshUploadRequest> reqs;
+    chunkUploadQueue_.drain_into(reqs);
+    for (auto& req : reqs) {
+        if (req.vertices.empty()) continue;
+
+        int64_t k = chunkKey(req.chunkX, req.chunkZ);
+
+        // Delete old GPU buffers if this chunk already has a mesh
+        auto it = chunkMeshes_.find(k);
+        if (it != chunkMeshes_.end() && it->second.valid) {
+            glDeleteVertexArrays(1, &it->second.vao);
+            glDeleteBuffers(1, &it->second.vbo);
+            glDeleteBuffers(1, &it->second.ebo);
+        }
+
+        ChunkGpuMesh mesh;
+        mesh.chunkX      = req.chunkX;
+        mesh.chunkZ      = req.chunkZ;
+        mesh.lodLevel    = req.lodLevel;
+        mesh.indexCount  = static_cast<int>(req.indices.size());
+        mesh.vertexCount = static_cast<int>(req.vertices.size());
+
+        mesh.vao = createVAO();
+        glBindVertexArray(mesh.vao);
+
+        // VBO: packed uint32 vertices
+        mesh.vbo = createVBO(req.vertices.data(),
+                             req.vertices.size() * sizeof(uint32_t), false);
+        glEnableVertexAttribArray(0);
+        glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, sizeof(uint32_t), nullptr);
+
+        // EBO: uint32 indices (large chunk meshes can exceed 65535 verts).
+        // Point-cloud LOD has no indices → drawn via glDrawArrays(GL_POINTS).
+        if (!req.indices.empty())
+            mesh.ebo = createEBO(req.indices.data(),
+                                 req.indices.size() * sizeof(uint32_t));
+
+        glBindVertexArray(0);
+        mesh.valid = true;
+        chunkMeshes_[k] = mesh;
+    }
+}
+
+ChunkGpuMesh* MeshLibrary::getChunkMesh(int cx, int cz) {
+    auto it = chunkMeshes_.find(chunkKey(cx, cz));
+    if (it == chunkMeshes_.end() || !it->second.valid) return nullptr;
+    return &it->second;
+}
+
+const std::unordered_map<int64_t, ChunkGpuMesh>& MeshLibrary::getChunkMeshMap() {
+    return chunkMeshes_;
+}
+
+void MeshLibrary::releaseChunkMesh(int cx, int cz) {
+    auto it = chunkMeshes_.find(chunkKey(cx, cz));
+    if (it == chunkMeshes_.end()) return;
+    if (it->second.valid) {
+        glDeleteVertexArrays(1, &it->second.vao);
+        glDeleteBuffers(1, &it->second.vbo);
+        glDeleteBuffers(1, &it->second.ebo);
+    }
+    chunkMeshes_.erase(it);
+}
+
 void MeshLibrary::changeCapcity(int newCapacity) {
     /*
     // einmalig oder wenn Kapazität geändert:
@@ -320,13 +474,13 @@ MeshHandle MeshLibrary::requestMesh(const std::string &meshName) {
         MeshData mesh_data;
         if (meshName == "quad") {
             mesh_data = meshData2DQuad();
+        } else if (meshName == "cube") {
+            mesh_data = meshDataCube();
         } else if (meshName.rfind("obj,", 0) == 0) {
             // "obj,<pfad-zum-obj>"
             const std::string obj_path = meshName.substr(4);
-            // TODO: hier könntest du später .obj/.glb ladn
-            // //   created_mesh = loadObjMesh(obj_path);
+            // TODO: .obj/.glb laden
         } else {
-            // Unbekannter Name -> KEIN Eintrag in names hinterlassen
             throw std::runtime_error("Mesh preset unbekannt: " + meshName);
         }
         request.meshData = mesh_data;

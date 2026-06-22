@@ -9,11 +9,13 @@
 #include "Render/Window.h"
 #include "Resources/InputManager.h"
 #include "core/GameLoop.h"
+#include "core/SnapshotBuilder.h"
+#include "ecs/ecs_rendersnapshot.h"
+#include "render/render_drawEntities.h"
+#include "world/ChunkManager.h"
+#include "world/BlockLib.h"
 
 
-struct renderSnapshotPackage {
-    
-};
 class WorldBase {
 public:
     WorldBase(Window &window);
@@ -42,6 +44,11 @@ public:
     virtual void onRender(double deltaTime);
 
     void updateLoader(); // Todo loaderSystem
+
+
+
+    void manageUpdate(float deltaTime);
+    void manageRender(double deltaTime);
 protected:
     Window &window;
     ecs::EcsDatenbank ecs_datenbank;
@@ -50,12 +57,22 @@ protected:
     std::unique_ptr<GameLoop> updateLoop; // Update-Schleife für diese Welt
     Camera camera;
 
+    flecs::world world;
+    std::vector<std::unique_ptr<ME_Plugin>> plugins;
 
 
+    render::render_drawEntities renderDrawEntitiesObjekt;
 
-private:
-    void manageUpdate(float deltaTime);
-    void manageRender(double deltaTime);
+    SnapshotBuilder<RenderSnapshot> renderSnapShot;
+
+    std::vector<LoadResult> readyCpuResults_;
+
+    ChunkManager chunkManager_;
+    BlockLib     blockLib_;
+    static inline int globalLodLevel_ = 0;
+
+
+    void addPlugin(std::unique_ptr<ME_Plugin> plugin);
 };
 
 

@@ -17,13 +17,32 @@ using namespace ecs;
 
 
 
-Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase_old &world) :world(ecs_datenbank), playerEntity(entity){
-    assert(ecs_datenbank.transforms.has(entity)                                        && "Player entity missing: Transform");
-    assert(ecs_datenbank.shader_key.has(entity)                                        && "Player entity missing: Shader");
-    assert(ecs_datenbank.rigidbodies.has(entity)                                       && "Player entity missing: Rigidbody");
-    assert(ecs_datenbank.colliders.has(entity)                                         && "Player entity missing: Collider");
+Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase &world) :world(ecs_datenbank), playerEntity(entity){
+    assert(ecs_datenbank.transforms.has(entity)  && "Player entity missing: Transform");
+    assert(ecs_datenbank.shader_key.has(entity)  && "Player entity missing: Shader");
+    assert(ecs_datenbank.rigidbodies.has(entity) && "Player entity missing: Rigidbody");
+    assert(ecs_datenbank.colliders.has(entity)   && "Player entity missing: Collider");
 
     auto hook = std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera, world);
+    grabblinghookAbillity = hook.get();
+    abilities_.push_back(std::move(hook));
+
+    auto tp = std::make_unique<MiniTP>(playerEntity, ecs_datenbank);
+    miniTPAbillity = tp.get();
+    abilities_.push_back(std::move(tp));
+
+    auto dashAbility = std::make_unique<Dash>(playerEntity, ecs_datenbank);
+    dash = dashAbility.get();
+    abilities_.push_back(std::move(dashAbility));
+}
+
+Player::Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera) : world(ecs_datenbank), playerEntity(entity) {
+    assert(ecs_datenbank.transforms.has(entity)  && "Player entity missing: Transform");
+    assert(ecs_datenbank.shader_key.has(entity)  && "Player entity missing: Shader");
+    assert(ecs_datenbank.rigidbodies.has(entity) && "Player entity missing: Rigidbody");
+    assert(ecs_datenbank.colliders.has(entity)   && "Player entity missing: Collider");
+
+    auto hook = std::make_unique<GrapplingHook>(playerEntity, tagetEntiy, ecs_datenbank, camera);
     grabblinghookAbillity = hook.get();
     abilities_.push_back(std::move(hook));
 

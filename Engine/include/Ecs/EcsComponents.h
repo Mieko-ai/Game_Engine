@@ -111,6 +111,12 @@ namespace ecs {
         TextureHandle handle;
     };
 
+    struct MultiTextureComponent {
+        TextureHandle handles[32]   = {};
+        int           baseLayers[32] = {};
+        int           count          = 0;
+    };
+
 
 
 

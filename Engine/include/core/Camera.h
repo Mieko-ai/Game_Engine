@@ -9,6 +9,7 @@
 
 #include "ecs/EcsDatenbank.h"
 #include "Resources/InputManager.h"
+#include "core/SnapshotBuilder.h"
 
 
 // Defines several possible options for camera movement. Used as abstraction to stay away from window-system specific input methods
@@ -115,12 +116,34 @@ public:
 
 
     void update(float delta_time, InputManager &input_manager, ecs::EcsDatenbank &world) {
+
+        viewMatrixSnapshot.buildSnapshot(GetViewMatrix());
+
         if (!isMovable) return;
         if (followEntity != nullptr) {
             updateFollowTarget(delta_time, world.transforms.get(*followEntity).position);
         } else {
             updateFreeMove(delta_time, input_manager);
         }
+    }
+// 11.06.2026 Eine Neue Ära beginnt
+    // jetzt auch im 3D modus
+    Camera& operator=(Camera&& other) noexcept {
+        Position        = other.Position;
+        Front           = other.Front;
+        Up              = other.Up;
+        Right           = other.Right;
+        WorldUp         = other.WorldUp;
+        Yaw             = other.Yaw;
+        Pitch           = other.Pitch;
+        MovementSpeed   = other.MovementSpeed;
+        MouseSensitivity= other.MouseSensitivity;
+        Zoom            = other.Zoom;
+        isMovable       = other.isMovable;
+        followEntity    = other.followEntity;
+        offset          = other.offset;
+        // viewMatrixSnapshot beginnt frisch — kein Transfer nötig
+        return *this;
     }
 
     void setMovable(bool movable) {
@@ -130,6 +153,12 @@ public:
     void setFollowEntity(Entity *entity) {
         followEntity = entity;
     }
+
+
+    glm::mat4  GetViewMatrixFromSnapshot() {
+        return viewMatrixSnapshot.getSnapshot();
+    }
+
 
 private:
     // calculates the front vector from the Camera's (updated) Euler Angles
@@ -194,10 +223,16 @@ private:
                     -rightStickY * lookSensitivity * delta_time
                 );
             }
+        } else {
+            glm::vec2 mouseDelta = input_manager.getMouseDelta();
+            if (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f) {
+                ProcessMouseMovement(mouseDelta.x, -mouseDelta.y);
+            }
         }
     }
 
     bool isMovable = true;
+    SnapshotBuilder<glm::mat4> viewMatrixSnapshot;
 };
 
 

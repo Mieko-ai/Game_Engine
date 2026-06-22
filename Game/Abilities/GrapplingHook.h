@@ -26,7 +26,7 @@ public:
 
 
     GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera,
-                  WorldBase_old &world);
+                  WorldBase &world);
 
     void hitTarget(glm::vec3 pullDirection);
 

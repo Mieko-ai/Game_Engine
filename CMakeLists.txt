@@ -13,8 +13,6 @@ set(CMAKE_UNITY_BUILD ON)
 # =========================================================
 
 
-
-
 # -------- GLAD --------
 add_library(glad
         lib/glad/src/glad.c
@@ -120,11 +118,10 @@ add_library(GameEngine
         Engine/src/core/GameLoop.cpp
         Engine/src/core/Engine_Game.cpp
 
-
-        # ECS
-        Engine/src/Resources/CreateEntity.cpp
+        # ECS / Loading
+        Engine_/loading/CreateEntity.cpp
+        Engine_/loading/EntityLoader.cpp
         Engine/src/Ecs/EcsDatenbank.cpp
-        Engine/src/Ecs/EntityLoader.cpp
         Engine/src/Ecs/EntityManager.cpp
         Engine/src/Ecs/HealthSparseSet.cpp
         Engine/src/Behavior/BehaviorSystem.cpp
@@ -139,9 +136,10 @@ add_library(GameEngine
         Engine/src/Resources/MeshLibrary.cpp
         Engine/src/Resources/ShaderLibary.cpp
         Engine/src/Resources/TextureManager.cpp
-        Engine/include/Resources/EntityRessourceLoader/ResourceLoader.cpp
-        Engine/include/Resources/EntityRessourceLoader/Utility.cpp
-        Engine/include/Resources/EntityRessourceLoader/Parsers.cpp
+        Engine_/resources/ResourceLoader.cpp
+        Engine_/resources/JsonEntityLoader.cpp
+        Engine_/resources/Utility.cpp
+        Engine_/resources/Parsers.cpp
 
         # Audio
         Engine/src/Resources/audio/audio.cpp
@@ -151,6 +149,9 @@ add_library(GameEngine
 
         # World
         Engine_/world/Chunk.cpp
+        Engine_/world/ChunkMesher.cpp
+        Engine_/world/ChunkManager.cpp
+        Engine/src/world/WorldBase_old.cpp
     #    Engine/src/world/WorldBase.cpp
         Engine/src/Shader/lightShader.cpp
         Engine/src/Shader/lightShader.h
@@ -165,6 +166,10 @@ add_library(GameEngine
         Engine_/world/WorldBase.h
         Engine_/ecs/ecs_gravity.cpp
         Engine_/ecs/ecs_gravity.h
+        Engine_/render/renderSnapshot.h
+        Engine_/ecs/PlayerEventSystem.h
+        Engine_/world/BlockLib.cpp
+        Engine_/world/BlockLib.h
 )
 
 target_include_directories(GameEngine
@@ -187,6 +192,10 @@ target_precompile_headers(GameEngine PRIVATE
 
         #flecs
         <flecs.h>
+)
+
+target_compile_definitions(GameEngine PUBLIC
+        $<$<CONFIG:Debug>:DEBUG_BUILD>
 )
 
 target_link_libraries(GameEngine

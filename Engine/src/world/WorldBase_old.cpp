@@ -1,7 +1,7 @@
 //
 // Created by Konstantin on 03.09.2025.
 //
-#include "world/WorldBase.h"
+#include "world/WorldBase_old.h"
 #include "../../../Engine_/world/Chunk.h"
 #include <functional>
 #include <iostream>
@@ -103,7 +103,7 @@ void WorldBase_old::setUpWorld() {
 }
 
 void WorldBase_old::startUpdateLoop() {
-    updateLoop = std::make_unique<GameLoop>(this);
+   // updateLoop = std::make_unique<GameLoop>(this);
     updateLoop->start();
 }
 
@@ -276,7 +276,7 @@ void addColliderGeometryToDebugVisualization(LineVerticesSnapshotContent &hit_bo
     }
 }
 
-void WorldBase_old::uploadHitBoxenInLineVertices() {
+void WorldBase_old::uploadHitBoxenInLineVertices(){
     if (showHitboxes) {
         globalLineVerticesSnapshotContent.isShown = true;
         auto const colliderEntity = ecs_datenbank.colliders.entities();
@@ -332,7 +332,7 @@ void WorldBase_old::update(float deltaTime) {
 
     lightShader.update(ecs_datenbank);
     renderSnapShot.buildSnapshot(stagingRenderSnapshot);
-    stagingRenderSnapshot.shaderBuckets.clear();
+   // stagingRenderSnapshot.shaderBuckets.clear();
 
     ImGUIManager::buildEcsSnapShotForDebugSystem(ecs_datenbank);
 }
@@ -628,8 +628,10 @@ void WorldBase_old::renderEntities() {
     glm::mat4 viewProj = projection * view;
 
 
-    for (const auto &[shaderId, meshBuckets]: snapshotForRender.shaderBuckets) {
-        if (shaderId == ShaderType::NONE) {
+  //  for (const auto &[shaderId, meshBuckets]: snapshotForRender.shaderBuckets) {
+   /*
+    {
+    if (shaderId == ShaderType::NONE) {
             continue;
         }
         Shader shader = ShaderLibrary::get(shaderId);
@@ -675,6 +677,7 @@ void WorldBase_old::renderEntities() {
             }
         }
     }
+    */
 }
 
 
@@ -775,7 +778,7 @@ glm::vec2 WorldBase_old::getEntityScreenPosition(Entity entity) {
 
 void WorldBase_old::addEntitiesToRenderSnapshot(EcsDatenbank &world, double deltaTime) {
     RenderSnapshot &writeSnapshot = stagingRenderSnapshot;
-    writeSnapshot.deltaTime = deltaTime;
+ //   writeSnapshot.deltaTime = deltaTime;
 
     for (Entity entityId = 0; entityId < world.entityManager.maxEntityId(); ++entityId) {
         if (!world.entityManager.isAlive(entityId)) continue;
@@ -838,11 +841,11 @@ void WorldBase_old::insertIntoBucket(
     int textureId,
     const Instance3D &instanceData
 ) {
-    auto &shaderBucket = snapshot.shaderBuckets[shaderId];
-    auto &meshBucket = shaderBucket[meshId];
-    auto &textureBucket = meshBucket[textureId];
+  //  auto &shaderBucket = snapshot.shaderBuckets[shaderId];
+ //   auto &meshBucket = shaderBucket[meshId];
+  //  auto &textureBucket = meshBucket[textureId];
 
-    textureBucket.instances.push_back(instanceData);
+//    textureBucket.instances.push_back(instanceData);
 }
 
 EcsDatenbank &WorldBase_old::get_EcsDatenbank() {

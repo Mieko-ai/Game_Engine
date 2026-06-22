@@ -19,23 +19,23 @@ void CreateEntity::loadScene(std::string szene_file) {
     Loaderloop::enqueue_request(req);
 }
 
-void CreateEntity::loadEntity_Option(Entity entity, ::std::string option_sheet, glm::vec3 positiion) {
+void CreateEntity::loadEntity_withStyleTag(Entity entity, std::string style_tag, glm::vec3 positiion) {
 
     LoadRequest req;
 
     req.entityId = entity;
-    req.optionSheet_File = option_sheet;
+    req.style_tag = style_tag;
     req.pos = positiion;
 
     Loaderloop::enqueue_request(req);
 
 }
 
-void CreateEntity::loadEntity_Option(Entity entity, ::std::string option_sheet) {
+void CreateEntity::loadEntity_withStyleTag(Entity entity, std::string style_tag) {
     LoadRequest req;
 
     req.entityId = entity;
-    req.optionSheet_File = option_sheet;
+    req.style_tag = style_tag;
 
     Loaderloop::enqueue_request(req);
 }

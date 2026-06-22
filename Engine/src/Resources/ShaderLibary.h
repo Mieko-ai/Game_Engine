@@ -17,7 +17,8 @@ enum class ShaderType {
     LINES_SHADER,
     ROPE_SHADER,
     LIGHT_SHADER,
-    COLOUR_SHADER
+    COLOUR_SHADER,
+    CHUNK_SHADER
 };
 
 struct ShaderResEntry {
@@ -57,6 +58,11 @@ static std::vector<ShaderResEntry> SHADER_PATH_TABLE{
             ShaderType::COLOUR_SHADER,
             "assets/shaders/vertex_shader_light.glsl",
             "assets/shaders/fragment_shader_light_colour.glsl"
+        },
+        {
+            ShaderType::CHUNK_SHADER,
+            "assets/shaders/chunk_vert.glsl",
+            "assets/shaders/chunk_frag.glsl"
         }
     }
 };

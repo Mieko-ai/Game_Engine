@@ -161,7 +161,7 @@ void updatePatrol(Entity entity, PatrolBehavior &behavior, EcsDatenbank &ecs, fl
     if (shoot_projektiles.empty()) {
         for (int i = 0; i < behavior.shootProjectileCount; i++) {
             Entity proj_entity = ecs.entityManager.createEntity();
-            CreateEntity::loadEntity_Option(proj_entity, "assets/objekte/patrol_projectile.option");
+            CreateEntity::loadEntity_withStyleTag(proj_entity, "assets/objekte/patrol_projectile.option");
             addChild(entity, proj_entity);
         }
     }
@@ -431,7 +431,7 @@ void updateChase(Entity entity, ChaseBehavior &behavior, EcsDatenbank &ecs, floa
             if (shoot_projektiles.empty()) {
                 for (int i = 0; i < behavior.shootProjectileCount; i++) {
                     Entity proj_entity = ecs.entityManager.createEntity();
-                    CreateEntity::loadEntity_Option(proj_entity, "assets/objekte/shoot_projectile.option");
+                    CreateEntity::loadEntity_withStyleTag(proj_entity, "assets/objekte/shoot_projectile.option");
 
                     addChild(entity, proj_entity);
                 }

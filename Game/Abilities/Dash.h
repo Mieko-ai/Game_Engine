@@ -24,7 +24,7 @@ public:
 
 private:
     Entity *player;
-    EcsDatenbank *ecs_datenbank_;
+    ecs::EcsDatenbank *ecs_datenbank_;
 
     SimpleTimer accelerationTime;
     SimpleTimer reactiveTimer;

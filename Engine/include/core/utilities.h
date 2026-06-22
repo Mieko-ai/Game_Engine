@@ -7,20 +7,19 @@
 #include "world/WorldBase.h"
 
 namespace Update {
-    void addInstance(
+    inline void addInstance(
         RenderSnapshot& snapshot,
         ShaderType shaderId,
         MeshID meshId,
         int textureId,
-        const std::optional<Instance3D>& (instanceData) = std::nullopt   // const-Referenz statt non-const
+        const std::optional<Instance3D>& instanceData = std::nullopt
     ) {
-        auto& bucket = snapshot.shaderBuckets[shaderId][meshId][textureId];
-
-        if (instanceData.has_value()) {  // oder einfach: if (instanceData)
-            bucket.instances.push_back(instanceData.value());  // .value() extrahiert den Wert
-            // ODER:
-            // bucket.instances.push_back(*instanceData);  // Dereferenzierung
+        int offset = snapshot.instanceCount();
+        Instance3D& inst = snapshot.addInstance();
+        if (instanceData.has_value()) {
+            inst = instanceData.value();
         }
+        snapshot.addBatch(shaderId, meshId, static_cast<TextureHandle>(textureId), 0, offset, 1);
     }
 }
 

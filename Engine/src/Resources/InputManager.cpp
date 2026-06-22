@@ -18,6 +18,15 @@ void InputManager::pollFromMainThread() {
     }
     pollGamepad(native); // GLFW-Gamepad-Calls nur hier
 
+    double mx, my;
+    glfwGetCursorPos(native, &mx, &my);
+    if (mouseFirstFrame) {
+        mousePos = glm::vec2(mx, my);
+        mouseFirstFrame = false;
+    }
+    mouseDeltaRaw += glm::vec2(mx - mousePos.x, my - mousePos.y);
+    mousePos = glm::vec2(mx, my);
+
     // F11 hier auf Main-Thread auswerten (glfwSetWindowMonitor muss Main-Thread sein)
     bool f11Now = keyDownRaw[GLFW_KEY_F11];
     if (f11Now && !f11PrevRaw) {
@@ -48,6 +57,8 @@ void InputManager::processInput() {
     triggerRightForUpdate = triggerRightTriggered;
     triggerLeftTriggered  = false;
     triggerRightTriggered = false;
+    mouseDelta = mouseDeltaRaw;
+    mouseDeltaRaw = glm::vec2(0.0f);
     checkConnected();
 }
 
@@ -363,4 +374,8 @@ bool InputManager::inputJumpRelease() {
                || isKeyReleased(static_cast<int>(KeyBord::JUMP));
     }
     return isKeyReleased(static_cast<int>(KeyBord::JUMP));
+}
+
+glm::vec2 InputManager::getMouseDelta() const {
+    return mouseDelta;
 }

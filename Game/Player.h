@@ -18,7 +18,8 @@
 
 class Player {
 public:
-    Player(EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase_old &world);
+    Player(ecs::EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera, WorldBase &world);
+    Player(ecs::EcsDatenbank &ecs_datenbank, Entity entity, Camera &camera);
 
 
 

@@ -10,12 +10,14 @@ layout(location = 3) in vec3 inScale;         // Nicht-uniforme Skalierung
 // Quaternion (x,y,z,w). W = real/skalare Komponente.
 layout(location = 4) in vec4 inRotationQuat;
 layout(location = 5) in vec4 inTint;          // RGBA (premultiplied empfohlen)
-layout(location = 6) in int  inLayer;         // Layer-Index für sampler2DArray
+layout(location = 6) in int  inLayer;         // Layer-Index für sampler2DArray (Instanz-Fallback)
+layout(location = 7) in int  inSlot;          // Texture-Slot pro Vertex (-1 = Instanz-Layer nutzen)
 
 // --- VS->FS ---
 out vec2 vUV;
 out vec4 vTint;
 flat out int vLayer;
+flat out int vFaceSlot;
 
 // --- Uniforms ---
 uniform mat4 uViewProj;
@@ -47,7 +49,8 @@ void main()
 
     gl_Position = uViewProj * vec4(worldPos, 1.0);
 
-    vUV    = inLocalUV;
-    vTint  = inTint;
-    vLayer = inLayer;
+    vUV       = inLocalUV;
+    vTint     = inTint;
+    vLayer    = inLayer;
+    vFaceSlot = inSlot;
 }

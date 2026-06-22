@@ -1,28 +1,28 @@
 #version 330 core
 
-uniform sampler2DArray uTexArray; // Texture-Array an TEXTURE0 binden
-uniform bool uUseTexture;         // Host schaltet Texturpfad an/aus
+uniform sampler2DArray uTexArray;   // Texture-Array an TEXTURE0 binden
+uniform bool           uUseTexture; // Host schaltet Texturpfad an/aus
+uniform int            uLayerMap[32]; // Slot → absoluter Layer (für Multi-Material-Meshes)
 
 in vec2 vUV;
-in vec4 vTint;                    // per-Instance Tint (RGBA)
-flat in int vLayer;               // Layer-Index für uTexArray
+in vec4 vTint;          // per-Instance Tint (RGBA)
+flat in int vLayer;     // Instanz-Layer (Fallback)
+flat in int vFaceSlot;  // Vertex-Slot (-1 = Fallback auf vLayer)
 
 out vec4 FragColor;
 
 void main()
 {
-    // Start: Base * Tint (beides kann 1,1,1,1 sein – dann neutral)
     vec4 finalColor = vTint;
 
     if (uUseTexture) {
-        // WICHTIG: Für Array immer vec3(vUV, vLayer)!
-        vec4 texColor = texture(uTexArray, vec3(vUV, vLayer));
-        finalColor *= texColor; // Multipliziert Textur ein (Tint wirkt weiter)
+        int realLayer = (vFaceSlot >= 0) ? uLayerMap[vFaceSlot] : vLayer;
+        vec4 texColor = texture(uTexArray, vec3(vUV, realLayer));
+        finalColor *= texColor;
     }
 
-    // Optional: frühes Verwerfen
     if (finalColor.a <= 0.0)
-    discard;
+        discard;
 
     FragColor = finalColor;
 }

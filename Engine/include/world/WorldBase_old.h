@@ -14,6 +14,7 @@
 
 #include "ecs/EcsDatenbank.h"
 #include "Ecs/EntityManager.h"
+#include "render/renderSnapshot.h"
 
 #include "Resources/InputManager.h"
 #include "Resources/ShaderLibary.h"
@@ -39,7 +40,7 @@ using TextureBuckets = std::unordered_map<TextureHandle, InstanceBucket>;
 using MeshBuckets = std::unordered_map<MeshID, TextureBuckets>;
 using ShaderBuckets = std::unordered_map<ShaderType, MeshBuckets>;
 
-struct RenderSnapshot {
+struct RenderSnapshot2 {
     ShaderBuckets shaderBuckets;
     double deltaTime = 0;
 };

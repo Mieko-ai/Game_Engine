@@ -4,7 +4,8 @@
 
 #ifndef GAME_ENVIROMENT_ABILITIES_H
 #define GAME_ENVIROMENT_ABILITIES_H
-#include "world/WorldBase"
+#include "render/renderSnapshot.h"
+#include "world/WorldBase.h"
 
 
 class Abilities {
