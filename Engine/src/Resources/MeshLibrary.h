@@ -87,8 +87,19 @@ struct ChunkMeshUploadRequest {
     int chunkX   = 0;
     int chunkZ   = 0;
     int lodLevel = 0;
+    int minY     = 0;   // tight vertical bounds for frustum-cull AABB
+    int maxY     = 0;
     std::vector<uint32_t> vertices;
     std::vector<uint32_t> indices;
+    // Transparent-Strom (Render-Layer TRANSPARENT, Pass T) — paralleler Mesh-Strom
+    // desselben Chunks; nur der RegionMeshStore-Pfad zeichnet ihn.
+    std::vector<uint32_t> verticesT;
+    std::vector<uint32_t> indicesT;
+    int minYT = 0;
+    int maxYT = 0;
+    // Fern-Region (Phase 3): Mesh gehört der ganzen 8×8-Region (MDI-Pool);
+    // chunkX/chunkZ = Region-Eck-Chunk. Nur im RegionMeshStore-Pfad benutzt.
+    bool regionTile = false;
 };
 
 struct ChunkGpuMesh {
@@ -100,6 +111,8 @@ struct ChunkGpuMesh {
     int      chunkX     = 0;
     int      chunkZ     = 0;
     int      lodLevel   = -1;
+    int      minY       = 0;    // tight vertical bounds for frustum-cull AABB
+    int      maxY       = 0;
     bool     valid      = false;
 };
 
@@ -145,9 +158,12 @@ public:
 
     static void handleMeshLoadRequest();
 
-    // Chunk mesh GPU path (render thread only)
+    // Chunk mesh GPU path (render thread only).
+    // maxBytes = Per-Frame-Upload-Budget (0 = unbegrenzt); bei knappem Budget werden
+    // kameranahe Chunks (Chebyshev zu camCX/camCZ) zuerst hochgeladen, der Rest
+    // bleibt bis zum nächsten Frame in der Pending-Liste.
     static void enqueueChunkMeshUpload(ChunkMeshUploadRequest req);
-    static void handleChunkMeshUploads();
+    static void handleChunkMeshUploads(size_t maxBytes = 0, int camCX = 0, int camCZ = 0);
     static ChunkGpuMesh* getChunkMesh(int cx, int cz);
     static void releaseChunkMesh(int cx, int cz);
     static const std::unordered_map<int64_t, ChunkGpuMesh>& getChunkMeshMap();
@@ -172,6 +188,8 @@ private:
     static ThreadSafeQueue<loadMeshRequest>          meshLoadRequestQueue;
     static ThreadSafeQueue<ChunkMeshUploadRequest>   chunkUploadQueue_;
     static std::unordered_map<int64_t, ChunkGpuMesh> chunkMeshes_;
+    // Über das Frame-Budget hinaus wartende Uploads (render thread only).
+    static std::vector<ChunkMeshUploadRequest>       pendingChunkUploads_;
 
     static int64_t chunkKey(int cx, int cz) {
         return (static_cast<int64_t>(cx) << 32) | static_cast<uint32_t>(cz);

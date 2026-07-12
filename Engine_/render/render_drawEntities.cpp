@@ -8,13 +8,23 @@
 #include "Resources/MeshLibrary.h"
 #include "Resources/ShaderLibary.h"
 #include "Resources/TextureManager.h"
+#include "render/RenderRebase.h"
+#include "render/DrawStats.h"
 
 namespace render {
 
 
-void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const Window& window)
+void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const Window& window,
+                               const FogParams& fog)
 {
-    const glm::mat4 viewProj = window.getProjektion() * camera.GetViewMatrixFromSnapshot();
+    // Camera-relative "floating origin" (see RenderRebase.h): fold +rebase into the view
+    // matrix and subtract rebase from each instance's world position below, so distant
+    // entities keep float32 precision and stay aligned with the terrain (drawn in the
+    // same relative space). Derived from the same snapshot view → same origin as chunks.
+    const glm::mat4 view     = camera.GetViewMatrixFromSnapshot();
+    const glm::vec3 camPos   = glm::vec3(glm::inverse(view)[3]);
+    const glm::vec3 rebase   = renderRebase::originFor(camPos);
+    const glm::mat4 viewProj = window.getProjektion() * glm::translate(view, rebase);
 
     ShaderType           activeShader = ShaderType::NONE;
     std::optional<Shader> shader;
@@ -37,6 +47,13 @@ void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const
             glUniform1i(glGetUniformLocation(shader->ID, "uTexArray"), 0);
             shader->setMat4("uViewProj", viewProj);
             shader->setVec3("outlineColorIN", {1.0f, 1.0f, 1.0f});
+
+            // Fog wie im Chunk-Pass (rebase-relative Kameraposition); Shader ohne
+            // diese Uniforms ignorieren die Setter (Location -1).
+            shader->setVec3("uCamPosRel", camPos - rebase);
+            shader->setVec3("uFogColor", fog.color);
+            shader->setFloat("uFogStart", fog.start);
+            shader->setFloat("uFogEnd", fog.end);
 
             activeShader = shaderId;
             activeMesh   = nullptr;
@@ -61,10 +78,22 @@ void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const
             glUniform1iv(loc, snap.batchLayerMapCounts()[i], &snap.batchLayerMaps()[i * 32]);
         }
 
+        // Rebase instance world positions to the camera-relative origin so they match
+        // the terrain and don't jitter far from the world origin. Copy the batch into a
+        // reused scratch buffer (snapshot data is const) and shift worldPos by -rebase.
+        const int          cnt = snap.batchCounts()[i];
+        const Instance3D*  src = snap.instances() + snap.batchOffsets()[i];
+        rebaseScratch_.assign(src, src + cnt);
+        for (Instance3D& inst : rebaseScratch_) {
+            inst.worldPosX -= rebase.x;
+            inst.worldPosY -= rebase.y;
+            inst.worldPosZ -= rebase.z;
+        }
+
         uploadAndDraw(
             mesh->vboInstances,
-            snap.instances() + snap.batchOffsets()[i],
-            snap.batchCounts()[i],
+            rebaseScratch_.data(),
+            cnt,
             mesh->indexCount);
     }
 }
@@ -85,6 +114,7 @@ void render_drawEntities::uploadInstances(GLuint vbo, const Instance3D* data, in
 
 void render_drawEntities::uploadAndDraw(GLuint vboInstances, const Instance3D* data, int count, int indexCount)
 {
+    ++drawstats::drawCalls;
     if (count == 0) {
         glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_SHORT, nullptr);
         return;

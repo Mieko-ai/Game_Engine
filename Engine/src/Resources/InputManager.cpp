@@ -379,3 +379,10 @@ bool InputManager::inputJumpRelease() {
 glm::vec2 InputManager::getMouseDelta() const {
     return mouseDelta;
 }
+
+void InputManager::resetMouseDelta() {
+    std::lock_guard<std::mutex> lock(inputMutex);
+    mouseFirstFrame = true;
+    mouseDeltaRaw   = glm::vec2(0.0f);
+    mouseDelta      = glm::vec2(0.0f);
+}

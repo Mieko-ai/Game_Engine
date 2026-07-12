@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -20,6 +22,7 @@ std::mutex MeshLibrary::meshMutex;
 ThreadSafeQueue<loadMeshRequest>          MeshLibrary::meshLoadRequestQueue;
 ThreadSafeQueue<ChunkMeshUploadRequest>   MeshLibrary::chunkUploadQueue_;
 std::unordered_map<int64_t, ChunkGpuMesh> MeshLibrary::chunkMeshes_;
+std::vector<ChunkMeshUploadRequest>       MeshLibrary::pendingChunkUploads_;
 
 
 
@@ -363,11 +366,46 @@ void MeshLibrary::enqueueChunkMeshUpload(ChunkMeshUploadRequest req) {
     chunkUploadQueue_.push(std::move(req));
 }
 
-void MeshLibrary::handleChunkMeshUploads() {
-    std::vector<ChunkMeshUploadRequest> reqs;
-    chunkUploadQueue_.drain_into(reqs);
-    for (auto& req : reqs) {
+void MeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int camCZ) {
+    // Neue Ergebnisse in die persistente Pending-Liste übernehmen. Dedup per
+    // Chunk-Key — das neueste Mesh eines Chunks gewinnt, ältere sind obsolet
+    // (sonst würde derselbe Chunk mehrfach hochgeladen).
+    {
+        std::vector<ChunkMeshUploadRequest> reqs;
+        chunkUploadQueue_.drain_into(reqs);
+        for (auto& req : reqs) {
+            bool replaced = false;
+            for (auto& p : pendingChunkUploads_) {
+                if (p.chunkX == req.chunkX && p.chunkZ == req.chunkZ) {
+                    p = std::move(req);
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced) pendingChunkUploads_.push_back(std::move(req));
+        }
+    }
+    if (pendingChunkUploads_.empty()) return;
+
+    // Nah vor fern: bei knappem Budget zuerst die Chunks um die Kamera
+    // (priorisiert damit automatisch auch Edits in Spielernähe).
+    auto cheb = [camCX, camCZ](const ChunkMeshUploadRequest& r) {
+        return std::max(std::abs(r.chunkX - camCX), std::abs(r.chunkZ - camCZ));
+    };
+    std::sort(pendingChunkUploads_.begin(), pendingChunkUploads_.end(),
+              [&cheb](const ChunkMeshUploadRequest& a, const ChunkMeshUploadRequest& b) {
+                  return cheb(a) < cheb(b);
+              });
+
+    // Byte-Budget pro Frame gegen Upload-Spikes. Immer mindestens 1 Upload,
+    // damit ein einzelnes Mesh über dem Budget nicht dauerhaft verhungert.
+    size_t bytesUploaded = 0;
+    size_t done = 0;
+    for (; done < pendingChunkUploads_.size(); ++done) {
+        if (maxBytes > 0 && done > 0 && bytesUploaded >= maxBytes) break;
+        auto& req = pendingChunkUploads_[done];
         if (req.vertices.empty()) continue;
+        bytesUploaded += (req.vertices.size() + req.indices.size()) * sizeof(uint32_t);
 
         int64_t k = chunkKey(req.chunkX, req.chunkZ);
 
@@ -383,6 +421,8 @@ void MeshLibrary::handleChunkMeshUploads() {
         mesh.chunkX      = req.chunkX;
         mesh.chunkZ      = req.chunkZ;
         mesh.lodLevel    = req.lodLevel;
+        mesh.minY        = req.minY;
+        mesh.maxY        = req.maxY;
         mesh.indexCount  = static_cast<int>(req.indices.size());
         mesh.vertexCount = static_cast<int>(req.vertices.size());
 
@@ -405,6 +445,10 @@ void MeshLibrary::handleChunkMeshUploads() {
         mesh.valid = true;
         chunkMeshes_[k] = mesh;
     }
+
+    // Hochgeladene Einträge entfernen; der Rest wartet aufs nächste Frame.
+    pendingChunkUploads_.erase(pendingChunkUploads_.begin(),
+                               pendingChunkUploads_.begin() + static_cast<std::ptrdiff_t>(done));
 }
 
 ChunkGpuMesh* MeshLibrary::getChunkMesh(int cx, int cz) {

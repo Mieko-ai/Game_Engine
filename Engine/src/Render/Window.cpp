@@ -24,8 +24,8 @@ bool Window::init() {
         return false;
     }
 
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
     window = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
@@ -89,7 +89,7 @@ glm::mat4 Window::getProjektion() const {
         return glm::mat4(1.0f);
     }
 
-    return glm::perspective(glm::radians(45.0f), (float)width/(float)height, 0.1f, 110.0f);
+    return glm::perspective(glm::radians(45.0f), (float)width/(float)height, 0.1f, farPlane_);
 }
 
 // Statische Variante: nimmt direkt das GLFWwindow

@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 
 #include <string>
+#include <unordered_map>
 
 class Shader
 {
@@ -25,6 +26,8 @@ public:
 
     void setVec3(const std::string &name, const glm::vec3 &value) const;
     void setVec3(const std::string &name, float x, float y, float z) const;
+    // Upload a contiguous vec3 array in a single glUniform3fv call.
+    void setVec3Array(const std::string &name, int count, const glm::vec3 *values) const;
 
     void setVec4(const std::string &name, const glm::vec4 &value) const;
     void setVec4(const std::string &name, float x, float y, float z, float w) const;
@@ -35,6 +38,12 @@ public:
 
 private:
     void checkCompileErrors(GLuint shader, std::string type);
+
+    // Uniform-location cache: glGetUniformLocation is a by-name hash lookup in the
+    // driver; calling it for every setter every frame is a real CPU cost in the chunk
+    // pass. Cache locations per program (mutable so const setters can fill it).
+    mutable std::unordered_map<std::string, GLint> locCache_;
+    GLint loc(const std::string& name) const;
 };
 
 #endif

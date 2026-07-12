@@ -14,7 +14,7 @@ int Chunk::getBlock(int x, int y, int z) const {
 }
 
 void Chunk::setBlock(int x, int y, int z, int blockId) {
-    blocks[index(x, y, z)] = blockId;
+    blocks[index(x, y, z)] = static_cast<BlockId>(blockId);
 }
 
 int Chunk::index(int x, int y, int z) const {
@@ -29,6 +29,6 @@ void Chunk::loadFromTags(const std::vector<std::string>& blockTags, BlockLib& bl
     assert(blockTags.size() == blocks.size());
     for (std::size_t i = 0; i < blockTags.size(); ++i) {
         if (!blockTags[i].empty() && blockTags[i] != "air")
-            blocks[i] = blockLib.getBlock(blockTags[i]);
+            blocks[i] = static_cast<BlockId>(blockLib.getBlock(blockTags[i]));
     }
 }

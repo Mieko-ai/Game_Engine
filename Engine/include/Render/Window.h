@@ -23,6 +23,11 @@ public:
 
     glm::mat4 getProjektion() const;
 
+    // Far plane (Render Distance). Wird z.B. von WorldBase aus der Chunk-
+    // Render-Distance gesetzt, damit entfernte Chunks nicht weggeclippt werden.
+    void  setFarPlane(float f) { farPlane_ = f; }
+    float getFarPlane() const  { return farPlane_; }
+
 
     // Vollbild umschalten
     void setFullscreen(bool enable);
@@ -42,6 +47,8 @@ private:
     bool fullscreen = false;
     int prevX = 0, prevY = 0;
     int prevW = 0, prevH = 0;
+
+    float farPlane_ = 110.0f;
 
 
     // Wird als Callback registriert

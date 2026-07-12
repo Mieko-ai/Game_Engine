@@ -53,6 +53,15 @@ target_include_directories(miniaudio PUBLIC
         lib/audio
 )
 
+#----------fastnoise--------------
+add_library(fastNoise STATIC
+        lib/fastNoiseLight/FastNoise_impl.cpp
+)
+target_include_directories(fastNoise PUBLIC
+        lib/fastNoiseLight
+)
+
+
 # -------- ImGui --------
 set(IMGUI_DIR lib/ImGUI/imgui-master)
 
@@ -82,7 +91,8 @@ set_target_properties(imgui PROPERTIES UNITY_BUILD OFF)
 
 # -------- FFmpeg --------
 set(FFMPEG_DIR "${CMAKE_SOURCE_DIR}/lib/ffmpeg")
-add_library(ffmpeg INTERFACE)
+add_library(ffmpeg INTERFACE
+        lib/fastNoiseLight/FastNoiseLite.h)
 
 target_include_directories(ffmpeg INTERFACE
         ${FFMPEG_DIR}/include
@@ -162,6 +172,13 @@ add_library(GameEngine
         Engine_/ecs/ecs_rendersnapshot.h
         Engine_/render/render_drawEntities.cpp
         Engine_/render/render_drawEntities.h
+        Engine_/render/RegionMeshStore.cpp
+        Engine_/render/RegionMeshStore.h
+        Engine_/render/DrawStats.h
+        Engine_/render/FogParams.h
+        Engine_/render/Skybox.cpp
+        Engine_/render/Skybox.h
+        Engine_/render/SkyboxSource.h
         Engine_/world/WorldBase.cpp
         Engine_/world/WorldBase.h
         Engine_/ecs/ecs_gravity.cpp
@@ -210,6 +227,7 @@ target_link_libraries(GameEngine
         miniaudio
         opengl32
         flecs
+        fastNoise
 )
 
 # =========================================================

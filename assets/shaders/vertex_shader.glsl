@@ -18,9 +18,11 @@ out vec2 vUV;
 out vec4 vTint;
 flat out int vLayer;
 flat out int vFaceSlot;
+out vec3 vRelPos; // Fragmentposition relativ zur Kamera (Fog-Distanz)
 
 // --- Uniforms ---
 uniform mat4 uViewProj;
+uniform vec3 uCamPosRel; // Kameraposition im rebase-relativen Raum (für Fog)
 
 // Hilfsfunktion: Quaternion -> 3x3 Rotationsmatrix
 mat3 quatToMat3(vec4 q) {
@@ -53,4 +55,5 @@ void main()
     vTint     = inTint;
     vLayer    = inLayer;
     vFaceSlot = inSlot;
+    vRelPos   = worldPos - uCamPosRel;
 }

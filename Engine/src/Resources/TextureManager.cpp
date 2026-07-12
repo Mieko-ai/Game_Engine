@@ -260,6 +260,9 @@ int TextureManager::findOrCreateArray(int frameWidth,
 
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    // Entities: NEAREST (scharfer Pixel-Art-Look, kein Alpha-Bleeding an Kanten).
+    // Mipmaps werden in uploadFramesToArray trotzdem erzeugt — der Chunk-Pass bindet ein
+    // eigenes Sampler-Objekt (LINEAR_MIPMAP_LINEAR), das diesen Array-Filter überschreibt.
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 

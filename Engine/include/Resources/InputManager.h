@@ -66,6 +66,7 @@ public:
     glm::vec2 getLeftStickDirection() const;
     glm::vec2 getRightStickDirection() const;
     glm::vec2 getMouseDelta() const;
+    void resetMouseDelta(); // re-baseline mouse (call after toggling cursor mode)
 
     bool inputJumpHeld();
     bool inputJumpRelease();

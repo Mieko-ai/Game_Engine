@@ -39,3 +39,6 @@
 
 # debug information files
 *.dwo
+
+# Laufzeit-Statistik (WorldBase::manageRender schreibt sie ins Arbeitsverzeichnis)
+drawstats.log

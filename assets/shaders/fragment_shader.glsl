@@ -4,10 +4,15 @@ uniform sampler2DArray uTexArray;   // Texture-Array an TEXTURE0 binden
 uniform bool           uUseTexture; // Host schaltet Texturpfad an/aus
 uniform int            uLayerMap[32]; // Slot → absoluter Layer (für Multi-Material-Meshes)
 
+uniform vec3  uFogColor;
+uniform float uFogStart;
+uniform float uFogEnd;
+
 in vec2 vUV;
 in vec4 vTint;          // per-Instance Tint (RGBA)
 flat in int vLayer;     // Instanz-Layer (Fallback)
 flat in int vFaceSlot;  // Vertex-Slot (-1 = Fallback auf vLayer)
+in vec3 vRelPos;
 
 out vec4 FragColor;
 
@@ -23,6 +28,10 @@ void main()
 
     if (finalColor.a <= 0.0)
         discard;
+
+    // Distanz-Fog — gleiche Formel wie im Chunk-Pass, damit Entities identisch ausblenden.
+    float fog = clamp((length(vRelPos) - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
+    finalColor.rgb = mix(finalColor.rgb, uFogColor, fog);
 
     FragColor = finalColor;
 }

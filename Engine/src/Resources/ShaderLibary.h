@@ -18,7 +18,10 @@ enum class ShaderType {
     ROPE_SHADER,
     LIGHT_SHADER,
     COLOUR_SHADER,
-    CHUNK_SHADER
+    CHUNK_SHADER,
+    CHUNK_REGION_SHADER,
+    CHUNK_FARREGION_SHADER, // Fern-Region-Pool (MDI), Origin als Instanz-Attribut
+    SKYBOX_SHADER
 };
 
 struct ShaderResEntry {
@@ -63,6 +66,21 @@ static std::vector<ShaderResEntry> SHADER_PATH_TABLE{
             ShaderType::CHUNK_SHADER,
             "assets/shaders/chunk_vert.glsl",
             "assets/shaders/chunk_frag.glsl"
+        },
+        {
+            ShaderType::CHUNK_REGION_SHADER,
+            "assets/shaders/chunk_region_vert.glsl",
+            "assets/shaders/chunk_frag.glsl"
+        },
+        {
+            ShaderType::CHUNK_FARREGION_SHADER,
+            "assets/shaders/chunk_farregion_vert.glsl",
+            "assets/shaders/chunk_frag.glsl"
+        },
+        {
+            ShaderType::SKYBOX_SHADER,
+            "assets/shaders/skybox_vert.glsl",
+            "assets/shaders/skybox_frag.glsl"
         }
     }
 };
