@@ -216,89 +216,21 @@ void WorldBase::setTerrain(TerrainDensityFn fn) {
     };
 }
 
-// Dichte → Voxel (Nahband-Erzeuger der Density-Pyramide).
-// lattice = 1: exakter Pfad, ein fn-Call pro Voxel (Paritäts-Referenz).
-// lattice > 1: Dichte an Gitterpunkten (Abstand lattice, inkl. Abschlussebenen
-// x/z = CHUNK_SIZE und y = CHUNK_HEIGHT) samplen, pro Voxel trilinear in float
-// interpolieren, Schwellwert > 0 erst danach. Material: blockHint des nächsten
-// Gitterpunkts (IDs werden nie interpoliert); zusätzlich pro Spalte EIN
-// Exakt-Sample am obersten soliden Voxel für den autoritativen Top-Block —
-// reine Material-Korrektur, es wird nie gecarvt (Mesh bleibt wasserdicht).
-// Das Gitter ist chunk-aligned: die Abschlussebene x = 16 sampelt dieselben
-// Weltkoordinaten wie x = 0 des Nachbar-Chunks → keine Risse an Chunk-Grenzen.
+// Dünner Wrapper über densityFillBlocks (TerrainSource.h) — der Kern ist
+// Chunk-frei, damit die Loader-Worker die Generierung direkt ausführen können
+// (requestChunkGenerate). Dieser Wrapper läuft nur noch im Legacy-/Paritäts-
+// Pfad auf dem Update-Thread; die Umschaufel-Kosten sind dort egal.
 void WorldBase::fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn, int lattice) {
-    const int L     = std::max(1, lattice);
-    const int baseX = chunk.getChunkX() * CHUNK_SIZE;
-    const int baseZ = chunk.getChunkZ() * CHUNK_SIZE;
-
-    if (L == 1) {
-        for (int x = 0; x < CHUNK_SIZE; ++x)
-            for (int z = 0; z < CHUNK_SIZE; ++z)
-                for (int y = 0; y < CHUNK_HEIGHT; ++y) {
-                    const DensitySample s = fn(baseX + x, y, baseZ + z, 1);
-                    if (s.density > 0.f)
-                        chunk.setBlock(x, y, z, s.blockHint);
-                }
-        return;
-    }
-
-    const int PX = CHUNK_SIZE   / L + 1; // Gitterpunkte je XZ-Achse (inkl. Ebene 16)
-    const int PY = CHUNK_HEIGHT / L + 1; // inkl. Ebene 128 (der fn-Kontrakt erlaubt wy = CHUNK_HEIGHT)
-    std::vector<float>   dens(static_cast<size_t>(PX) * PX * PY);
-    std::vector<BlockId> hint(static_cast<size_t>(PX) * PX * PY);
-    auto gi = [PX](int ix, int iy, int iz) {
-        return (static_cast<size_t>(iy) * PX + iz) * PX + ix;
-    };
-    for (int iy = 0; iy < PY; ++iy)
-        for (int iz = 0; iz < PX; ++iz)
-            for (int ix = 0; ix < PX; ++ix) {
-                const DensitySample s = fn(baseX + ix * L, iy * L, baseZ + iz * L, L);
-                dens[gi(ix, iy, iz)] = s.density;
-                hint[gi(ix, iy, iz)] = s.blockHint;
+    std::vector<BlockId> blocks(
+        static_cast<size_t>(CHUNK_SIZE) * CHUNK_SIZE * CHUNK_HEIGHT, 0);
+    densityFillBlocks(blocks, chunk.getChunkX(), chunk.getChunkZ(), fn, lattice);
+    for (int y = 0; y < CHUNK_HEIGHT; ++y)
+        for (int z = 0; z < CHUNK_SIZE; ++z)
+            for (int x = 0; x < CHUNK_SIZE; ++x) {
+                const BlockId b = blocks[static_cast<size_t>(y) * CHUNK_SIZE * CHUNK_SIZE
+                                         + static_cast<size_t>(z) * CHUNK_SIZE + x];
+                if (b) chunk.setBlock(x, y, z, b);
             }
-
-    const float invL = 1.f / static_cast<float>(L);
-    for (int x = 0; x < CHUNK_SIZE; ++x) {
-        const int   ix = x / L;
-        const float fx = static_cast<float>(x - ix * L) * invL;
-        for (int z = 0; z < CHUNK_SIZE; ++z) {
-            const int   iz = z / L;
-            const float fz = static_cast<float>(z - iz * L) * invL;
-            int topY = -1;
-            for (int y = 0; y < CHUNK_HEIGHT; ++y) {
-                const int   iy = y / L;
-                const float fy = static_cast<float>(y - iy * L) * invL;
-                const float d000 = dens[gi(ix,     iy,     iz    )];
-                const float d100 = dens[gi(ix + 1, iy,     iz    )];
-                const float d001 = dens[gi(ix,     iy,     iz + 1)];
-                const float d101 = dens[gi(ix + 1, iy,     iz + 1)];
-                const float d010 = dens[gi(ix,     iy + 1, iz    )];
-                const float d110 = dens[gi(ix + 1, iy + 1, iz    )];
-                const float d011 = dens[gi(ix,     iy + 1, iz + 1)];
-                const float d111 = dens[gi(ix + 1, iy + 1, iz + 1)];
-                const float d0 = (d000 * (1.f - fx) + d100 * fx) * (1.f - fz)
-                               + (d001 * (1.f - fx) + d101 * fx) * fz;
-                const float d1 = (d010 * (1.f - fx) + d110 * fx) * (1.f - fz)
-                               + (d011 * (1.f - fx) + d111 * fx) * fz;
-                if (d0 * (1.f - fy) + d1 * fy <= 0.f) continue;
-                // Material vom nächsten Gitterpunkt; liefert der 0 (Luft-Sample
-                // knapp über der Oberfläche), auf die untere Zellecke ausweichen.
-                const int nx = std::min((x + L / 2) / L, PX - 1);
-                const int ny = std::min((y + L / 2) / L, PY - 1);
-                const int nz = std::min((z + L / 2) / L, PX - 1);
-                BlockId b = hint[gi(nx, ny, nz)];
-                if (!b) b = hint[gi(ix, iy, iz)];
-                if (!b) continue; // kein sinnvolles Material → Luft lassen
-                chunk.setBlock(x, y, z, b);
-                topY = y;
-            }
-            if (topY >= 0) {
-                const DensitySample s = fn(baseX + x, topY, baseZ + z, 1);
-                if (s.density > 0.f && s.blockHint != 0)
-                    chunk.setBlock(x, topY, z, s.blockHint);
-            }
-        }
-    }
 }
 
 void WorldBase::manageUpdate(float deltaTime) {
