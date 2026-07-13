@@ -512,11 +512,22 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
     std::vector<int>     tops(static_cast<size_t>(G) * G, 0);
     std::vector<BlockId> topBlk(static_cast<size_t>(G) * G, 0);
     std::vector<BlockId> sideBlk(static_cast<size_t>(G) * G, 0);
+    // Nur für Ring-Zellen: konservativ-NIEDRIGE Kantenschätzung (min der 2×2-
+    // Sub-Quadranten-Maxima, UNquantisiert). Nachbar-Tiles können eine andere
+    // Zellweite haben (lod6↔lod7-Ring, Region-Grenze): die eigene ceil(maxH/N)*N-
+    // Schätzung ÜBERschätzt dann deren Kante → Skirts endeten über der echten
+    // Oberfläche (durchsichtige Streifen). min-der-Sub-Maxima ist ≤ dem tatsächlich
+    // emittierten Top des Nachbarn für JEDE Nachbar-Zellweite; zu tiefe Skirts
+    // sind nur verdeckter Overdraw, nie Löcher.
+    std::vector<int> skirtFloor(static_cast<size_t>(G) * G, 0);
     auto idx = [G](int gx, int gz) { return static_cast<size_t>(gz + 1) * G + (gx + 1); };
 
     for (int gz = -1; gz <= C; ++gz) {
         for (int gx = -1; gx <= C; ++gx) {
+            const bool ring = (gx < 0 || gx >= C || gz < 0 || gz >= C);
             int maxH = 0;
+            int sub[4] = {0, 0, 0, 0}; // Spalten-Maxima je (N/2)×(N/2)-Quadrant
+            const int half = N / 2;    // N >= 2 für alle Fern-LODs
             BlockId tb = 0, sb = 0;
             const int wx0 = baseX + gx * N;
             const int wz0 = baseZ + gz * N;
@@ -524,6 +535,10 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
                 for (int dx = 0; dx < N; ++dx) {
                     const ColumnSample s = col(wx0 + dx, wz0 + dz);
                     if (s.height > maxH) { maxH = s.height; tb = s.top; sb = s.side; }
+                    if (ring) {
+                        int& q = sub[(dz >= half ? 2 : 0) + (dx >= half ? 1 : 0)];
+                        if (s.height > q) q = s.height;
+                    }
                 }
             }
             maxH = std::min(maxH, CH);
@@ -537,6 +552,9 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
             tops[idx(gx, gz)]    = maxH > 0 ? std::min(((maxH + N - 1) / N) * N, CH) : 0;
             topBlk[idx(gx, gz)]  = tb;
             sideBlk[idx(gx, gz)] = sb ? sb : tb;
+            if (ring)
+                skirtFloor[idx(gx, gz)] = !tb ? 0
+                    : std::min(std::min(std::min(sub[0], sub[1]), std::min(sub[2], sub[3])), CH);
         }
     }
 
@@ -549,20 +567,27 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
             const BlockId tb = topBlk[idx(gx, gz)];
             const BlockId sb = sideBlk[idx(gx, gz)];
 
+            // Nachbar-Top für Skirt-Entscheid + -Unterkante: Ring-Nachbarn liefern
+            // den konservativen skirtFloor (s. o.), Tile-interne das exakte tops.
+            auto nbT = [&](int ax, int az) {
+                return (ax < 0 || ax >= C || az < 0 || az >= C)
+                           ? skirtFloor[idx(ax, az)] : tops[idx(ax, az)];
+            };
+
             // Corner-Reihenfolgen wortgleich zu buildMerged (Winding CW von außen).
             emitQuad(out, x0,t,z0, x1,t,z0, x1,t,z1, x0,t,z1, FACE_PY,
                      safeTexId(lib, tb, FACE_PY));
 
-            int nT = tops[idx(gx + 1, gz)];
+            int nT = nbT(gx + 1, gz);
             if (nT < t) emitQuad(out, x1,nT,z0, x1,nT,z1, x1,t,z1, x1,t,z0, FACE_PX,
                                  safeTexId(lib, sb, FACE_PX));
-            nT = tops[idx(gx - 1, gz)];
+            nT = nbT(gx - 1, gz);
             if (nT < t) emitQuad(out, x0,nT,z1, x0,nT,z0, x0,t,z0, x0,t,z1, FACE_NX,
                                  safeTexId(lib, sb, FACE_NX));
-            nT = tops[idx(gx, gz + 1)];
+            nT = nbT(gx, gz + 1);
             if (nT < t) emitQuad(out, x1,nT,z1, x0,nT,z1, x0,t,z1, x1,t,z1, FACE_PZ,
                                  safeTexId(lib, sb, FACE_PZ));
-            nT = tops[idx(gx, gz - 1)];
+            nT = nbT(gx, gz - 1);
             if (nT < t) emitQuad(out, x0,nT,z0, x1,nT,z0, x1,t,z0, x0,t,z0, FACE_NZ,
                                  safeTexId(lib, sb, FACE_NZ));
         }
@@ -603,11 +628,19 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
     std::vector<int>     tops(static_cast<size_t>(G) * G, 0);
     std::vector<BlockId> topBlk(static_cast<size_t>(G) * G, 0);
     std::vector<BlockId> sideBlk(static_cast<size_t>(G) * G, 0);
+    // Ring-Zellen: konservativ-niedrige Kantenschätzung für Skirts — gleiche
+    // Begründung wie in buildFar (Nachbar kann feinere Zellweite haben, z. B.
+    // lod-6-Chunk-Tiles am Zonenrand; die eigene ceil-16-Schätzung überschätzt
+    // deren Kante → Skirt-Lücken).
+    std::vector<int> skirtFloor(static_cast<size_t>(G) * G, 0);
     auto idx = [G](int gx, int gz) { return static_cast<size_t>(gz + 1) * G + (gx + 1); };
 
     for (int gz = -1; gz <= RC; ++gz) {
         for (int gx = -1; gx <= RC; ++gx) {
+            const bool ring = (gx < 0 || gx >= RC || gz < 0 || gz >= RC);
             int maxH = 0;
+            int sub[4] = {0, 0, 0, 0}; // Spalten-Maxima je 8×8-Quadrant
+            constexpr int half = N / 2;
             BlockId tb = 0, sb = 0;
             const int wx0 = baseX + gx * N;
             const int wz0 = baseZ + gz * N;
@@ -615,6 +648,10 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
                 for (int dx = 0; dx < N; ++dx) {
                     const ColumnSample s = col(wx0 + dx, wz0 + dz);
                     if (s.height > maxH) { maxH = s.height; tb = s.top; sb = s.side; }
+                    if (ring) {
+                        int& q = sub[(dz >= half ? 2 : 0) + (dx >= half ? 1 : 0)];
+                        if (s.height > q) q = s.height;
+                    }
                 }
             }
             maxH = std::min(maxH, CH);
@@ -628,6 +665,9 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
             tops[idx(gx, gz)]    = maxH > 0 ? std::min(((maxH + N - 1) / N) * N, CH) : 0;
             topBlk[idx(gx, gz)]  = tb;
             sideBlk[idx(gx, gz)] = sb ? sb : tb;
+            if (ring)
+                skirtFloor[idx(gx, gz)] = !tb ? 0
+                    : std::min(std::min(std::min(sub[0], sub[1]), std::min(sub[2], sub[3])), CH);
         }
     }
 
@@ -641,21 +681,27 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
             const BlockId tb = topBlk[idx(gx, gz)];
             const BlockId sb = sideBlk[idx(gx, gz)];
 
+            // Ring-Nachbarn → skirtFloor, interne → exaktes tops (wie buildFar).
+            auto nbT = [&](int ax, int az) {
+                return (ax < 0 || ax >= RC || az < 0 || az >= RC)
+                           ? skirtFloor[idx(ax, az)] : tops[idx(ax, az)];
+            };
+
             // Corner-Reihenfolgen wortgleich zu buildFar (Winding bleibt unter
             // positiver Skalierung erhalten).
             emitQuad(out, x0,t,z0, x1,t,z0, x1,t,z1, x0,t,z1, FACE_PY,
                      safeTexId(lib, tb, FACE_PY));
 
-            int nT = tops[idx(gx + 1, gz)];
+            int nT = nbT(gx + 1, gz);
             if (nT < t) emitQuad(out, x1,nT,z0, x1,nT,z1, x1,t,z1, x1,t,z0, FACE_PX,
                                  safeTexId(lib, sb, FACE_PX));
-            nT = tops[idx(gx - 1, gz)];
+            nT = nbT(gx - 1, gz);
             if (nT < t) emitQuad(out, x0,nT,z1, x0,nT,z0, x0,t,z0, x0,t,z1, FACE_NX,
                                  safeTexId(lib, sb, FACE_NX));
-            nT = tops[idx(gx, gz + 1)];
+            nT = nbT(gx, gz + 1);
             if (nT < t) emitQuad(out, x1,nT,z1, x0,nT,z1, x0,t,z1, x1,t,z1, FACE_PZ,
                                  safeTexId(lib, sb, FACE_PZ));
-            nT = tops[idx(gx, gz - 1)];
+            nT = nbT(gx, gz - 1);
             if (nT < t) emitQuad(out, x0,nT,z0, x1,nT,z0, x1,t,z0, x0,t,z0, FACE_NZ,
                                  safeTexId(lib, sb, FACE_NZ));
         }
