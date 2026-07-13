@@ -1,0 +1,12 @@
+{
+  "renderDistanceChunks": 448,
+  "fullVoxelRadiusChunks": 60,
+  "lodBands": [8, 16, 26, 36, 52],
+  "densityLattice": 4,
+  "preloadRadiusChunks": 12,
+  "layers": [
+    { "name": "SOLID",       "maxDistanceChunks": -1 },
+    { "name": "CUTOUT",      "maxDistanceChunks": 12 },
+    { "name": "TRANSPARENT", "maxDistanceChunks": -1 }
+  ]
+}
