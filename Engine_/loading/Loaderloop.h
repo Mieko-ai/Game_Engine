@@ -90,9 +90,18 @@ private:
     static void worker_loop() {
         while (!cancel_.load(std::memory_order_acquire)) {
             LoadRequest req{};
-            // High-priority queue first (non-blocking), then block on normal queue
+            // Beide Queues pollen, High-Prio zuerst. BEWUSST kein blockierendes
+            // wait_and_pop mehr: dessen Condition-Variable gehört der Normal-
+            // Queue, High-Prio-Pushes wecken sie nicht. Kommen nur noch High-
+            // Prio-Requests (Preload-Endphase: checkDirtyChunks-Nachzügler,
+            // keine neuen Stream-Requests), verhungerten die Worker sonst und
+            // waitUntilDone() hing endlos (weißer Screen beim Start). 1 ms
+            // Idle-Schlaf ist für Bulk-Meshing-Latenz irrelevant.
             if (!highPriorityQueue_.try_pop(req)) {
-                if (!requestQueue_.wait_and_pop(req, cancel_)) break;
+                if (!requestQueue_.try_pop(req)) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    continue;
+                }
             }
 
             if (req.chunkRequest.has_value()) {

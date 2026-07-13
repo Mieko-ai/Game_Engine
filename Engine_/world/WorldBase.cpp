@@ -141,8 +141,9 @@ void WorldBase::waitForLoadedChunks(int radiusChunks) {
         updateLoader();
         chunkManager_.checkDirtyChunks(camCX, camCZ); // Cap-Überlauf/Nachbar-Dirty sofort nachreichen
         requested += neu;
-        std::cout << "[preload] " << std::min(requested, total) << "/" << total
-                  << " Chunks generiert" << std::endl;
+        if (neu > 0)
+            std::cout << "[preload] " << std::min(requested, total) << "/" << total
+                      << " Chunks generiert" << std::endl;
         if (neu == 0) break; // Radius vollständig angefordert und committed
     }
     // Dirty-Nachzügler ausmeshen (markNeighborsDirty beim Befüllen + Cap-Überlauf).
