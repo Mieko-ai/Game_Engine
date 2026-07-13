@@ -563,16 +563,24 @@ void ChunkManager::updateFarRegions(int camCX, int camCZ, int fullRadius,
             }
             if (!complete) {
                 t.releaseDelay = 0;
-            } else if (++t.releaseDelay >= 3) { // ~12 Ticks Karenz (Upload-Budget-Puffer)
-                if (render::RegionMeshStore::enabled()) {
-                    ChunkMeshUploadRequest rel;
-                    rel.chunkX     = rx * 8;
-                    rel.chunkZ     = rz * 8;
-                    rel.regionTile = true; // leer = FarRegion-Slot + GL freigeben
-                    render::RegionMeshStore::enqueue(std::move(rel));
+            } else {
+                if (t.releaseDelay < 3) ++t.releaseDelay; // ~12 Ticks Karenz, ohne uint8-Wrap
+                // Freigabe zusätzlich ans Upload-Backlog knüpfen: uploadedLod >= 0
+                // heißt nur CPU-committed — die GPU-Uploads sind budgetiert
+                // (6 MB/Frame) und können bei Schnellflug nachhinken. Zu frühes
+                // Wipen ließe die Region kurz als Loch aufblitzen.
+                if (t.releaseDelay >= 3 &&
+                    render::RegionMeshStore::pendingUploadCount() <= 64) {
+                    if (render::RegionMeshStore::enabled()) {
+                        ChunkMeshUploadRequest rel;
+                        rel.chunkX     = rx * 8;
+                        rel.chunkZ     = rz * 8;
+                        rel.regionTile = true; // leer = FarRegion-Slot + GL freigeben
+                        render::RegionMeshStore::enqueue(std::move(rel));
+                    }
+                    it = farRegionState_.erase(it);
+                    continue;
                 }
-                it = farRegionState_.erase(it);
-                continue;
             }
             ++it;
             continue;
