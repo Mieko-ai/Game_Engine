@@ -107,6 +107,12 @@ protected:
     // Treiber-Eigenheiten bei baseInstance/Instanz-Attributen.
     static constexpr bool kUseFarPoolMDI = true;
 
+    // Vereinheitlichte Dichte-Quelle (Density-Pyramide): true ⇒ Welten nutzen
+    // setTerrain(TerrainDensityFn); Nahband-Voxel UND Fernband-Meshes kommen
+    // beide aus densityFn_. false ⇒ alter Spalten-Pfad (heightGen_) —
+    // A/B-Toggle, bis die Migration abgenommen ist (danach entfällt der alte Pfad).
+    static constexpr bool kUseUnifiedDensity = false;
+
     // Occlusion-Culling (Region-Queries, nur Nahband bis fullVoxelRadiusChunks_).
     // Laufzeit-Toggle: Taste O — Diagnose: Löcher, die mit O verschwinden, sind
     // Verdeckungs- und keine Streaming-Fehler.
@@ -142,6 +148,21 @@ protected:
 
     // Füllt einen Chunk voxelweise aus der Spaltenfunktion (Nahband-Erzeuger).
     static void fillChunkFromColumns(Chunk& chunk, const TerrainColumnFn& col);
+
+    // Terrain als reine 3D-Dichtefunktion (siehe TerrainSource.h) — die
+    // vereinheitlichte Quelle der Density-Pyramide: Nahband-Voxel
+    // (fillChunkFromDensity) und Fernband-Meshes (densityColumn im Mesher)
+    // stammen beide hieraus. Loaderloop zeigt auf dieses stabile Member.
+    TerrainDensityFn densityFn_;
+
+    // Setzt densityFn_ und leitet chunkGen_ daraus ab (Dichte-Eintrittspunkt).
+    void setTerrain(TerrainDensityFn fn);
+
+    // Füllt einen Chunk aus der Dichtefunktion: Gitter-Sampling (lattice Blöcke
+    // Abstand, trilinear in float interpoliert, Schwellwert > 0 danach) plus ein
+    // Exakt-Sample pro Spalte für den autoritativen Top-Block. lattice = 1 ⇒
+    // exakt pro Voxel (Paritätspfad). Läuft auf dem Update-Thread (requestChunkLoad).
+    static void fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn, int lattice);
 
     // Per-Frame-Byte-Budget für Chunk-GPU-Uploads (0 = unbegrenzt) — verhindert
     // Frame-Spikes, wenn viele Meshes gleichzeitig fertig werden.
