@@ -1,0 +1,154 @@
+#pragma once
+#include <vector>
+#include <atomic>
+#include <thread>
+#include <mutex>
+
+#include "core/ThreadSafeQueue.h"
+#include "loading/LoadTypes.h"
+#include "loading/EntityLoader.h"
+#include "resources/ResourceData.h"
+#include "resources/ResourceLoader.h"
+#include "world/ChunkMesher.h"
+#include "world/BlockLib.h"
+#include "world/TerrainSource.h"
+
+using namespace ecs;
+
+class Loaderloop {
+public:
+    static void init(std::size_t maxRequestsInFlight = 512) {
+        maxRequestsInFlight_ = maxRequestsInFlight;
+        pendingRequestCount_.store(0);
+        cancel_.store(false, std::memory_order_release);
+        // Mesh on a pool of worker threads (ChunkMesher::build is pure → parallel-safe),
+        // leaving one core for the update/render threads. More workers = faster fill of
+        // a large streaming radius.
+        unsigned hw = std::thread::hardware_concurrency();
+        unsigned n  = hw > 2 ? hw - 1 : 1;
+        workers_.clear();
+        for (unsigned i = 0; i < n; ++i)
+            workers_.emplace_back([] { worker_loop(); });
+    }
+
+    static void shutdown() {
+        cancel_.store(true, std::memory_order_release);
+        highPriorityQueue_.notify_all();
+        requestQueue_.notify_all();
+        readyCpuQueue_.notify_all();
+        for (auto& w : workers_)
+            if (w.joinable()) w.join();
+        workers_.clear();
+    }
+
+    static bool enqueue_request(const LoadRequest& newRequest) {
+        if (!can_accept_request()) return false;
+        pendingRequestCount_.fetch_add(1, std::memory_order_relaxed);
+        if (newRequest.chunkRequest.has_value() && newRequest.chunkRequest->highPriority)
+            highPriorityQueue_.push(newRequest);
+        else
+            requestQueue_.push(newRequest);
+        return true;
+    }
+
+    static bool can_accept_request() {
+        return pendingRequestCount_.load(std::memory_order_relaxed) < maxRequestsInFlight_;
+    }
+
+    // Gate für Niedrig-Priorität (Fernband): nur annehmen, solange die halbe
+    // Kapazität frei bleibt — Nahband-Loads können so nie ausgehungert werden.
+    static bool hasLowPrioCapacity() {
+        return pendingRequestCount_.load(std::memory_order_relaxed) < maxRequestsInFlight_ / 2;
+    }
+
+    static void take_ready_cpu(std::vector<LoadResult>& out) {
+        readyCpuQueue_.drain_into(out);
+    }
+
+    static void waitUntilDone() {
+        while (pendingRequestCount_.load(std::memory_order_acquire) > 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    static void stop() {
+        cancel_.store(true, std::memory_order_release);
+    }
+
+    // Provide block library for chunk meshing
+    static void setBlockLib(BlockLib* lib) { blockLib_ = lib; }
+
+    // Spalten-Sampler fürs Fernband (zeigt auf das stabile WorldBase::heightGen_-
+    // Member; vor dem Start des Update-Loops setzen). nullptr/leer = kein Fernband.
+    static void setColumnSampler(const TerrainColumnFn* fn) { columnFn_ = fn; }
+
+private:
+    static void worker_loop() {
+        while (!cancel_.load(std::memory_order_acquire)) {
+            LoadRequest req{};
+            // High-priority queue first (non-blocking), then block on normal queue
+            if (!highPriorityQueue_.try_pop(req)) {
+                if (!requestQueue_.wait_and_pop(req, cancel_)) break;
+            }
+
+            if (req.chunkRequest.has_value()) {
+                // Chunk mesh generation
+                const ChunkLoadRequest& cr = *req.chunkRequest;
+                BlockLib fallback;
+                BlockLib& lib = blockLib_ ? *blockLib_ : fallback;
+                // Fernband: aus der Spaltenfunktion meshen (kein blocks-Snapshot).
+                // Ohne Sampler fällt der Build auf leere Voxel zurück → leeres Mesh.
+                // Fern-Region (Phase 3): ein Mesh für die ganze 8×8-Region;
+                // chunkX/chunkZ sind der Region-Eck-Chunk → >>3 ergibt die Region.
+                ChunkMeshData meshData = (cr.regionTile && columnFn_ && *columnFn_)
+                    ? ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3, *columnFn_, lib)
+                    : (cr.farTile && columnFn_ && *columnFn_)
+                    ? ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel, *columnFn_, lib)
+                    : ChunkMesher::build(cr.blocksCopy, lib, cr.lodLevel, cr.neighbors);
+                LoadResult result;
+                result.chunkResult = ChunkMeshResult{
+                    cr.chunkX, cr.chunkZ, cr.lodLevel, std::move(meshData), true, cr.farTile,
+                    cr.regionTile
+                };
+                readyCpuQueue_.push(std::move(result));
+
+            } else {
+                // Entity loading touches shared resource caches and was single-threaded
+                // before the worker pool — serialise it so only chunk meshing runs in
+                // parallel (the actual throughput hot path).
+                std::lock_guard<std::mutex> entityGuard(entityMutex_);
+                EntityLoader entity_loader;
+
+                if (req.szene_File != "empty") {
+                    ResourceLoader loader;
+                    SceneResources scene = loader.loadSzenen(req.szene_File);
+
+                    for (const auto& entityDesc : scene.entities) {
+                        LoadRequest entityReq;
+                        entityReq.style_tag = entityDesc.optionFile;
+                        entityReq.pos       = entityDesc.position;
+                        entityReq.entityId  = -1;
+
+                        LoadResult result = entity_loader.prepareComponents(entityReq);
+                        readyCpuQueue_.push(std::move(result));
+                    }
+                } else if (req.style_tag != "empty") {
+                    LoadResult result = entity_loader.prepareComponents(req);
+                    readyCpuQueue_.push(std::move(result));
+                }
+            }
+
+            pendingRequestCount_.fetch_sub(1, std::memory_order_relaxed);
+        }
+    }
+
+    static inline std::mutex entityMutex_; // serialises the entity-loading branch
+    static inline std::atomic_bool cancel_ = false;
+    static inline std::size_t maxRequestsInFlight_ = 512;
+    static inline std::atomic<std::size_t> pendingRequestCount_ = 0;
+    static inline std::vector<std::thread> workers_;
+    static inline ThreadSafeQueue<LoadRequest> highPriorityQueue_;
+    static inline ThreadSafeQueue<LoadRequest> requestQueue_;
+    static inline ThreadSafeQueue<LoadResult>  readyCpuQueue_;
+    static inline BlockLib* blockLib_ = nullptr;
+    static inline const TerrainColumnFn* columnFn_ = nullptr;
+};

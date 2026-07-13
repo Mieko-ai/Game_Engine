@@ -1,0 +1,133 @@
+//
+// Created by Konstantin on 20.05.2026.
+//
+
+#include "flecsSystemTest.h"
+
+#include "Resources/CreateEntity.h"
+#include <iostream>
+#include <Ecs/EcsComponents.h>
+#include "Resources/MeshLibrary.h"
+
+#include "FastNoiseLite.h"
+
+flecsSystemTest::flecsSystemTest(Window &window) : WorldBase(window), player(nullptr) {
+}
+
+flecsSystemTest::~flecsSystemTest() = default;
+
+void flecsSystemTest::setUpWorld() {
+    WorldBase::setUpWorld();
+
+    // Über dem Terrain spawnen (die Chunks sind komplett solide gefüllt, y 0..CHUNK_SIZE).
+    // Bei (0,0,20) säße die Kamera im Stein → Himmel verdeckt. Hoch genug für freie Sicht.
+    camera.Position = glm::vec3(8.0f, 40.0f, 8.0f);
+
+    // Start with the cursor captured for FPS-style camera control (press X to free it).
+    glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+
+    flecs::entity player_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/player.json",
+                                                     glm::vec3(0, 0, 0));
+    flecs::entity block_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/block.json",
+                                                    glm::vec3(3, 0, 0));
+    forceLoad();
+    std::cout << "[setup] ShaderId=" << player_entity.has<ecs::ShaderId>()
+            << " MeshHandle=" << player_entity.has<MeshHandle>()
+            << " TextureComponent=" << player_entity.has<ecs::TextureComponent>()
+            << " Transformation=" << player_entity.has<ecs::Transformation>() << "\n";
+    std::cout << "[setup block] MultiTexture=" << block_entity.has<ecs::MultiTextureComponent>()
+            << " MeshHandle=" << block_entity.has<MeshHandle>() << "\n";
+
+    // Flat-stone terrain is now streamed around the camera (see chunkGen_ below),
+    // instead of loading a huge static grid up front.
+    loadChunks();
+}
+void flecsSystemTest::loadChunks() {
+    int grasId  = blockLib_.getBlock("stone");
+    int erdeId  = blockLib_.getBlock("stone");
+    int steinId = blockLib_.getBlock("stone");
+
+    FastNoiseLite noise;
+    noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2S);
+    noise.SetSeed(1337111);
+    noise.SetFrequency(0.01);
+
+    FastNoiseLite caveNoise;
+    caveNoise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2S);
+    caveNoise.SetSeed(1337222);
+    caveNoise.SetFrequency(0.05);
+
+    // 1) Fernband + Oberflächen-Vertrag: oben Gras, Flanken/darunter Stein.
+    //    (side = erdeId, falls dir braune Berghänge in der Ferne lieber sind.)
+    setTerrain([noise, grasId, steinId](int wx, int wz) {
+        float wert = noise.GetNoise(static_cast<float>(wx), static_cast<float>(wz));
+        int height = static_cast<int>((wert + 1.f) * CHUNK_HEIGHT / 4);
+        return ColumnSample{height,
+                            static_cast<BlockId>(grasId),
+                            static_cast<BlockId>(steinId)};
+    });
+
+    // 2) Nahband: Schichten + Höhlen (Block weglassen = Luft, ID 0).
+    chunkGen_ = [this, grasId, erdeId, steinId, caveNoise](Chunk& chunk) {
+        const int bx = chunk.getChunkX() * CHUNK_SIZE;
+        const int bz = chunk.getChunkZ() * CHUNK_SIZE;
+        for (int x = 0; x < CHUNK_SIZE; ++x) {
+            for (int z = 0; z < CHUNK_SIZE; ++z) {
+                const int h = std::min(heightGen_(bx + x, bz + z).height, CHUNK_HEIGHT);
+                for (int y = 0; y < h; ++y) {
+                    // Höhlen nur unterhalb der Deckschicht carven, damit die
+                    // Oberfläche zum Fernband passt.
+                    if (y < h - 3 &&
+                        caveNoise.GetNoise(static_cast<float>(bx + x),
+                                           static_cast<float>(y),
+                                           static_cast<float>(bz + z)) > 0.6f)
+                        continue; // Luft
+
+                    BlockId id;
+                    if      (y == h - 1) id = static_cast<BlockId>(grasId);
+                    else if (y >= h - 4) id = static_cast<BlockId>(erdeId);
+                    else                 id = static_cast<BlockId>(steinId);
+                    chunk.setBlock(x, y, z, id);
+                }
+            }
+        }
+    };
+}
+
+void flecsSystemTest::reload() {
+    // Full chunk reload: drop every chunk; streaming regenerates them around the camera.
+    chunkManager_.clearAll();
+    std::cout << "[reload] clearing chunks; streaming will regenerate them\n";
+}
+
+void flecsSystemTest::onUpdate(float deltaTime) {
+    if (inputManager.isKeyPressed(GLFW_KEY_UP)) {
+        globalLodLevel_++;
+        std::cout << "preeesed" << globalLodLevel_;
+    }
+    if (inputManager.isKeyPressed(GLFW_KEY_DOWN)) {
+        globalLodLevel_--;
+        std::cout << "preeesed" << globalLodLevel_;
+    }
+
+    /*
+        assert(player && "Player not initialized — setUpWorld() must be called first");
+
+        previousPlayerPosition = ecs_datenbank.transforms.get(player->player_entity()).position;
+
+
+
+
+        player->update(deltaTime, inputManager);
+
+        camera.update(deltaTime, inputManager, ecs_datenbank);
+
+        for (const auto& ability : player->abilities()) {
+            ability->updateAbility(deltaTime, renderSnapShot.getWriteBuffer());
+        }
+    */
+}
+
+void flecsSystemTest::onRender(double deltaTime) {
+    // Rendering läuft über WorldBase::manageRender() → flecs RenderSystem
+}
