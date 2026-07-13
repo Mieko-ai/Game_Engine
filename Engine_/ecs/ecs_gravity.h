@@ -7,7 +7,7 @@
 
 #include <flecs.h>
 #include "core/ME_Plugin.h"
-class ecs_gravity : ME_Plugin{
+class ecs_gravity : public ME_Plugin{
 public:
     void onRegister(flecs::world &world) override;
 };

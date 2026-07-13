@@ -13,6 +13,7 @@
 #include <iostream>
 #include <sstream>
 
+#include "ecs/ecs_gravity.h"
 
 
 WorldBase::WorldBase(Window &window) : ecs_datenbank(), window(window), inputManager(window){
@@ -64,7 +65,10 @@ void WorldBase::setUpWorld() {
     // bleiben (+2 Chunks Reserve, *1.5 für die Diagonale).
     window.setFarPlane((renderDistanceChunks_ + 2) * CHUNK_SIZE * 1.5f);
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+
     addPlugin(std::make_unique<update::ecs_rendersnapshot>(renderSnapShot));
+    addPlugin(std::make_unique<ecs_gravity>());
+
     Loaderloop::setBlockLib(&blockLib_);
     // Zeigt auf das Member selbst: setTerrain() darf auch NACH setUpWorld laufen
     // (Welten rufen erst die Basis, dann loadChunks o. Ä.).

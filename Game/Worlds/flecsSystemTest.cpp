@@ -21,13 +21,13 @@ void flecsSystemTest::setUpWorld() {
 
     // Über dem Terrain spawnen (die Chunks sind komplett solide gefüllt, y 0..CHUNK_SIZE).
     // Bei (0,0,20) säße die Kamera im Stein → Himmel verdeckt. Hoch genug für freie Sicht.
-    camera.Position = glm::vec3(8.0f, 40.0f, 8.0f);
+    camera.Position = glm::vec3(8.0f, 40.0f, 20.0f);
 
     // Start with the cursor captured for FPS-style camera control (press X to free it).
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     flecs::entity player_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/player.json",
-                                                     glm::vec3(0, 0, 0));
+                                                     glm::vec3(0, 40, 0));
     flecs::entity block_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/block.json",
                                                     glm::vec3(3, 0, 0));
     forceLoad();

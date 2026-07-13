@@ -18,6 +18,9 @@
 #include "world/GameConfig.h"
 #include "world/TerrainSource.h"
 #include <atomic>
+#include <memory>
+
+#include "ecs/ecs_gravity.h"
 
 
 class WorldBase {
@@ -33,6 +36,8 @@ public:
     void stop();        // beides zusammen
 
     virtual ~WorldBase();
+
+
 
     virtual void setUpWorld();
 
