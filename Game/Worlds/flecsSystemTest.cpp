@@ -11,6 +11,12 @@
 
 #include "FastNoiseLite.h"
 
+// Paritätstest (Migrations-Schritt 7, temporär): erzwingt fillChunkFromDensity
+// mit Gitter 1 und vergleicht jeden Chunk voxelweise gegen die alte manuelle
+// Nahband-Logik. Abweichungen erscheinen als "[parity]"-Zeilen in der Konsole.
+// Nach grünem Lauf auf false stellen (Hook fliegt im Cleanup ganz raus).
+static constexpr bool kDensityParityCheck = true;
+
 flecsSystemTest::flecsSystemTest(Window &window) : WorldBase(window), player(nullptr) {
 }
 
@@ -85,6 +91,55 @@ void flecsSystemTest::loadChunks() {
                 else                  hint = static_cast<BlockId>(steinId);
                 return DensitySample{density, hint};
             }));
+
+        if (kDensityParityCheck) {
+            // Referenz = die alte manuelle Nahband-Logik — h LOKAL aus noise
+            // berechnen (heightGen_ ist im Dichte-Modus bewusst leer!).
+            auto altGen = [noise, caveNoise, grasId, erdeId, steinId](Chunk& chunk) {
+                const int bx = chunk.getChunkX() * CHUNK_SIZE;
+                const int bz = chunk.getChunkZ() * CHUNK_SIZE;
+                for (int x = 0; x < CHUNK_SIZE; ++x) {
+                    for (int z = 0; z < CHUNK_SIZE; ++z) {
+                        const float n = noise.GetNoise(static_cast<float>(bx + x),
+                                                       static_cast<float>(bz + z));
+                        const int h = std::min(
+                            static_cast<int>((n + 1.f) * CHUNK_HEIGHT / 4), CHUNK_HEIGHT);
+                        for (int y = 0; y < h; ++y) {
+                            if (y < h - 3 &&
+                                caveNoise.GetNoise(static_cast<float>(bx + x),
+                                                   static_cast<float>(y),
+                                                   static_cast<float>(bz + z)) > 0.6f)
+                                continue; // Luft (Höhle)
+                            BlockId id;
+                            if      (y == h - 1) id = static_cast<BlockId>(grasId);
+                            else if (y >= h - 4) id = static_cast<BlockId>(erdeId);
+                            else                 id = static_cast<BlockId>(steinId);
+                            chunk.setBlock(x, y, z, id);
+                        }
+                    }
+                }
+            };
+            chunkGen_ = [this, altGen](Chunk& chunk) {
+                fillChunkFromDensity(chunk, densityFn_, 1); // exakter Pfad erzwungen
+                Chunk ref(chunk.getChunkX(), chunk.getChunkZ());
+                altGen(ref);
+                int diffs = 0;
+                for (int x = 0; x < CHUNK_SIZE; ++x)
+                    for (int z = 0; z < CHUNK_SIZE; ++z)
+                        for (int y = 0; y < CHUNK_HEIGHT; ++y)
+                            if (chunk.getBlock(x, y, z) != ref.getBlock(x, y, z) &&
+                                diffs++ == 0)
+                                std::cout << "[parity] chunk(" << chunk.getChunkX()
+                                          << "," << chunk.getChunkZ() << ") @(" << x
+                                          << "," << y << "," << z << ") density="
+                                          << chunk.getBlock(x, y, z)
+                                          << " alt=" << ref.getBlock(x, y, z) << "\n";
+                if (diffs)
+                    std::cout << "[parity] chunk(" << chunk.getChunkX() << ","
+                              << chunk.getChunkZ() << ") gesamt: " << diffs
+                              << " Abweichungen\n";
+            };
+        }
     } else {
         // 1) Fernband + Oberflächen-Vertrag: oben Gras, Flanken/darunter Stein.
         //    (side = erdeId, falls dir braune Berghänge in der Ferne lieber sind.)

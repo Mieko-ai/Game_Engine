@@ -111,7 +111,7 @@ protected:
     // setTerrain(TerrainDensityFn); Nahband-Voxel UND Fernband-Meshes kommen
     // beide aus densityFn_. false ⇒ alter Spalten-Pfad (heightGen_) —
     // A/B-Toggle, bis die Migration abgenommen ist (danach entfällt der alte Pfad).
-    static constexpr bool kUseUnifiedDensity = false;
+    static constexpr bool kUseUnifiedDensity = true;
 
     // Occlusion-Culling (Region-Queries, nur Nahband bis fullVoxelRadiusChunks_).
     // Laufzeit-Toggle: Taste O — Diagnose: Löcher, die mit O verschwinden, sind
