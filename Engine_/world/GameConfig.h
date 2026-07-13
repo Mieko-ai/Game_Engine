@@ -33,6 +33,10 @@ struct GameConfig {
     // (128) müssen teilbar sein. 1 = exakt pro Voxel (32k Evals/Chunk, teuer),
     // 4 = Default (~1,1k Evals, glättet Formen leicht, Band-Limit ab step 4).
     int densityLattice = 4;
+    // Blockierendes Start-Preload (WorldBase::waitForLoadedChunks): Radius in
+    // Chunks um die Kamera, der VOR dem ersten Frame generiert, gemesht und
+    // auf die GPU geladen wird. 0 = aus; geklemmt auf fullVoxelRadiusChunks.
+    int preloadRadiusChunks = 12;
     // Index = Render-Layer. 0..2 sind fest verdrahtet (die Render-Technik hängt am
     // Index): SOLID=Opaque, CUTOUT=Alpha-Discard, TRANSPARENT=Blending-Pass.
     // Weitere Einträge (bis 16) sind Zusatz-Layer für später (OBJ-/Deko-Pässe).
@@ -75,6 +79,9 @@ inline GameConfig GameConfig::load(const std::string& path) {
     cfg.densityLattice = std::clamp(numOr("densityLattice", cfg.densityLattice), 1, 8);
     if      (cfg.densityLattice > 4) cfg.densityLattice = 8;
     else if (cfg.densityLattice > 2) cfg.densityLattice = 4;
+
+    cfg.preloadRadiusChunks = std::clamp(numOr("preloadRadiusChunks", cfg.preloadRadiusChunks),
+                                         0, cfg.fullVoxelRadiusChunks);
 
     if (auto it = root->obj.find("lodBands");
         it != root->obj.end() && it->second->kind == json::Node::Kind::Array) {
@@ -124,7 +131,8 @@ inline GameConfig GameConfig::load(const std::string& path) {
 
     std::cout << "[GameConfig] " << path << ": rd=" << cfg.renderDistanceChunks
               << " fullVoxel=" << cfg.fullVoxelRadiusChunks
-              << " lattice=" << cfg.densityLattice << " lodBands={";
+              << " lattice=" << cfg.densityLattice
+              << " preload=" << cfg.preloadRadiusChunks << " lodBands={";
     for (size_t i = 0; i < cfg.lodBands.size(); ++i)
         std::cout << (i ? "," : "") << cfg.lodBands[i];
     std::cout << "} layers=";

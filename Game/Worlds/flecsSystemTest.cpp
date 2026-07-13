@@ -47,6 +47,10 @@ void flecsSystemTest::setUpWorld() {
     // Flat-stone terrain is now streamed around the camera (see chunkGen_ below),
     // instead of loading a huge static grid up front.
     loadChunks();
+
+    // Startbereich blockierend vorladen (Radius aus game.json, 0 = aus) —
+    // verhindert Generierungs-Ruckler und leeres Terrain in den ersten Sekunden.
+    waitForLoadedChunks(config_.preloadRadiusChunks);
 }
 void flecsSystemTest::loadChunks() {
     int grasId  = blockLib_.getBlock("stone");

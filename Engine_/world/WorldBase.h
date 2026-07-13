@@ -45,6 +45,12 @@ public:
 
     void forceLoad();
 
+    // Blockierendes Start-Preload: pumpt Streaming/Meshing/Commit auf dem
+    // Setup-Thread und lädt alles VOR dem ersten Frame auf die GPU. Nur vor
+    // startUpdateLoop() aufrufen (chunkManager_ noch single-threaded, GL-Kontext
+    // gehört dem Main-Thread). radiusChunks <= 0 = aus.
+    void waitForLoadedChunks(int radiusChunks);
+
 
     //update
     virtual void onUpdate(float deltaTime);

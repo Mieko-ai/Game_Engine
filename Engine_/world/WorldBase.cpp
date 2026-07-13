@@ -116,6 +116,45 @@ void WorldBase::forceLoad() {
     readyCpuResults_.clear();
 }
 
+// Blockierendes Start-Preload (preloadRadiusChunks aus game.json): generiert,
+// mesht und lädt den Startbereich komplett, BEVOR der Update-Loop startet —
+// keine Generierungs-Ruckler in den ersten Sekunden. Läuft auf dem Setup-/
+// Main-Thread: der Update-Thread existiert noch nicht (chunkManager_ exklusiv),
+// und der GL-Kontext ist hier current (setUpWorld macht bereits GL-Aufrufe).
+// ACHTUNG: nicht vom detachten World-Switch-Thread aufrufen (kein GL-Kontext).
+void WorldBase::waitForLoadedChunks(int radiusChunks) {
+    const int fullR  = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
+    const int radius = std::min(radiusChunks, fullR);
+    if (radius <= 0 || !chunkGen_) return;
+
+    const int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
+    const int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
+    const int total = (2 * radius + 1) * (2 * radius + 1);
+    int requested = 0;
+
+    for (;;) {
+        // Schubweise anfordern (Fill läuft synchron hier, Meshing auf den Workern);
+        // 512 = Loader-In-Flight-Cap. Übergelaufene Enqueues bleiben dirty und
+        // werden von checkDirtyChunks (in updateLoader) nachgereicht.
+        const int neu = chunkManager_.streamAround(camCX, camCZ, radius, 512, chunkGen_);
+        Loaderloop::waitUntilDone();
+        updateLoader();
+        requested += neu;
+        std::cout << "[preload] " << std::min(requested, total) << "/" << total
+                  << " Chunks generiert" << std::endl;
+        if (neu == 0) break; // Radius vollständig angefordert und committed
+    }
+    // Dirty-Nachzügler ausmeshen (markNeighborsDirty beim Befüllen + Cap-Überlauf).
+    // Leerlauf-Pässe sind praktisch gratis (waitUntilDone kehrt sofort zurück).
+    for (int pass = 0; pass < 8; ++pass) {
+        Loaderloop::waitUntilDone();
+        updateLoader();
+    }
+    // Alles VOR Frame 1 auf die GPU (Budget 0 = unbudgetiert, drainen komplett).
+    render::flushGpuUploads(0, camCX, camCZ);
+    std::cout << "[preload] fertig - Startbereich steht." << std::endl;
+}
+
 void WorldBase::updateLoader() {
     Loaderloop::take_ready_cpu(readyCpuResults_);
     chunkManager_.commitChunkResults(readyCpuResults_);
