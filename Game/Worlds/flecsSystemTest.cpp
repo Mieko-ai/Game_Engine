@@ -14,8 +14,8 @@
 // Paritätstest (Migrations-Schritt 7, temporär): erzwingt fillChunkFromDensity
 // mit Gitter 1 und vergleicht jeden Chunk voxelweise gegen die alte manuelle
 // Nahband-Logik. Abweichungen erscheinen als "[parity]"-Zeilen in der Konsole.
-// Nach grünem Lauf auf false stellen (Hook fliegt im Cleanup ganz raus).
-static constexpr bool kDensityParityCheck = true;
+// GRÜN GELAUFEN (User-Abnahme) — aus; Hook fliegt im Cleanup ganz raus.
+static constexpr bool kDensityParityCheck = false;
 
 flecsSystemTest::flecsSystemTest(Window &window) : WorldBase(window), player(nullptr) {
 }

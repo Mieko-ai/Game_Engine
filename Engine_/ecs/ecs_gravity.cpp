@@ -5,7 +5,6 @@
 
 #include "ecs_gravity.h"
 #include <Ecs/EcsComponents.h>
-#include <iostream>
 
 #ifndef PHYSICS_CONSTANTS_DEFINED
 #define PHYSICS_CONSTANTS_DEFINED
@@ -23,8 +22,6 @@ void ecs_gravity::onRegister(flecs::world& world) {
     world.system<ecs::Rigidbody>("GravitySystem")
      .kind(flecs::OnUpdate)
      .run([](flecs::iter& it) {
-         std::cout << "[Gravity] Test ausgabe: Gravity" << std::endl;
-
          while (it.next()) {
              auto rigidbody = it.field<ecs::Rigidbody>(0);
              float dt = it.delta_time();
@@ -38,7 +35,6 @@ void ecs_gravity::onRegister(flecs::world& world) {
                      rigidbody[i].velocity.y += GRAVITY_VEC.y * (FALL_GRAVITY_MULTIPLIER - 1.0f) * dt;
 
                  rigidbody[i].velocity.y = std::max(rigidbody[i].velocity.y, MAX_FALL_SPEED);
-                 std::cout << "[Gravity] Test ausgabe: Entity wird auf gerufen" << std::endl;
              }
          }
      });
