@@ -674,6 +674,27 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
     return out;
 }
 
+// Dichte-Adapter (Density-Pyramide): Zellsemantik (N×N-Footprint-Max,
+// ceil(maxH/N)*N-Quantisierung, +1-Ring, Skirts) bleibt wortidentisch — es läuft
+// derselbe Code, nur die Spalten stammen aus densityColumn. Deren konservative
+// Höhe (nie unterschätzt) erhält die Naht-Garantie Fernband über Nahband.
+ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
+                                    const TerrainDensityFn& fn, const BlockLib& lib) {
+    const int N = std::min(1 << (lod - 3), CS); // Zellgröße wie im Spalten-Pfad
+    const TerrainColumnFn col = [&fn, N](int wx, int wz) {
+        return densityColumn(fn, wx, wz, N);
+    };
+    return buildFar(chunkX, chunkZ, lod, col, lib);
+}
+
+ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
+                                          const TerrainDensityFn& fn, const BlockLib& lib) {
+    const TerrainColumnFn col = [&fn](int wx, int wz) {
+        return densityColumn(fn, wx, wz, CS); // Region-Zellen = lod-7-Semantik (16er)
+    };
+    return buildFarRegion(regionX, regionZ, col, lib);
+}
+
 ChunkMeshData ChunkMesher::buildSilhouette(const std::vector<BlockId>& blocks,
                                             const BlockLib& lib) {
     // Find actual height of chunk for tighter silhouette

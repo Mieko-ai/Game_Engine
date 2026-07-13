@@ -34,6 +34,15 @@ public:
     static ChunkMeshData buildFarRegion(int regionX, int regionZ,
                                         const TerrainColumnFn& col, const BlockLib& lib);
 
+    // Fernband aus der vereinheitlichten Dichte-Quelle (Density-Pyramide):
+    // dünne Adapter — Zellsemantik identisch zu den ColumnFn-Varianten, die
+    // Spalten kommen aus densityColumn(fn, wx, wz, N); fn sieht step = N und
+    // kann damit band-limiten (siehe TerrainSource.h). Worker-thread-safe.
+    static ChunkMeshData buildFar(int chunkX, int chunkZ, int lod,
+                                  const TerrainDensityFn& fn, const BlockLib& lib);
+    static ChunkMeshData buildFarRegion(int regionX, int regionZ,
+                                        const TerrainDensityFn& fn, const BlockLib& lib);
+
 private:
     static ChunkMeshData buildGreedy(const std::vector<BlockId>& blocks,
                                      const BlockLib& lib,
