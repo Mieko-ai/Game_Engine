@@ -28,6 +28,11 @@ struct GameConfig {
     int fullVoxelRadiusChunks = 24;
     // Obergrenzen der LOD-Bänder 0/1/3/4/5 (dahinter LOD 6) — desiredLodForDistance.
     std::array<int, 5> lodBands{2, 5, 9, 15, 21};
+    // Abtastgitter für fillChunkFromDensity (Blöcke zwischen Dichte-Samples,
+    // trilinear interpoliert). Nur 1/2/4/8 — CHUNK_SIZE (16) und CHUNK_HEIGHT
+    // (128) müssen teilbar sein. 1 = exakt pro Voxel (32k Evals/Chunk, teuer),
+    // 4 = Default (~1,1k Evals, glättet Formen leicht, Band-Limit ab step 4).
+    int densityLattice = 4;
     // Index = Render-Layer. 0..2 sind fest verdrahtet (die Render-Technik hängt am
     // Index): SOLID=Opaque, CUTOUT=Alpha-Discard, TRANSPARENT=Blending-Pass.
     // Weitere Einträge (bis 16) sind Zusatz-Layer für später (OBJ-/Deko-Pässe).
@@ -65,6 +70,11 @@ inline GameConfig GameConfig::load(const std::string& path) {
     };
     cfg.renderDistanceChunks  = std::max(4, numOr("renderDistanceChunks", cfg.renderDistanceChunks));
     cfg.fullVoxelRadiusChunks = std::max(2, numOr("fullVoxelRadiusChunks", cfg.fullVoxelRadiusChunks));
+
+    // Auf die erlaubten Teiler {1,2,4,8} snappen — krumme Werte rissen das Gitter.
+    cfg.densityLattice = std::clamp(numOr("densityLattice", cfg.densityLattice), 1, 8);
+    if      (cfg.densityLattice > 4) cfg.densityLattice = 8;
+    else if (cfg.densityLattice > 2) cfg.densityLattice = 4;
 
     if (auto it = root->obj.find("lodBands");
         it != root->obj.end() && it->second->kind == json::Node::Kind::Array) {
@@ -113,7 +123,8 @@ inline GameConfig GameConfig::load(const std::string& path) {
     }
 
     std::cout << "[GameConfig] " << path << ": rd=" << cfg.renderDistanceChunks
-              << " fullVoxel=" << cfg.fullVoxelRadiusChunks << " lodBands={";
+              << " fullVoxel=" << cfg.fullVoxelRadiusChunks
+              << " lattice=" << cfg.densityLattice << " lodBands={";
     for (size_t i = 0; i < cfg.lodBands.size(); ++i)
         std::cout << (i ? "," : "") << cfg.lodBands[i];
     std::cout << "} layers=";
