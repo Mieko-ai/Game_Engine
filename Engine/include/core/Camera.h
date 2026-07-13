@@ -116,15 +116,17 @@ public:
 
 
     void update(float delta_time, InputManager &input_manager, ecs::EcsDatenbank &world) {
-
-        viewMatrixSnapshot.buildSnapshot(GetViewMatrix());
-
-        if (!isMovable) return;
-        if (followEntity != nullptr) {
-            updateFollowTarget(delta_time, world.transforms.get(*followEntity).position);
-        } else {
-            updateFreeMove(delta_time, input_manager);
+        if (isMovable) {
+            if (followEntity != nullptr) {
+                updateFollowTarget(delta_time, world.transforms.get(*followEntity).position);
+            } else {
+                updateFreeMove(delta_time, input_manager);
+            }
         }
+        // Snapshot NACH der Bewegung publizieren: sonst cullt der Render-Thread
+        // immer gegen die Blickrichtung des VORIGEN Update-Ticks → Chunks am
+        // Bildrand ploppen beim Schwenken einen Tick zu spät auf.
+        viewMatrixSnapshot.buildSnapshot(GetViewMatrix());
     }
 // 11.06.2026 Eine Neue Ära beginnt
     // jetzt auch im 3D modus
