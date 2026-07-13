@@ -81,6 +81,11 @@ public:
     // Member; vor dem Start des Update-Loops setzen). nullptr/leer = kein Fernband.
     static void setColumnSampler(const TerrainColumnFn* fn) { columnFn_ = fn; }
 
+    // Dichte-Sampler (Density-Pyramide; zeigt auf das stabile WorldBase::densityFn_-
+    // Member). Ist er gesetzt UND nicht leer, gewinnt er im Fernband-Dispatch vor
+    // dem Spalten-Sampler — Übergangsmechanik, bis der Spalten-Pfad entfällt.
+    static void setDensitySampler(const TerrainDensityFn* fn) { densityFn_ = fn; }
+
 private:
     static void worker_loop() {
         while (!cancel_.load(std::memory_order_acquire)) {
@@ -95,13 +100,22 @@ private:
                 const ChunkLoadRequest& cr = *req.chunkRequest;
                 BlockLib fallback;
                 BlockLib& lib = blockLib_ ? *blockLib_ : fallback;
-                // Fernband: aus der Spaltenfunktion meshen (kein blocks-Snapshot).
-                // Ohne Sampler fällt der Build auf leere Voxel zurück → leeres Mesh.
+                // Fernband: aus der Terrain-Quelle meshen (kein blocks-Snapshot).
+                // Dichte-Sampler gewinnt vor Spalten-Sampler (Übergang zur
+                // Density-Pyramide); ohne Sampler fällt der Build auf leere
+                // Voxel zurück → leeres Mesh.
                 // Fern-Region (Phase 3): ein Mesh für die ganze 8×8-Region;
                 // chunkX/chunkZ sind der Region-Eck-Chunk → >>3 ergibt die Region.
-                ChunkMeshData meshData = (cr.regionTile && columnFn_ && *columnFn_)
+                const bool density = densityFn_ && *densityFn_;
+                const bool column  = columnFn_  && *columnFn_;
+                ChunkMeshData meshData =
+                      (cr.regionTile && density)
+                    ? ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3, *densityFn_, lib)
+                    : (cr.regionTile && column)
                     ? ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3, *columnFn_, lib)
-                    : (cr.farTile && columnFn_ && *columnFn_)
+                    : (cr.farTile && density)
+                    ? ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel, *densityFn_, lib)
+                    : (cr.farTile && column)
                     ? ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel, *columnFn_, lib)
                     : ChunkMesher::build(cr.blocksCopy, lib, cr.lodLevel, cr.neighbors);
                 LoadResult result;
@@ -151,4 +165,5 @@ private:
     static inline ThreadSafeQueue<LoadResult>  readyCpuQueue_;
     static inline BlockLib* blockLib_ = nullptr;
     static inline const TerrainColumnFn* columnFn_ = nullptr;
+    static inline const TerrainDensityFn* densityFn_ = nullptr;
 };
