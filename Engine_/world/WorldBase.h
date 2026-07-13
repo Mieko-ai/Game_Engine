@@ -178,6 +178,7 @@ protected:
     bool xPrevRaw_ = false;              // X edge detection (render thread only)
     bool oPrevRaw_ = false;              // O edge detection (render thread only)
     unsigned farTick_ = 0;               // updateFarTiles-Kadenz (jeder 4. Update-Tick)
+    unsigned updateTick_ = 0;            // Tick-Slicing der Nahband-Vollscans (manageUpdate)
 
 
     void addPlugin(std::unique_ptr<ME_Plugin> plugin);

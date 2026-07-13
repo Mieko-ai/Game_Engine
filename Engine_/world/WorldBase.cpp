@@ -139,6 +139,7 @@ void WorldBase::waitForLoadedChunks(int radiusChunks) {
         const int neu = chunkManager_.streamAround(camCX, camCZ, radius, 512, chunkGen_);
         Loaderloop::waitUntilDone();
         updateLoader();
+        chunkManager_.checkDirtyChunks(camCX, camCZ); // Cap-Überlauf/Nachbar-Dirty sofort nachreichen
         requested += neu;
         std::cout << "[preload] " << std::min(requested, total) << "/" << total
                   << " Chunks generiert" << std::endl;
@@ -149,6 +150,7 @@ void WorldBase::waitForLoadedChunks(int radiusChunks) {
     for (int pass = 0; pass < 8; ++pass) {
         Loaderloop::waitUntilDone();
         updateLoader();
+        chunkManager_.checkDirtyChunks(camCX, camCZ);
     }
     // Alles VOR Frame 1 auf die GPU (Budget 0 = unbudgetiert, drainen komplett).
     render::flushGpuUploads(0, camCX, camCZ);
@@ -164,14 +166,8 @@ void WorldBase::updateLoader() {
         loader.commitToWorld(data, world);
     }
     readyCpuResults_.clear();
-
-    // Distance-driven LOD: pick each chunk's LOD from its distance to the camera and
-    // re-mesh those whose band changed (dynamic — refines as the camera approaches),
-    // then service dirty chunks (edits/reload) at their distance LOD too.
-    int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
-    int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
-    chunkManager_.updateChunkLods(camCX, camCZ);
-    chunkManager_.checkDirtyChunks(camCX, camCZ);
+    // LOD-/Dirty-Scans laufen NICHT mehr hier: manageUpdate sliced sie über die
+    // Ticks (updateTick_), das Preload ruft checkDirtyChunks explizit.
 }
 
 void WorldBase::onUpdate(float deltaTime) {
@@ -330,10 +326,20 @@ void WorldBase::manageUpdate(float deltaTime) {
     int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
     int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
     const int fullR = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
-    if (chunkGen_)
+
+    // Tick-Slicing: die drei O(N)-Vollscans über chunks_ (LOD-Wechsel, Dirty,
+    // Unload) laufen je nur jeden 3. Tick, der O(r²)-Streaming-Ringscan jeden 2.
+    // Bei 120 Hz kostet das max. ~17 ms Zusatzlatenz (unmerklich), spart bei
+    // großen Radien aber Millionen Hash-Probes pro Sekunde auf dem Update-Thread.
+    ++updateTick_;
+    if (updateTick_ % 3 == 0) chunkManager_.updateChunkLods(camCX, camCZ);
+    if (updateTick_ % 3 == 1) chunkManager_.checkDirtyChunks(camCX, camCZ);
+
+    if (chunkGen_ && updateTick_ % 2 == 0)
         chunkManager_.streamAround(camCX, camCZ, fullR,
                                    streamBudgetPerTick_, chunkGen_);
-    chunkManager_.unloadDistantChunks(camCX, camCZ, std::min(fullR + 2, renderDistanceChunks_));
+    if (updateTick_ % 3 == 2)
+        chunkManager_.unloadDistantChunks(camCX, camCZ, std::min(fullR + 2, renderDistanceChunks_));
 
     if ((heightGen_ || densityFn_) && fullR < renderDistanceChunks_) {
         // Fern-Regionen (Phase 3) nur, wenn der Region-Pfad an ist UND das Fernband
