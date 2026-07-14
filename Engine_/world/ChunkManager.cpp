@@ -264,10 +264,71 @@ bool ChunkManager::requestMeshRebuild(int cx, int cz, int lod, bool highPriority
     return false;
 }
 
+// Worker-Generierung (Density-Pyramide): leichter Request ohne Fill auf dem
+// Update-Thread — der Loader-Worker füllt selbst aus der Dichtefunktion
+// (densityFillBlocks) und mesht; commitChunkResults übernimmt die Blöcke.
+// highPriority: Nahband-Terrain ist sofort sichtbar und überholt die teuren
+// Fern-Region-Builds (~150k Dichte-Evals) in der Worker-Queue.
+bool ChunkManager::requestChunkGenerate(int cx, int cz, int lod, int lattice) {
+    int64_t k = key(cx, cz);
+    if (inFlight_.count(k)) return false;
+    // Billiger Vorab-Check, bevor Nachbar-Masken gebaut werden (Cap voll ⇒
+    // der Enqueue schlüge ohnehin fehl).
+    if (!Loaderloop::can_accept_request()) return false;
+
+    const bool existed = chunks_.count(k) != 0;
+    if (!existed)
+        chunks_[k] = std::make_unique<Chunk>(cx, cz);
+
+    LoadRequest req;
+    ChunkLoadRequest cr;
+    cr.chunkX       = cx;
+    cr.chunkZ       = cz;
+    cr.lodLevel     = lod;
+    cr.highPriority = true;
+    cr.generate     = true;
+    cr.genLattice   = lattice;
+    cr.neighbors    = gatherNeighborMasks(cx, cz);
+    req.chunkRequest = std::move(cr);
+    // KEIN markNeighborsDirty hier — die Blöcke sind noch Luft; das Re-Cullen
+    // der Nachbarn passiert beim Commit, wenn die echten Blöcke da sind.
+    if (!Loaderloop::enqueue_request(req)) {
+        // Cap zwischenzeitlich voll: frisch angelegten Luft-Chunk wieder
+        // entfernen, sonst gälte er als „präsent" und würde nie generiert
+        // (streamAroundGenerate dedupt über chunks_ → Dauerloch).
+        if (!existed) chunks_.erase(k);
+        return false;
+    }
+    inFlight_.insert(k);
+    chunks_[k]->clearDirty();
+    return true;
+}
+
+// Ring-Streaming wie streamAround, aber über Generate-Requests (Worker-Fill).
+// Bricht beim ersten Enqueue-Fehlschlag ab: der ist nur mit vollem Loader-Cap
+// möglich (Dedup läuft vorher über chunks_), weiterscannen wäre vergebens.
+int ChunkManager::streamAroundGenerate(int camCX, int camCZ, int radius,
+                                       int maxNewPerCall, int lattice) {
+    int created = 0;
+    for (int r = 0; r <= radius && created < maxNewPerCall; ++r) {
+        for (int dz = -r; dz <= r && created < maxNewPerCall; ++dz) {
+            for (int dx = -r; dx <= r && created < maxNewPerCall; ++dx) {
+                if (std::max(std::abs(dx), std::abs(dz)) != r) continue; // nur Ring r
+                int cx = camCX + dx, cz = camCZ + dz;
+                if (chunks_.count(key(cx, cz))) continue; // geladen/angefordert
+                if (!requestChunkGenerate(cx, cz, desiredLodForDistance(r), lattice))
+                    return created;
+                ++created;
+            }
+        }
+    }
+    return created;
+}
+
 void ChunkManager::commitChunkResults(std::vector<LoadResult>& results) {
     for (auto& data : results) {
         if (!data.chunkResult.has_value()) continue;
-        const ChunkMeshResult& res = *data.chunkResult;
+        ChunkMeshResult& res = *data.chunkResult; // non-const: genBlocks wird gemoved
         if (!res.valid) continue;
 
         int64_t k = key(res.chunkX, res.chunkZ);
@@ -295,6 +356,13 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results) {
 
             Chunk* chunk = getChunk(res.chunkX, res.chunkZ);
             if (!chunk) continue; // während des Builds entladen → Ergebnis verwerfen
+            if (!res.genBlocks.empty()) {
+                // Worker-generierte Blöcke übernehmen (friend-Zugriff). Nachbarn
+                // erst JETZT re-cullen — bis hierhin war der Chunk Luft, ein
+                // früheres markNeighborsDirty hätte gegen Luft geculled.
+                chunk->blocks = std::move(res.genBlocks);
+                markNeighborsDirty(res.chunkX, res.chunkZ);
+            }
             chunk->uploadedLod = res.lodLevel;
             // Do NOT clearDirty() here: dirty is cleared at enqueue time. A chunk
             // marked dirty by a neighbour while in-flight must stay dirty to re-mesh.
@@ -1344,6 +1412,10 @@ void ChunkManager::setBlock(int wx, int wy, int wz, int blockId) {
 
     Chunk* chunk = getChunk(cx, cz);
     if (!chunk) return;
+    // Noch nie committete Chunks nicht editieren (Worker-Generierung läuft):
+    // für den Spieler unsichtbar, und die ankommenden genBlocks würden den
+    // Edit ohnehin überschreiben (Edit-vs-Generierung-Race).
+    if (chunk->uploadedLod < 0) return;
     chunk->setBlock(lx, wy, lz, blockId);
     chunk->markDirty();
 
