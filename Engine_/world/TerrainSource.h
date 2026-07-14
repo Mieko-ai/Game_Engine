@@ -46,41 +46,42 @@ struct DensitySample {
 // wy kann 0..CHUNK_HEIGHT einschließlich sein (Gitter-Abschlussebene).
 using TerrainDensityFn = std::function<DensitySample(int wx, int wy, int wz, int step)>;
 
-// Leitet die Spalten-Sicht aus der Dichte ab (Fernband-Adapter): scannt von oben
-// in stepY-Schritten abwärts bis zum ersten soliden Sample. Die Höhe ist KONSERVATIV
-// die zuletzt gesehene Luft-Ebene (echte Oberfläche liegt in [y_s+1, prevAir]) —
-// nie niedriger als die echte Oberfläche, damit die Naht Fernband über Nahband
-// garantiert bleibt (Fern-Zellen dürfen überstehen, nie Löcher reißen).
-// Bei stepY = 1 exakt der klassische Spalten-Scan (height = y_s + 1).
-// top = blockHint am Fund-Sample (kann bei grobem stepY ein Untergrund-Block sein —
-// Welten, die das stört, machen blockHint step-aware: height - wy <= step → Oberfläche),
-// side = blockHint ein stepY tiefer.
+// Leitet die Spalten-Sicht aus der Dichte ab (Fernband-Adapter): Grob-Scan von
+// oben in stepY-Schritten bis zum ersten soliden Sample, dann Binärsuche zwischen
+// Fund und letzter Luft-Ebene → EXAKTE Oberfläche in O(log stepY) Zusatz-Samples.
+// Alle Queries bleiben beim groben step: dieselbe band-limitierte Dichte wie der
+// Scan (monoton, Höhlen ausgeblendet) — sonst könnte die Binärsuche in einer nur
+// bei step 1 existierenden Höhle landen und die Höhe unterschätzen (Nahtloch).
+// top = blockHint AM obersten soliden Voxel — wichtig: das Fund-Sample des
+// Grob-Scans läge bis zu stepY-1 Blöcke unter der Oberfläche und würde die
+// Fern-Tiles mit Untergrund-Material einfärben (grau statt Gras).
+// side = blockHint ein stepY tiefer (Flanken/Skirts). Bei stepY = 1 exakt der
+// klassische Spalten-Scan (height = y_s + 1).
 inline ColumnSample densityColumn(const TerrainDensityFn& fn, int wx, int wz, int stepY) {
+    auto refine = [&](int solidY, int airAbove) {
+        int lo = solidY, hi = airAbove; // Invariante: lo solide, hi Luft (bzw. CH)
+        while (hi - lo > 1) {
+            const int mid = lo + (hi - lo) / 2;
+            if (fn(wx, mid, wz, stepY).density > 0.f) lo = mid; else hi = mid;
+        }
+        ColumnSample out;
+        out.height = hi; // exakt — die ceil-Quantisierung im Mesher hält die Naht-Garantie
+        out.top    = fn(wx, lo, wz, stepY).blockHint;
+        const int ySide = lo - stepY;
+        out.side   = ySide >= 0 ? fn(wx, ySide, wz, stepY).blockHint : out.top;
+        return out;
+    };
+
     int prevAir = CHUNK_HEIGHT; // letztes als Luft gesehenes y (exklusive Obergrenze)
     for (int y = CHUNK_HEIGHT - 1; y >= 0; y -= stepY) {
-        const DensitySample s = fn(wx, y, wz, stepY);
-        if (s.density > 0.f) {
-            ColumnSample out;
-            out.height = prevAir;
-            out.top    = s.blockHint;
-            const int ySide = y - stepY;
-            out.side = ySide >= 0 ? fn(wx, ySide, wz, stepY).blockHint : s.blockHint;
-            return out;
-        }
+        if (fn(wx, y, wz, stepY).density > 0.f)
+            return refine(y, prevAir);
         prevAir = y;
     }
     // Tail: der Scan endet bei y = stepY-1 — Boden-Spalten unterhalb des tiefsten
     // Gitterpunkts nicht verpassen (ein Zusatz-Sample bei y = 0 genügt).
-    if (stepY > 1) {
-        const DensitySample s = fn(wx, 0, wz, stepY);
-        if (s.density > 0.f) {
-            ColumnSample out;
-            out.height = prevAir; // konservativ: Oberfläche liegt in [1, stepY-1]
-            out.top    = s.blockHint;
-            out.side   = s.blockHint;
-            return out;
-        }
-    }
+    if (stepY > 1 && fn(wx, 0, wz, stepY).density > 0.f)
+        return refine(0, prevAir);
     return ColumnSample{}; // leere Spalte
 }
 

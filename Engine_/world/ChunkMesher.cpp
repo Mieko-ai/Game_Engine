@@ -452,7 +452,10 @@ ChunkMeshData ChunkMesher::buildMerged(const std::vector<BlockId>& blocks,
 
     auto coarseSolid = [&](int cx, int cy, int cz) -> int {
         int bx = cx * mergeN, by = cy * mergeN, bz = cz * mergeN;
-        for (int dy = 0; dy < mergeN && by+dy < CH; dy++)
+        // Von OBEN nach unten scannen: der Repräsentativ-Block (→ Flat-Farbe der
+        // Zelle) soll das Oberflächen-Material sein (Gras), nicht der Untergrund
+        // (Erde/Stein) — sonst kippt das Merged-Band farblich weg vom Nahband.
+        for (int dy = std::min(mergeN, CH - by) - 1; dy >= 0; dy--)
             for (int dz = 0; dz < mergeN && bz+dz < CS; dz++)
                 for (int dx = 0; dx < mergeN && bx+dx < CS; dx++) {
                     int id = blockAt(blocks, bx+dx, by+dy, bz+dz);
