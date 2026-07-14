@@ -104,6 +104,12 @@ struct ChunkLoadRequest {
     // Fern-Region (Phase 3): EIN Mesh für die ganze 8×8-Region in Zell-Einheiten;
     // chunkX/chunkZ tragen den Region-Eck-Chunk (regionX*8, regionZ*8).
     bool regionTile = false;
+    // Worker-Generierung (Density-Pyramide): der Worker füllt die Blöcke selbst
+    // aus der Dichtefunktion (densityFillBlocks) — blocksCopy bleibt leer, kein
+    // 32-KB-Snapshot und kein Fill-Stall auf dem Update-Thread. NUR ANHÄNGEN:
+    // die Feldpositionen davor sind durch Aggregate-Inits gepinnt.
+    bool generate   = false;
+    int  genLattice = 4; // Abtastgitter für densityFillBlocks (config densityLattice)
 };
 
 struct ChunkMeshResult {
@@ -114,6 +120,9 @@ struct ChunkMeshResult {
     bool valid = false;
     bool farTile = false; // Ergebnis eines Fernband-Requests (Routing in commitChunkResults)
     bool regionTile = false; // Fern-Region-Mesh (Phase 3), chunkX/chunkZ = Region-Eck-Chunk
+    // Worker-generierte Blöcke (generate-Request): nicht-leer ⇔ der Commit muss
+    // sie in den Chunk übernehmen (auch Luft-Chunks liefern volle 32k Nullen).
+    std::vector<BlockId> genBlocks;
 };
 
 struct LoadRequest {
