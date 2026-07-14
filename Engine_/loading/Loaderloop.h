@@ -109,28 +109,47 @@ private:
                 const ChunkLoadRequest& cr = *req.chunkRequest;
                 BlockLib fallback;
                 BlockLib& lib = blockLib_ ? *blockLib_ : fallback;
-                // Fernband: aus der Terrain-Quelle meshen (kein blocks-Snapshot).
-                // Dichte-Sampler gewinnt vor Spalten-Sampler (Übergang zur
-                // Density-Pyramide); ohne Sampler fällt der Build auf leere
-                // Voxel zurück → leeres Mesh.
-                // Fern-Region (Phase 3): ein Mesh für die ganze 8×8-Region;
-                // chunkX/chunkZ sind der Region-Eck-Chunk → >>3 ergibt die Region.
                 const bool density = densityFn_ && *densityFn_;
                 const bool column  = columnFn_  && *columnFn_;
-                ChunkMeshData meshData =
-                      (cr.regionTile && density)
-                    ? ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3, *densityFn_, lib)
-                    : (cr.regionTile && column)
-                    ? ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3, *columnFn_, lib)
-                    : (cr.farTile && density)
-                    ? ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel, *densityFn_, lib)
-                    : (cr.farTile && column)
-                    ? ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel, *columnFn_, lib)
-                    : ChunkMesher::build(cr.blocksCopy, lib, cr.lodLevel, cr.neighbors);
+
+                ChunkMeshData meshData;
+                std::vector<BlockId> genBlocks;
+                if (cr.generate && density) {
+                    // Worker-Generierung (Density-Pyramide): Blöcke HIER füllen
+                    // statt auf dem Update-Thread; der Commit übernimmt genBlocks
+                    // in den Chunk und markiert dann die Nachbarn dirty.
+                    genBlocks.assign(
+                        static_cast<size_t>(CHUNK_SIZE) * CHUNK_SIZE * CHUNK_HEIGHT, 0);
+                    densityFillBlocks(genBlocks, cr.chunkX, cr.chunkZ, *densityFn_,
+                                      cr.genLattice);
+                    meshData = ChunkMesher::build(genBlocks, lib, cr.lodLevel, cr.neighbors);
+                } else if (cr.regionTile && density) {
+                    // Fern-Region (Phase 3): ein Mesh für die ganze 8×8-Region;
+                    // chunkX/chunkZ sind der Region-Eck-Chunk → >>3 ergibt die Region.
+                    meshData = ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3,
+                                                           *densityFn_, lib);
+                } else if (cr.regionTile && column) {
+                    meshData = ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3,
+                                                           *columnFn_, lib);
+                } else if (cr.farTile && density) {
+                    // Fernband: aus der Terrain-Quelle meshen (kein blocks-Snapshot);
+                    // Dichte-Sampler gewinnt vor Spalten-Sampler (Migrations-Übergang).
+                    meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
+                                                     *densityFn_, lib);
+                } else if (cr.farTile && column) {
+                    meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
+                                                     *columnFn_, lib);
+                } else {
+                    // Nahband aus Snapshot (Re-Mesh/Edit) — bzw. leeres Mesh, wenn
+                    // ein generate-/Fern-Request ohne Sampler ankommt.
+                    meshData = ChunkMesher::build(cr.blocksCopy, lib, cr.lodLevel,
+                                                  cr.neighbors);
+                }
+
                 LoadResult result;
                 result.chunkResult = ChunkMeshResult{
                     cr.chunkX, cr.chunkZ, cr.lodLevel, std::move(meshData), true, cr.farTile,
-                    cr.regionTile
+                    cr.regionTile, std::move(genBlocks)
                 };
                 readyCpuQueue_.push(std::move(result));
 
