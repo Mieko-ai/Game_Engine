@@ -181,6 +181,8 @@ add_library(GameEngine
         Engine_/render/SkyboxSource.h
         Engine_/world/WorldBase.cpp
         Engine_/world/WorldBase.h
+        Engine_/world/TerrainWorld.cpp
+        Engine_/world/TerrainWorld.h
         Engine_/ecs/ecs_gravity.cpp
         Engine_/ecs/ecs_gravity.h
         Engine_/render/renderSnapshot.h

@@ -5,7 +5,7 @@
 #ifndef GAME_ENGINE_FLECSSYSTEMTEST_H
 #define GAME_ENGINE_FLECSSYSTEMTEST_H
 
-#include "world/WorldBase.h"
+#include "world/TerrainWorld.h"
 #include <memory>
 #include <unordered_map>
 #include "../Player.h"
@@ -13,7 +13,7 @@
 
 class Player;
 
-class flecsSystemTest : public WorldBase{
+class flecsSystemTest : public TerrainWorld{
 public:
     flecsSystemTest(Window &window);
 

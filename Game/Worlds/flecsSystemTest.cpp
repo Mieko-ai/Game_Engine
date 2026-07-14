@@ -17,13 +17,13 @@
 // GRÜN GELAUFEN (User-Abnahme) — aus; Hook fliegt im Cleanup ganz raus.
 static constexpr bool kDensityParityCheck = false;
 
-flecsSystemTest::flecsSystemTest(Window &window) : WorldBase(window), player(nullptr) {
+flecsSystemTest::flecsSystemTest(Window &window) : TerrainWorld(window), player(nullptr) {
 }
 
 flecsSystemTest::~flecsSystemTest() = default;
 
 void flecsSystemTest::setUpWorld() {
-    WorldBase::setUpWorld();
+    TerrainWorld::setUpWorld();
 
     // Über dem Terrain spawnen (die Chunks sind komplett solide gefüllt, y 0..CHUNK_SIZE).
     // Bei (0,0,20) säße die Kamera im Stein → Himmel verdeckt. Hoch genug für freie Sicht.
@@ -53,8 +53,8 @@ void flecsSystemTest::setUpWorld() {
     waitForLoadedChunks(config_.preloadRadiusChunks);
 }
 void flecsSystemTest::loadChunks() {
-    int grasId  = blockLib_.getBlock("stone");
-    int erdeId  = blockLib_.getBlock("stone");
+    int grasId  = blockLib_.getBlock("grass");
+    int erdeId  = blockLib_.getBlock("dirt");
     int steinId = blockLib_.getBlock("stone");
 
     FastNoiseLite noise;
