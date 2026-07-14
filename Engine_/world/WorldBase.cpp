@@ -125,7 +125,7 @@ void WorldBase::forceLoad() {
 void WorldBase::waitForLoadedChunks(int radiusChunks) {
     const int fullR  = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
     const int radius = std::min(radiusChunks, fullR);
-    if (radius <= 0 || !chunkGen_) return;
+    if (radius <= 0 || (!densityFn_ && !chunkGen_)) return;
 
     const int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
     const int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
@@ -133,10 +133,13 @@ void WorldBase::waitForLoadedChunks(int radiusChunks) {
     int requested = 0;
 
     for (;;) {
-        // Schubweise anfordern (Fill läuft synchron hier, Meshing auf den Workern);
-        // 512 = Loader-In-Flight-Cap. Übergelaufene Enqueues bleiben dirty und
-        // werden von checkDirtyChunks (in updateLoader) nachgereicht.
-        const int neu = chunkManager_.streamAround(camCX, camCZ, radius, 512, chunkGen_);
+        // Schubweise anfordern; 512 = Loader-In-Flight-Cap. Im Dichte-Pfad
+        // generieren die Worker PARALLEL (waitUntilDone wartet auch darauf) —
+        // deutlich schnellerer Start als der frühere Update-Thread-Fill.
+        const int neu = densityFn_
+            ? chunkManager_.streamAroundGenerate(camCX, camCZ, radius, 512,
+                                                 config_.densityLattice)
+            : chunkManager_.streamAround(camCX, camCZ, radius, 512, chunkGen_);
         Loaderloop::waitUntilDone();
         updateLoader();
         chunkManager_.checkDirtyChunks(camCX, camCZ); // Cap-Überlauf/Nachbar-Dirty sofort nachreichen
@@ -268,11 +271,35 @@ void WorldBase::manageUpdate(float deltaTime) {
     if (updateTick_ % 3 == 0) chunkManager_.updateChunkLods(camCX, camCZ);
     if (updateTick_ % 3 == 1) chunkManager_.checkDirtyChunks(camCX, camCZ);
 
-    if (chunkGen_ && updateTick_ % 2 == 0)
-        chunkManager_.streamAround(camCX, camCZ, fullR,
-                                   streamBudgetPerTick_, chunkGen_);
+    // Bewegungs-Prefetch: Stream-Zentrum in Flugrichtung vorziehen, damit die
+    // Chunks VOR dem Spieler entstehen statt unter ihm aufzuploppen. Offset aus
+    // der Tick-Velocity, hart geklemmt (±kPrefetchMaxChunks); der Unload-Radius
+    // unten ist um denselben Betrag erweitert, sonst entlüde er die
+    // vorgezogenen Chunks sofort wieder.
+    glm::vec3 camVel(0.f);
+    if (deltaTime > 0.f) camVel = (camera.Position - prevCamPos_) / deltaTime;
+    prevCamPos_ = camera.Position;
+    auto prefetchOff = [](float v) {
+        const int off = static_cast<int>(std::lround(v * kPrefetchSeconds / CHUNK_SIZE));
+        return std::clamp(off, -kPrefetchMaxChunks, kPrefetchMaxChunks);
+    };
+    const int scx = camCX + prefetchOff(camVel.x);
+    const int scz = camCZ + prefetchOff(camVel.z);
+
+    if (updateTick_ % 2 == 0) {
+        if (densityFn_)
+            // Worker-Generierung: Fill läuft auf den Loader-Threads (high-prio,
+            // überholt Fern-Region-Builds) — hier nur noch Ring-Scan + Requests.
+            chunkManager_.streamAroundGenerate(scx, scz, fullR,
+                                               streamBudgetPerTick_, config_.densityLattice);
+        else if (chunkGen_)
+            chunkManager_.streamAround(scx, scz, fullR,
+                                       streamBudgetPerTick_, chunkGen_);
+    }
     if (updateTick_ % 3 == 2)
-        chunkManager_.unloadDistantChunks(camCX, camCZ, std::min(fullR + 2, renderDistanceChunks_));
+        chunkManager_.unloadDistantChunks(
+            camCX, camCZ,
+            std::min(fullR + 2 + kPrefetchMaxChunks, renderDistanceChunks_));
 
     if ((heightGen_ || densityFn_) && fullR < renderDistanceChunks_) {
         // Fern-Regionen (Phase 3) nur, wenn der Region-Pfad an ist UND das Fernband

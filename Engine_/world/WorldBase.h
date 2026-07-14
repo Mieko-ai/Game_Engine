@@ -143,7 +143,16 @@ protected:
     // Bevorzugt: setTerrain() nutzen — das leitet chunkGen_ aus der Spaltenfunktion ab
     // UND aktiviert das Fernband. chunkGen_ direkt setzen = Legacy-manuell (kein Fernband).
     std::function<void(Chunk&)> chunkGen_;
-    int streamBudgetPerTick_ = 64; // max new chunks requested per update tick
+    // Requests sind seit der Worker-Generierung billig (kein Fill/Snapshot auf
+    // dem Update-Thread) → Budget großzügiger als früher (64).
+    int streamBudgetPerTick_ = 128; // max new chunks requested per update tick
+
+    // Bewegungs-Prefetch: Stream-Zentrum wird um bis zu kPrefetchMaxChunks in
+    // Flugrichtung vorgezogen (Offset ≈ Velocity · kPrefetchSeconds). Der
+    // Unload-Radius in manageUpdate ist entsprechend erweitert.
+    static constexpr float kPrefetchSeconds   = 1.5f;
+    static constexpr int   kPrefetchMaxChunks = 6;
+    glm::vec3 prevCamPos_{0.f}; // Update-Thread: Positions-Delta → Velocity
 
     // Terrain als reine Spaltenfunktion (siehe TerrainSource.h). Nahband-Voxel und
     // Fernband-Meshes werden beide daraus erzeugt → Bänder stimmen per Konstruktion überein.
