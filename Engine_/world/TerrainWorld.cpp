@@ -275,9 +275,12 @@ void TerrainWorld::renderTerrain() {
         render::flushGpuUploads(gpuUploadBudgetBytes_, camCX, camCZ);
     }
 
-    // Queries nur fürs teure Voxel-Nahband; -1 = Occlusion aus (O-Toggle).
+    // Queries nur im INNEREN Nahband (max. 32 Chunks): jenseits ~500 m ist die
+    // Depth-Präzision (Far-Plane ~11 km) zu grob für stabile Box-Tests — Queries
+    // flackerten dort beim Bewegen — und Zeichnen ist billiger als Testen.
+    // -1 = Occlusion aus (O-Toggle).
     const int occlR = occlusionEnabled_.load(std::memory_order_relaxed)
-                          ? fullVoxelRadiusChunks_ : -1;
+                          ? std::min(fullVoxelRadiusChunks_, 32) : -1;
     chunkManager_.drawChunks(camera, window, blockLib_, renderDistanceChunks_, occlR,
                              currentFog());
 }

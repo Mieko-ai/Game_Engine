@@ -633,12 +633,13 @@ void ChunkManager::updateFarRegions(int camCX, int camCZ, int fullRadius,
                 t.releaseDelay = 0;
             } else {
                 if (t.releaseDelay < 3) ++t.releaseDelay; // ~12 Ticks Karenz, ohne uint8-Wrap
-                // Freigabe zusätzlich ans Upload-Backlog knüpfen: uploadedLod >= 0
-                // heißt nur CPU-committed — die GPU-Uploads sind budgetiert
-                // (6 MB/Frame) und können bei Schnellflug nachhinken. Zu frühes
-                // Wipen ließe die Region kurz als Loch aufblitzen.
+                // Freigabe erst bei KOMPLETT leerer Upload-Queue: der Zähler ist
+                // global — bei Teil-Backlog (<= 64) könnten genau die eigenen 64
+                // Ersatz-Tiles noch ausstehen (Region verschwände vor dem Ersatz →
+                // Blink-Loch beim Flug). Die Überlappung ist dank Polygon-Offset
+                // unsichtbar, spätes Freigeben kostet nichts Sichtbares.
                 if (t.releaseDelay >= 3 &&
-                    render::RegionMeshStore::pendingUploadCount() <= 64) {
+                    render::RegionMeshStore::pendingUploadCount() == 0) {
                     if (render::RegionMeshStore::enabled()) {
                         ChunkMeshUploadRequest rel;
                         rel.chunkX     = rx * 8;
@@ -1319,8 +1320,15 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
         // Fernband/farOnly/Toggle-aus: keine Query (Phase 3 + Löcher-Fix).
         if (it.noQuery)   { r.pending = false; continue; }
         if (!r.query) glGenQueries(1, &r.query);
-        glm::vec3 bmn = it.mn - rebase;
-        glm::vec3 bmx = it.mx - rebase;
+        // Box leicht aufblasen: Chunk-/Regionsgrenz-Flächen liegen EXAKT auf den
+        // Box-Ebenen — koplanare Tiefen plus grobe Depth-Präzision auf km-Distanz
+        // ließen den Selbsttest einer gerade gezeichneten Region sporadisch
+        // durchfallen → Region blinkte beim Bewegen. 2 Blöcke Marge stellen die
+        // Box-Front strikt VOR das eigene Terrain (echte Verdecker müssen die
+        // Box ohnehin großflächig abdecken — Kosten: keine).
+        constexpr float kBoxInflate = 2.0f;
+        glm::vec3 bmn = it.mn - rebase - glm::vec3(kBoxInflate);
+        glm::vec3 bmx = it.mx - rebase + glm::vec3(kBoxInflate);
         glUniform3f(occGL.uBoxMin, bmn.x, bmn.y, bmn.z);
         glUniform3f(occGL.uBoxMax, bmx.x, bmx.y, bmx.z);
         glBeginQuery(GL_ANY_SAMPLES_PASSED, r.query);
