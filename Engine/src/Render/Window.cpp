@@ -89,7 +89,11 @@ glm::mat4 Window::getProjektion() const {
         return glm::mat4(1.0f);
     }
 
-    return glm::perspective(glm::radians(45.0f), (float)width/(float)height, 0.1f, farPlane_);
+    // Near-Plane 0.5 (nicht 0.1!): die 24-Bit-Depth-Präzision skaliert mit
+    // ~z²/(near·2²⁴) — bei near=0.1 sind es auf 3 km schon ~5 m Tiefenrauschen,
+    // Fern-Terrain mit Block-Stufen flackert dann beim Bewegen (Z-Shimmering).
+    // near=0.5 verfünffacht die Präzision überall; nächster Ausbau wäre Reverse-Z.
+    return glm::perspective(glm::radians(45.0f), (float)width/(float)height, 0.5f, farPlane_);
 }
 
 // Statische Variante: nimmt direkt das GLFWwindow
