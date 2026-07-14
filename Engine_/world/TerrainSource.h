@@ -65,9 +65,13 @@ inline ColumnSample densityColumn(const TerrainDensityFn& fn, int wx, int wz, in
             if (fn(wx, mid, wz, stepY).density > 0.f) lo = mid; else hi = mid;
         }
         ColumnSample out;
-        out.height = hi; // exakt — die ceil-Quantisierung im Mesher hält die Naht-Garantie
+        out.height = hi; // exakt (Binärsuche) — Skirts/skirtFloor sichern die Nähte
         out.top    = fn(wx, lo, wz, stepY).blockHint;
-        const int ySide = lo - stepY;
+        // Flanken-Material KNAPP unter der Oberfläche (nicht ein stepY tiefer):
+        // Fern-Skirts sollen aussehen wie Nahband-Klippen (Erde direkt unter dem
+        // Gras), nicht wie Tiefengestein — sonst kippt die Ferne bei flachem
+        // Blickwinkel ins Grau, weil dort überwiegend Wände sichtbar sind.
+        const int ySide = lo - 2;
         out.side   = ySide >= 0 ? fn(wx, ySide, wz, stepY).blockHint : out.top;
         return out;
     };

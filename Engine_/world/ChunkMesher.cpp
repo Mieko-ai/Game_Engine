@@ -552,7 +552,13 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
             if (sb && lib.blockCulledAt(sb, out.lodLevel)) sb = 0;
             if (!tb) tb = sb;
             if (!tb) maxH = 0;
-            tops[idx(gx, gz)]    = maxH > 0 ? std::min(((maxH + N - 1) / N) * N, CH) : 0;
+            // EXAKTE Zell-Höhe (keine ceil(maxH/N)*N-Terrassen mehr): die alte
+            // Quantisierung machte aus sanften Hügeln N-Block-Terrassen, deren
+            // Wandflächen bei flachem Blick das Fernbild dominierten (sichtbare
+            // "Detailstufen" + Grau). Skirts + skirtFloor sichern die Nähte auch
+            // mit exakten Höhen; die Naht zum Nahband bleibt lochfrei, weil das
+            // Voxel-Nahband nie UNTER der echten Oberfläche endet.
+            tops[idx(gx, gz)]    = maxH;
             topBlk[idx(gx, gz)]  = tb;
             sideBlk[idx(gx, gz)] = sb ? sb : tb;
             if (ring)
@@ -665,7 +671,10 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
             if (sb && lib.blockCulledAt(sb, out.lodLevel)) sb = 0;
             if (!tb) tb = sb;
             if (!tb) maxH = 0;
-            tops[idx(gx, gz)]    = maxH > 0 ? std::min(((maxH + N - 1) / N) * N, CH) : 0;
+            // EXAKTE Zell-Höhe statt ceil-16-Terrassen (Begründung s. buildFar);
+            // identische Sampling-/Höhensemantik wie lod-7-Chunk-Tiles → die
+            // Migrations-Überlappung bleibt bit-identisch (kein Z-Fight).
+            tops[idx(gx, gz)]    = maxH;
             topBlk[idx(gx, gz)]  = tb;
             sideBlk[idx(gx, gz)] = sb ? sb : tb;
             if (ring)
