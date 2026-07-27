@@ -19,10 +19,11 @@ public:
                                const NeighborMasks& nb);
 
     // Fernband (Phase 2): Mesh direkt aus der Spaltenfunktion — ohne blocks-Array.
-    // Zellsemantik spiegelt buildMerged (Zell-Top = ceil(maxH/N)·N, N = 2^(lod-3),
-    // bei lod 7 auf 16 = 1 Zelle/Chunk geklemmt), damit die Nahband→Fernband-Grenze
-    // nahtlos ist. Nachbarzellen werden über Weltkoordinaten gesampelt (auch über
-    // Chunk-Grenzen hinweg) → keine NeighborMasks nötig. Worker-thread-safe.
+    // Zellsemantik spiegelt buildMerged (N×N-Zellen in X/Z mit EXAKTER Deckhöhe,
+    // N = 2^(lod-3), bei lod 7 auf 16 = 1 Zelle/Chunk geklemmt), damit die
+    // Nahband→Fernband-Grenze nahtlos ist. Nachbarzellen werden über Welt-
+    // koordinaten gesampelt (auch über Chunk-Grenzen hinweg) → keine
+    // NeighborMasks nötig. Worker-thread-safe.
     static ChunkMeshData buildFar(int chunkX, int chunkZ, int lod,
                                   const TerrainColumnFn& col, const BlockLib& lib);
 
@@ -38,12 +39,32 @@ public:
     // dünne Adapter — Zellsemantik identisch zu den ColumnFn-Varianten, die
     // Spalten kommen aus densityColumn(fn, wx, wz, N); fn sieht step = N und
     // kann damit band-limiten (siehe TerrainSource.h). Worker-thread-safe.
+    // edits (optional): Spieler-Edits des abgedeckten Bereichs, indiziert nach
+    // Weltspalte. Werden über die dichte-abgeleiteten Spans gelegt, damit gebaute
+    // Strukturen auch in der Ferne sichtbar sind. nullptr = reine Prozedural-Welt.
     static ChunkMeshData buildFar(int chunkX, int chunkZ, int lod,
-                                  const TerrainDensityFn& fn, const BlockLib& lib);
+                                  const TerrainDensityFn& fn, const BlockLib& lib,
+                                  const ColumnEditIndex* edits = nullptr);
     static ChunkMeshData buildFarRegion(int regionX, int regionZ,
-                                        const TerrainDensityFn& fn, const BlockLib& lib);
+                                        const TerrainDensityFn& fn, const BlockLib& lib,
+                                        const ColumnEditIndex* edits = nullptr);
 
 private:
+    // Gemeinsamer Fern-Mesher für BEIDE Pfade (Chunk-Tile und Region-Tile). Früher
+    // waren das zwei handgepflegte Kopien, deren Bit-Identität die Übernahme-
+    // Überlappung garantieren musste — jetzt ist sie strukturell: derselbe Code,
+    // nur andere Parameter.
+    //   cellUnits: Vertex-x/z in Zell-Einheiten (Region-Shader skaliert) statt Blöcken
+    //   quantize : Höhen auf FAR_Y_QUANT runden (lod-7-Semantik)
+    // Arbeitet auf SPANS: pro Zelle mehrere solide Intervalle statt einer Höhe →
+    // schwebende Strukturen bekommen Deck- UND Bodenfläche statt einer Säule.
+    //   edits    : editierte Spalten werden ZUSÄTZLICH zum 4×4-Subsample abgetastet
+    //              (sonst fielen dünn besetzte Bauten durchs Sampling-Raster)
+    static ChunkMeshData buildFarSpans(int baseX, int baseZ, int N, int C, int lod,
+                                       bool cellUnits, bool quantize,
+                                       const TerrainColumnSpansFn& col, const BlockLib& lib,
+                                       const ColumnEditIndex* edits);
+
     static ChunkMeshData buildGreedy(const std::vector<BlockId>& blocks,
                                      const BlockLib& lib,
                                      bool skipBuriedSlices,

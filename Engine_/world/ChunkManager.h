@@ -9,9 +9,11 @@
 #include <vector>
 #include <algorithm>
 #include <cstdlib>
+#include <glm/vec3.hpp>
 
 #include "Chunk.h"
 #include "BlockLib.h"
+#include "EditStore.h"
 #include "loading/LoadTypes.h"
 #include "loading/Loaderloop.h"
 #include "render/FogParams.h"
@@ -45,13 +47,19 @@ public:
 
     // Ring-Streaming über Generate-Requests (Ersatz für streamAround im
     // Dichte-Pfad). Returns Anzahl neu angeforderter Chunks.
+    // fwdX/fwdZ = Kamera-Blickrichtung in XZ (normalisiert; 0/0 = aus): fehlende
+    // Zellen im Blickkegel werden über ALLE Ringe zuerst angefordert, der Rücken
+    // danach — das Sichtfeld füllt sich statt eines Kreises um die Kamera.
     int streamAroundGenerate(int camCX, int camCZ, int radius, int maxNewPerCall,
-                             int lattice);
+                             int lattice, float fwdX = 0.f, float fwdZ = 0.f);
 
     // Called from updateLoader() (update thread): commit chunk results, enqueue GPU uploads,
     // and re-enqueue dirty chunk rebuilds at their distance-based LOD.
     void commitChunkResults(std::vector<LoadResult>& results);
-    void checkDirtyChunks(int camCX, int camCZ);
+    // budget = max. Re-Mesh-Enqueues pro Aufruf (< 0 = unbegrenzt). Der Live-Pfad
+    // deckelt (rebuildAll/Nachbar-Dirty darf nicht in EINEM Tick den Loader fluten
+    // → Worker-/Upload-Burst); der Preload lässt unbegrenzt konvergieren.
+    void checkDirtyChunks(int camCX, int camCZ, int budget = -1);
 
     // Update thread: pick the LOD each loaded chunk should have for its current
     // distance to the camera and re-mesh chunks whose band changed (with hysteresis).
@@ -63,6 +71,10 @@ public:
     // LOD-Band-Obergrenzen aus game.json (vor startUpdateLoop setzen — die
     // Streaming-Seite läuft ausschließlich auf dem Update-Thread).
     void setLodBands(const std::array<int, 5>& bands) { lodBands_ = bands; }
+
+    // Mip-LOD-Bias des Nahband-Textur-Samplers (Anti-Moiré). Vor dem ersten Draw
+    // aus game.json setzen; chunkSampler() liest ihn bei der (lazy) Erzeugung.
+    static void setChunkTextureLodBias(float bias);
 
     // ── Fernband (Phase 2) — Heightmap-Tiles ohne Chunk-Objekt ──────────────
     // Update-Thread: fehlende Fern-Tiles im Band (fullRadius, farRadius] anfordern.
@@ -121,8 +133,14 @@ public:
     // chunks whose Chebyshev distance to (camCX, camCZ) exceeds renderDistance.
     void unloadDistantChunks(int camCX, int camCZ, int renderDistance);
 
-    // Modify a block in world coordinates, marks chunk dirty, re-enqueues rebuild.
+    // Modify a block in world coordinates. Der Edit wird IMMER im EditStore
+    // festgehalten (überlebt Unload/Neugenerierung und gilt auch außerhalb des
+    // Nahbands); ein geladener Chunk wird zusätzlich sofort re-gemesht.
     void setBlock(int wx, int wy, int wz, int blockId);
+
+    // Update-Thread: Zugriff auf die Spieler-Deltas (Persistenz-Layer, Fern-Builds).
+    EditStore&       editStore()       { return editStore_; }
+    const EditStore& editStore() const { return editStore_; }
 
     // Mark every loaded chunk dirty so checkDirtyChunks() re-meshes them (reload).
     void rebuildAll();
@@ -132,6 +150,18 @@ public:
     void clearAll();
 
     Chunk* getChunk(int cx, int cz);
+
+    // Update-Thread: Block in Weltkoordinaten lesen. 0 = Luft ODER nicht geladen
+    // (jenseits des Nahbands gibt es keine Voxel) — für Raycast/Kollision gedacht.
+    int getBlockWorld(int wx, int wy, int wz);
+
+    // Update-Thread: Voxel-Raycast (Amanatides-Woo) für Bauen/Abbauen.
+    // Läuft entlang dir bis maxDist Blöcke. true = Treffer; out[XYZ] = getroffener
+    // Block, outN[XYZ] = Normale der getroffenen Fläche (Platzierungsposition =
+    // Treffer + Normale). Trifft nur echte Voxel, also nur im Nahband.
+    bool raycastBlock(const glm::vec3& origin, const glm::vec3& dir, float maxDist,
+                      int& outX, int& outY, int& outZ,
+                      int& outNX, int& outNY, int& outNZ);
 
 private:
     static int64_t key(int cx, int cz) {
@@ -171,6 +201,8 @@ private:
     bool enqueueFarRegionRequest(int rx, int rz);
 
     std::unordered_map<int64_t, std::unique_ptr<Chunk>> chunks_;
+    // Spieler-Deltas, unabhängig von der Chunk-Lebensdauer (Update-Thread only).
+    EditStore editStore_;
     std::unordered_set<int64_t> inFlight_;
     std::unordered_map<int64_t, FarTile> farState_; // Update-Thread only
     std::unordered_map<int64_t, FarRegionTile> farRegionState_; // Update-Thread only

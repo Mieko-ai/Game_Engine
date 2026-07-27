@@ -1,6 +1,9 @@
 #pragma once
 #include <algorithm>
+#include <cstdint>
 #include <functional>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Chunk.h" // BlockId, CHUNK_HEIGHT
@@ -87,6 +90,170 @@ inline ColumnSample densityColumn(const TerrainDensityFn& fn, int wx, int wz, in
     if (stepY > 1 && fn(wx, 0, wz, stepY).density > 0.f)
         return refine(0, prevAir);
     return ColumnSample{}; // leere Spalte
+}
+
+// ── Spalten-SPANS (Fernband mit schwebenden Strukturen) ─────────────────────
+//
+// Eine einzelne Höhe pro Spalte kann Overhangs/Inseln nicht darstellen: alles unter
+// der Oberfläche gilt als massiv, und die Fern-Skirts laufen bis zum Boden — eine
+// schwebende Plattform bekam dadurch eine Säule nach unten. Spans beschreiben die
+// Spalte stattdessen als kleine Liste solider Intervalle.
+//
+// Reihenfolge: von OBEN nach unten gefüllt (s[0] ist der oberste Span).
+// Intervall-Semantik wie ColumnSample::height: solide in [y0, y1).
+inline constexpr int kMaxColumnSpans = 4;
+
+struct ColumnSpan {
+    int     y0 = 0, y1 = 0;
+    BlockId top = 0, side = 0;
+};
+
+struct ColumnSpans {
+    int        count = 0;
+    ColumnSpan s[kMaxColumnSpans];
+
+    void add(int y0, int y1, BlockId top, BlockId side) {
+        if (count >= kMaxColumnSpans || y1 <= y0) return;
+        s[count++] = ColumnSpan{y0, y1, top, side ? side : top};
+    }
+};
+
+using TerrainColumnSpansFn = std::function<ColumnSpans(int wx, int wz)>;
+
+// Adapter: eine klassische Spalte ist genau EIN Span [0, height). Damit läuft der
+// Spalten-Pfad (heightGen_) durch dieselbe Span-Implementierung wie die Dichte —
+// eine Codebasis, keine zwei Fern-Mesher, die von Hand synchron bleiben müssen.
+inline ColumnSpans spansFromColumn(const ColumnSample& c) {
+    ColumnSpans out;
+    if (c.height > 0)
+        out.add(0, std::min(c.height, CHUNK_HEIGHT), c.top, c.side);
+    return out;
+}
+
+// Dichte → Spans. Wie densityColumn, aber ohne Early-Out beim ersten soliden
+// Treffer: die Spalte wird komplett in stepY-Schritten abgetastet und an JEDEM
+// Luft↔Solid-Wechsel per Binärsuche exakt aufgelöst. Alle Queries bleiben beim
+// groben step (band-limitiert, monoton) — dieselbe Begründung wie in densityColumn.
+// PARITÄT: Terrain ohne Overhangs liefert exakt einen Span [0, height) und damit
+// bit-identische Fern-Geometrie zu vorher.
+inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz, int stepY) {
+    ColumnSpans out;
+    const int CH = CHUNK_HEIGHT;
+
+    // Obergrenze: erste Luft-Ebene über einem soliden Voxel (exklusiv).
+    auto refineTop = [&](int solidY, int airAbove) {
+        int lo = solidY, hi = airAbove; // lo solide, hi Luft
+        while (hi - lo > 1) {
+            const int mid = lo + (hi - lo) / 2;
+            if (fn(wx, mid, wz, stepY).density > 0.f) lo = mid; else hi = mid;
+        }
+        return hi;
+    };
+    // Untergrenze: unterste solide Ebene eines Runs (inklusiv).
+    auto refineBottom = [&](int airBelow, int solidY) {
+        int lo = airBelow, hi = solidY; // lo Luft, hi solide
+        while (hi - lo > 1) {
+            const int mid = lo + (hi - lo) / 2;
+            if (fn(wx, mid, wz, stepY).density > 0.f) hi = mid; else lo = mid;
+        }
+        return hi;
+    };
+    // Material am obersten Voxel des Runs (nicht am groben Fund-Sample — das läge
+    // bis zu stepY-1 tiefer und färbte die Ferne mit Untergrund ein).
+    auto runMaterial = [&](int topExcl, BlockId& tb, BlockId& sb) {
+        tb = fn(wx, topExcl - 1, wz, stepY).blockHint;
+        const int ySide = topExcl - 3; // Flanke knapp unter der Oberfläche (wie densityColumn)
+        sb = ySide >= 0 ? fn(wx, ySide, wz, stepY).blockHint : tb;
+    };
+
+    // Spans entstehen von OBEN nach unten. Ist das Limit erreicht, darf der neue
+    // (tiefere) Lauf NICHT verworfen werden — sonst fiele ausgerechnet der GRUND-
+    // Span weg und es entstünde ein Loch im Boden. Stattdessen in den bisher
+    // untersten Span einschmelzen: die Spalte wird dadurch solider als die Realität,
+    // und "zu solide" ist im Fernband höchstens verdeckter Overdraw, nie ein Loch.
+    auto addOrMerge = [&out](int y0, int y1, BlockId top, BlockId side) {
+        if (out.count < kMaxColumnSpans) { out.add(y0, y1, top, side); return; }
+        ColumnSpan& lowest = out.s[out.count - 1];
+        if (y0 < lowest.y0) lowest.y0 = y0;
+    };
+
+    int  prevY     = CH;    // zuletzt betrachtete Ebene (oberhalb: Luft)
+    bool prevSolid = false;
+    int  runTopExcl = 0;
+    BlockId runTop = 0, runSide = 0;
+
+    for (int y = CH - 1; y >= 0; y -= stepY) {
+        const bool solid = fn(wx, y, wz, stepY).density > 0.f;
+        if (solid && !prevSolid) {
+            runTopExcl = refineTop(y, prevY);
+            runMaterial(runTopExcl, runTop, runSide);
+        } else if (!solid && prevSolid) {
+            addOrMerge(refineBottom(y, prevY), runTopExcl, runTop, runSide);
+        }
+        prevSolid = solid;
+        prevY     = y;
+    }
+    if (prevSolid) {
+        // Bis zum Weltboden durchgehend solide (bzw. unterhalb des letzten
+        // Gitterpunkts ungesampelt) → konservativ bis 0 ziehen: nie ein Loch.
+        addOrMerge(0, runTopExcl, runTop, runSide);
+    } else if (stepY > 1) {
+        // Tail wie in densityColumn: Boden-Spalten unterhalb des tiefsten
+        // Gitterpunkts nicht verpassen.
+        if (fn(wx, 0, wz, stepY).density > 0.f) {
+            const int topExcl = refineTop(0, prevY);
+            BlockId tb, sb;
+            runMaterial(topExcl, tb, sb);
+            out.add(0, topExcl, tb, sb);
+        }
+    }
+    return out;
+}
+
+// ── Spieler-Edits im Fernband ───────────────────────────────────────────────
+//
+// Das Fernband baut aus der Dichtefunktion und kennt deshalb keine Voxel — gebaute
+// Strukturen wären dort unsichtbar. Der Fern-Build bekommt daher einen Index der
+// Edits seines Bereichs (Weltspalte → (y, Block)) und legt sie über die Spans.
+inline int64_t columnKey(int wx, int wz) {
+    return (static_cast<int64_t>(wx) << 32) | static_cast<uint32_t>(wz);
+}
+using ColumnEditIndex = std::unordered_map<int64_t, std::vector<std::pair<int, BlockId>>>;
+
+// Legt die Edits einer Spalte über deren dichte-abgeleitete Spans und extrahiert
+// die Spans neu. Exakt über eine Materialmaske der Spalte; nur EDITIERTE Spalten
+// nehmen diesen Pfad, deshalb ist die volle Spaltenauflösung hier bezahlbar.
+inline ColumnSpans applyColumnEdits(const ColumnSpans& base,
+                                    const std::vector<std::pair<int, BlockId>>& edits) {
+    const int CH = CHUNK_HEIGHT;
+    BlockId mat[CHUNK_HEIGHT] = {}; // 0 = Luft
+    for (int i = 0; i < base.count; ++i) {
+        const ColumnSpan& sp = base.s[i];
+        const int lo = std::max(0, sp.y0), hi = std::min(sp.y1, CH);
+        for (int y = lo; y < hi; ++y) mat[y] = sp.side ? sp.side : sp.top;
+        if (hi - 1 >= lo) mat[hi - 1] = sp.top ? sp.top : sp.side; // Oberflächenmaterial
+    }
+    for (const auto& [y, block] : edits)
+        if (y >= 0 && y < CH) mat[y] = block; // gesetzt ODER abgebaut (0)
+
+    ColumnSpans out;
+    int y = CH - 1;
+    while (y >= 0) {
+        while (y >= 0 && mat[y] == 0) --y;
+        if (y < 0) break;
+        const int y1 = y + 1;                    // exklusive Oberkante
+        while (y >= 0 && mat[y] != 0) --y;
+        const int y0 = y + 1;
+        if (out.count < kMaxColumnSpans) {
+            out.add(y0, y1, mat[y1 - 1], mat[std::max(y0, y1 - 3)]);
+        } else {
+            // Limit erreicht: NICHT verwerfen (sonst fehlt der Grund-Span → Loch),
+            // sondern in den untersten Span einschmelzen. Konservativ solider.
+            ColumnSpan& lowest = out.s[out.count - 1];
+            if (y0 < lowest.y0) lowest.y0 = y0;
+        }
+    }
+    return out;
 }
 
 // Dichte → Voxel in ein rohes Block-Array (CS·CS·CH, vor-genullt erwartet;

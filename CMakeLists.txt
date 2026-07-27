@@ -176,6 +176,7 @@ add_library(GameEngine
         Engine_/render/RegionMeshStore.h
         Engine_/render/DrawStats.h
         Engine_/render/FogParams.h
+        Engine_/render/ReverseZ.h
         Engine_/render/Skybox.cpp
         Engine_/render/Skybox.h
         Engine_/render/SkyboxSource.h
@@ -189,6 +190,10 @@ add_library(GameEngine
         Engine_/ecs/PlayerEventSystem.h
         Engine_/world/BlockLib.cpp
         Engine_/world/BlockLib.h
+        Engine_/world/EditStore.cpp
+        Engine_/world/EditStore.h
+        Engine_/ecs/ecs_movement.cpp
+        Engine_/ecs/ecs_movement.h
 )
 
 target_include_directories(GameEngine
@@ -247,6 +252,8 @@ add_executable(Game
         Game/Abilities/dash.cpp
         Game/Worlds/flecsSystemTest.cpp
         Game/Worlds/flecsSystemTest.h
+        Game/Worlds/TileableNoise.h
+        Game/Worlds/TestTerrain.h
 
 )
 

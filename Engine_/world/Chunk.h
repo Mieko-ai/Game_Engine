@@ -37,6 +37,17 @@ public:
     void clearDirty() { meshDirty_.store(false, std::memory_order_release); }
     bool isDirty()    const { return meshDirty_.load(std::memory_order_acquire); }
 
+    // ── Randflächen-Solidität für Cross-Chunk-Face-Culling ──────────────────
+    // Die 4 horizontalen Randflächen (Solidität 1/0), lazy aus blocks berechnet:
+    // beim ersten Zugriff nach einer Blockänderung neu aufgebaut, danach gecacht.
+    // gatherNeighborMasks kopiert diese statt pro Request ~8K Nachbarblöcke neu zu
+    // scannen. Werte sind bit-identisch zum alten getBlock-Scan. NUR Update-Thread
+    // (blocks ändert sich nur dort; alle Consumer sind Update-Thread-seitig).
+    // Indexierung wie NeighborMasks: X-Flächen [y*CHUNK_SIZE+z], Z-Flächen [y*CHUNK_SIZE+x].
+    enum class BoundaryFace { Xmin = 0, Xmax, Zmin, Zmax };
+    const std::vector<uint8_t>& boundaryPlane(BoundaryFace f);
+    void invalidateBoundaryPlanes() { planesValid_ = false; }
+
     // Accessed only from render thread after GPU upload
     unsigned gpuVao = 0;
     unsigned gpuVbo = 0;
@@ -51,11 +62,18 @@ public:
 
 private:
     int index(int x, int y, int z) const;
+    void rebuildBoundaryPlanes();
 
     int chunkX;
     int chunkZ;
     std::vector<BlockId> blocks; // Block-IDs (z.B. 0 = Air, 1 = Stein, etc.)
     std::atomic<bool> meshDirty_{true};
+
+    // Gecachte Randflächen (s. boundaryPlane). planesValid_ = false ⇒ nächster
+    // boundaryPlane-Aufruf baut neu. Invalidiert an jeder blocks-Mutation:
+    // setBlock/loadFromTags (hier) + blocks=-Move im Commit (ChunkManager, friend).
+    std::vector<uint8_t> planeXmin_, planeXmax_, planeZmin_, planeZmax_;
+    bool planesValid_ = false;
 
     friend class ChunkManager;
 };

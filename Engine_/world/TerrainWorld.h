@@ -47,8 +47,30 @@ protected:
     render::FogParams currentFog() const override {
         render::FogParams fog;
         fog.color = fogColor_;
-        fog.end   = renderDistanceChunks_ * CHUNK_SIZE * 0.95f;
-        fog.start = 0.6f * fog.end;
+        // Standard: aus der Renderdistanz ableiten (altes Verhalten). Explizite
+        // fogStart/EndChunks (game.json) ziehen den Nebel nach innen, um das
+        // Fernfeld härter über Fog/Aerial zu maskieren, wenn die Renderdistanz
+        // weit über die Nah-Übergänge hinaus geschoben wird ("Distanz zuerst").
+        fog.end   = config_.fogEndChunks   >= 0.f ? config_.fogEndChunks   * CHUNK_SIZE
+                                                  : renderDistanceChunks_ * CHUNK_SIZE * 0.95f;
+        fog.start = config_.fogStartChunks >= 0.f ? config_.fogStartChunks * CHUNK_SIZE
+                                                  : 0.6f * fog.end;
+        if (fog.start >= fog.end) fog.start = 0.6f * fog.end; // degenerierte Reihenfolge abfangen
+
+        // Haze-Vorstufe (fogHazeMax > 0): Dunstschleier über dem groben LOD ab
+        // dem Nahband-Rand. Defaults relativ zum Voxel-Radius, damit die Stufe
+        // genau dort liegt, wo das texturierte Band in Flat-Farbe übergeht.
+        fog.hazeMax = config_.fogHazeMax;
+        if (fog.hazeMax > 0.f) {
+            const float fullR = static_cast<float>(fullVoxelRadiusChunks_);
+            fog.hazeStart = (config_.fogHazeStartChunks >= 0.f ? config_.fogHazeStartChunks
+                                                               : 0.8f * fullR) * CHUNK_SIZE;
+            fog.hazeEnd   = (config_.fogHazeEndChunks   >= 0.f ? config_.fogHazeEndChunks
+                                                               : 2.0f * fullR) * CHUNK_SIZE;
+            // Degenerierte/verkehrte Rampen abfangen: Haze liegt VOR dem Horizont-Fog.
+            fog.hazeEnd   = std::min(fog.hazeEnd, fog.end);
+            if (fog.hazeStart >= fog.hazeEnd) fog.hazeStart = 0.5f * fog.hazeEnd;
+        }
         return fog;
     }
 
@@ -86,6 +108,11 @@ protected:
     // A/B-Toggle, bis die Migration abgenommen ist (danach entfällt der alte Pfad).
     static constexpr bool kUseUnifiedDensity = true;
 
+    // LOD-Cross-Fade (Nahband, Screen-Door): ein diskreter LOD-Swap (bes. der harte
+    // Textur→Flat-Wechsel) wird ~lodFadeSeconds lang dither-übergeblendet statt hart
+    // getauscht → der Spieler bemerkt den Detailwechsel nicht. Laufzeit-Toggle: Taste L.
+    static constexpr bool kUseLodCrossFade = true;
+
     // Occlusion-Culling (Region-Queries, nur Nahband bis fullVoxelRadiusChunks_).
     // Laufzeit-Toggle: Taste O — Diagnose: Löcher, die mit O verschwinden, sind
     // Verdeckungs- und keine Streaming-Fehler.
@@ -107,9 +134,10 @@ protected:
 
     // Bewegungs-Prefetch: Stream-Zentrum wird um bis zu kPrefetchMaxChunks in
     // Flugrichtung vorgezogen (Offset ≈ Velocity · kPrefetchSeconds). Der
-    // Unload-Radius in updateTerrain ist entsprechend erweitert.
-    static constexpr float kPrefetchSeconds   = 1.5f;
-    static constexpr int   kPrefetchMaxChunks = 6;
+    // Unload-Radius in updateTerrain ist entsprechend erweitert — die Marge
+    // fullR + 2 + kPrefetchMaxChunks muss unter renderDistance bleiben.
+    static constexpr float kPrefetchSeconds   = 2.0f;
+    static constexpr int   kPrefetchMaxChunks = 10;
     glm::vec3 prevCamPos_{0.f}; // Update-Thread: Positions-Delta → Velocity
 
     // Terrain als reine Spaltenfunktion (siehe TerrainSource.h). Nahband-Voxel und
@@ -141,6 +169,18 @@ protected:
     size_t gpuUploadBudgetBytes_ = 6 * 1024 * 1024;
 
     bool oPrevRaw_ = false;   // O edge detection (render thread only)
+    bool lPrevRaw_ = false;   // L edge detection (LOD-Cross-Fade-Toggle, render thread only)
+    bool zPrevRaw_ = false;   // Z edge detection (Reverse-Z-Toggle, render thread only)
+    bool mPrevRaw_ = false;   // M edge detection (MSAA-Toggle, render thread only)
+    bool msaaOn_   = true;    // MSAA an/aus (Default-FB ist multisampled; Taste M)
+
+    // ── Bauen/Abbauen (Update-Thread) ────────────────────────────────────────
+    // Raycast aus der Kamera: Linksklick = abbauen, Rechtsklick = setzen,
+    // Tasten 1..9 wählen den Blocktyp. setBlock schreibt immer in den EditStore,
+    // die Änderung überlebt damit Unload/Neugenerierung und den Neustart.
+    void handleBlockEditInput();
+    BlockId selectedBlock_ = 1;               // aktiver Bau-Block (0 wäre Luft)
+    static constexpr float kEditReach = 6.0f; // Reichweite in Blöcken
     unsigned farTick_ = 0;    // updateFarTiles-Kadenz (jeder 4. Update-Tick)
     unsigned updateTick_ = 0; // Tick-Slicing der Nahband-Vollscans (updateTerrain)
 };

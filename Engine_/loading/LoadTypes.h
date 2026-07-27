@@ -11,6 +11,7 @@
 #include "Resources/MeshLibrary.h"
 #include "world/ChunkMeshData.h"
 #include "world/Chunk.h" // BlockId
+#include "world/EditStore.h" // BlockEdit
 
 // Unified entity resource – loaded from a single JSON asset file.
 // Replaces the old StylesheetResourses + OptionsheetRessourses split.
@@ -110,6 +111,14 @@ struct ChunkLoadRequest {
     // die Feldpositionen davor sind durch Aggregate-Inits gepinnt.
     bool generate   = false;
     int  genLattice = 4; // Abtastgitter für densityFillBlocks (config densityLattice)
+    // Spieler-Edits dieses Chunks (Snapshot aus dem EditStore, Update-Thread).
+    // Der Worker legt sie NACH densityFillBlocks über die generierten Blöcke —
+    // Edits sind damit autoritativ über dem prozeduralen Terrain.
+    std::vector<BlockEdit> edits;
+    // Fern-Builds (farTile/regionTile): Edits des ABGEDECKTEN BEREICHS in Welt-
+    // koordinaten. Das Fernband baut aus der Dichte und kennt keine Voxel — ohne
+    // diese Liste blieben gebaute Strukturen in der Ferne unsichtbar.
+    std::vector<AreaEdit> areaEdits;
 };
 
 struct ChunkMeshResult {

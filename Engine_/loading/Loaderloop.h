@@ -114,6 +114,12 @@ private:
 
                 ChunkMeshData meshData;
                 std::vector<BlockId> genBlocks;
+                // Fern-Builds: Bereichs-Edits nach Weltspalte indizieren, damit der
+                // Mesher gebaute Strukturen über die Dichte-Spans legen kann.
+                ColumnEditIndex editIndex;
+                for (const AreaEdit& e : cr.areaEdits)
+                    editIndex[columnKey(e.wx, e.wz)].emplace_back(static_cast<int>(e.y), e.block);
+                const ColumnEditIndex* editIdxPtr = editIndex.empty() ? nullptr : &editIndex;
                 if (cr.generate && density) {
                     // Worker-Generierung (Density-Pyramide): Blöcke HIER füllen
                     // statt auf dem Update-Thread; der Commit übernimmt genBlocks
@@ -122,12 +128,15 @@ private:
                         static_cast<size_t>(CHUNK_SIZE) * CHUNK_SIZE * CHUNK_HEIGHT, 0);
                     densityFillBlocks(genBlocks, cr.chunkX, cr.chunkZ, *densityFn_,
                                       cr.genLattice);
+                    // Spieler-Edits über das prozedurale Terrain legen (autoritativ),
+                    // BEVOR gemesht wird — sonst zeigte der Chunk kurz die Rohwelt.
+                    EditStore::apply(genBlocks, cr.edits);
                     meshData = ChunkMesher::build(genBlocks, lib, cr.lodLevel, cr.neighbors);
                 } else if (cr.regionTile && density) {
                     // Fern-Region (Phase 3): ein Mesh für die ganze 8×8-Region;
                     // chunkX/chunkZ sind der Region-Eck-Chunk → >>3 ergibt die Region.
                     meshData = ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3,
-                                                           *densityFn_, lib);
+                                                           *densityFn_, lib, editIdxPtr);
                 } else if (cr.regionTile && column) {
                     meshData = ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3,
                                                            *columnFn_, lib);
@@ -135,7 +144,7 @@ private:
                     // Fernband: aus der Terrain-Quelle meshen (kein blocks-Snapshot);
                     // Dichte-Sampler gewinnt vor Spalten-Sampler (Migrations-Übergang).
                     meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
-                                                     *densityFn_, lib);
+                                                     *densityFn_, lib, editIdxPtr);
                 } else if (cr.farTile && column) {
                     meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
                                                      *columnFn_, lib);

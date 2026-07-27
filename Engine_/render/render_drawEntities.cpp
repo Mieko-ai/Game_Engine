@@ -54,6 +54,8 @@ void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const
             shader->setVec3("uFogColor", fog.color);
             shader->setFloat("uFogStart", fog.start);
             shader->setFloat("uFogEnd", fog.end);
+            shader->setVec3("uFogHaze", glm::vec3(fog.hazeStart,
+                                        1.f / (fog.hazeEnd - fog.hazeStart), fog.hazeMax));
 
             activeShader = shaderId;
             activeMesh   = nullptr;

@@ -37,6 +37,37 @@ struct GameConfig {
     // Chunks um die Kamera, der VOR dem ersten Frame generiert, gemesht und
     // auf die GPU geladen wird. 0 = aus; geklemmt auf fullVoxelRadiusChunks.
     int preloadRadiusChunks = 12;
+    // ── Streaming-/Upload-Durchsatz (L5) ─────────────────────────────────────
+    // Höher = Chunks erscheinen schneller, kostet aber mehr Commit-/Upload-Last.
+    // streamBudgetPerTick = neu angeforderte Nahband-Chunks pro Stream-Scan;
+    // gpuUploadBudgetMB   = MB Mesh-Upload pro Frame (Byte-Budget in RegionMeshStore/
+    // MeshLibrary; Growth/Compaction zählen seit L1 mit → keine Burst-Ruckler).
+    int streamBudgetPerTick = 128;
+    int gpuUploadBudgetMB   = 6;
+    // Mip-LOD-Bias für die Nahband-Textur (chunkSampler). Gegen Moiré/Aliasing auf
+    // texturiertem Boden bei streifendem Blick: höher = frühere (gröbere) Mip-Stufe
+    // → weniger Flimmern, dafür minimal weicher. Anisotropie ist bereits auf HW-Max.
+    // 0 = aus/schärfst (aliast), ~1.0 = guter Default, 2+ = deutlich weicher.
+    float chunkTextureLodBias = 1.0f;
+    // ── Nahtlose LOD-Übergänge / Fernfeld-Kaschierung ────────────────────────
+    // Fog-Grenzen in Chunks (Chebyshev-Distanz). -1 = aus renderDistanceChunks
+    // ableiten (end = 0,95·rd, start = 0,6·end — altes Verhalten). Explizit
+    // setzen, um das Fernfeld härter über Fog/Aerial zu maskieren, wenn die
+    // Renderdistanz weit über die Nah-Übergänge hinaus geschoben wird.
+    float fogStartChunks = -1.f;
+    float fogEndChunks   = -1.f;
+    // Haze-Vorstufe des Fogs ("in Stufen"): eigene Rampe, die deutlich vor der
+    // Horizont-Rampe einsetzt und bei fogHazeMax (0..1) SÄTTIGT statt zuzuziehen.
+    // Legt einen Dunstschleier über das grobe LOD hinter dem Nahband, lässt
+    // Silhouetten aber stehen. fogHazeMax 0 = aus; Start/End -1 = ableiten
+    // (Start = 0,8·fullVoxelRadius, End = 2·fullVoxelRadius).
+    float fogHazeStartChunks = -1.f;
+    float fogHazeEndChunks   = -1.f;
+    float fogHazeMax         = 0.f;
+    // Cross-Fade-Fensterlänge (Sekunden) für diskrete LOD-Swaps im Nahband.
+    float lodFadeSeconds = 0.35f;
+    // Breite der Geomorph-Zone pro Fern-Stufe in Chunks (Fernband-CDLOD).
+    int   farMorphBandChunks = 8;
     // Index = Render-Layer. 0..2 sind fest verdrahtet (die Render-Technik hängt am
     // Index): SOLID=Opaque, CUTOUT=Alpha-Discard, TRANSPARENT=Blending-Pass.
     // Weitere Einträge (bis 16) sind Zusatz-Layer für später (OBJ-/Deko-Pässe).
@@ -82,6 +113,23 @@ inline GameConfig GameConfig::load(const std::string& path) {
 
     cfg.preloadRadiusChunks = std::clamp(numOr("preloadRadiusChunks", cfg.preloadRadiusChunks),
                                          0, cfg.fullVoxelRadiusChunks);
+    cfg.streamBudgetPerTick = std::max(1, numOr("streamBudgetPerTick", cfg.streamBudgetPerTick));
+    cfg.gpuUploadBudgetMB   = std::max(1, numOr("gpuUploadBudgetMB", cfg.gpuUploadBudgetMB));
+
+    auto fnumOr = [&](const char* key, float fallback) {
+        auto it = root->obj.find(key);
+        return (it != root->obj.end() && it->second->kind == json::Node::Kind::Num)
+                   ? static_cast<float>(it->second->n)
+                   : fallback;
+    };
+    cfg.fogStartChunks     = fnumOr("fogStartChunks", cfg.fogStartChunks);
+    cfg.fogEndChunks       = fnumOr("fogEndChunks", cfg.fogEndChunks);
+    cfg.fogHazeStartChunks = fnumOr("fogHazeStartChunks", cfg.fogHazeStartChunks);
+    cfg.fogHazeEndChunks   = fnumOr("fogHazeEndChunks", cfg.fogHazeEndChunks);
+    cfg.fogHazeMax         = std::clamp(fnumOr("fogHazeMax", cfg.fogHazeMax), 0.f, 1.f);
+    cfg.lodFadeSeconds     = std::max(0.f, fnumOr("lodFadeSeconds", cfg.lodFadeSeconds));
+    cfg.farMorphBandChunks = std::max(0, numOr("farMorphBandChunks", cfg.farMorphBandChunks));
+    cfg.chunkTextureLodBias = std::clamp(fnumOr("chunkTextureLodBias", cfg.chunkTextureLodBias), 0.f, 4.f);
 
     if (auto it = root->obj.find("lodBands");
         it != root->obj.end() && it->second->kind == json::Node::Kind::Array) {
@@ -132,7 +180,10 @@ inline GameConfig GameConfig::load(const std::string& path) {
     std::cout << "[GameConfig] " << path << ": rd=" << cfg.renderDistanceChunks
               << " fullVoxel=" << cfg.fullVoxelRadiusChunks
               << " lattice=" << cfg.densityLattice
-              << " preload=" << cfg.preloadRadiusChunks << " lodBands={";
+              << " preload=" << cfg.preloadRadiusChunks
+              << " streamBudget=" << cfg.streamBudgetPerTick
+              << " uploadMB=" << cfg.gpuUploadBudgetMB
+              << " texLodBias=" << cfg.chunkTextureLodBias << " lodBands={";
     for (size_t i = 0; i < cfg.lodBands.size(); ++i)
         std::cout << (i ? "," : "") << cfg.lodBands[i];
     std::cout << "} layers=";

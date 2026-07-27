@@ -57,6 +57,11 @@ struct SlotAlloc {
     int   lodLevel  = -1;
     int   minY = 0, maxY = 0;       // enge Y-Bounds fürs per-Slot-Frustum-Culling
     bool  live = false;
+    // LOD-Cross-Fade: 0 = stabil (im Batch), +1 = neuer LOD dithert ein,
+    // -1 = alter LOD dithert aus (bleibt bis Fensterende sichtbar, dann Release).
+    // fadeStart = glfwGetTime() beim Swap; Draw/advanceFades leiten den Anteil ab.
+    int    fadeDir   = 0;
+    double fadeStart = 0.0;
 };
 
 // Reiner CPU-First-Fit-Allocator über Element-Ranges — kein GL, unit-testbar.
@@ -113,6 +118,19 @@ class RegionMeshStore {
 public:
     static void setEnabled(bool on) { enabled_ = on; }
     static bool enabled() { return enabled_; }
+
+    // ── LOD-Cross-Fade (Nahband, Screen-Door) ────────────────────────────────
+    // An/aus + Fensterlänge werden in TerrainWorld::setUpWorld aus game.json
+    // gesetzt (lodFadeSeconds). Aus ⇒ exakt altes Verhalten (Swap = sofortiger
+    // Slot-Release in uploadOne, kein Fade).
+    static void  setLodCrossFade(bool on) { crossFade_ = on; }
+    static bool  lodCrossFade() { return crossFade_; }
+    static void  setLodFadeSeconds(float s) { fadeSeconds_ = s; }
+    static float lodFadeSeconds() { return fadeSeconds_; }
+    // Render-Thread: laufende Fades altern lassen — fertige Fade-OUTs freigeben,
+    // fertige Fade-INs stabilisieren. Pro Frame VOR dem Zeichnen aufrufen (läuft
+    // auch bei ausgeschaltetem Cross-Fade, um in-flight-Fades sauber zu leeren).
+    static void  advanceFades(double now);
 
     // Update-Thread: Mesh-Ergebnis einreihen (Routing in commitChunkResults).
     static void enqueue(ChunkMeshUploadRequest req);
@@ -190,12 +208,23 @@ private:
                                int lodLevel, int minY, int maxY);
 
     static bool enabled_;
+    static bool  crossFade_;      // LOD-Cross-Fade global an/aus
+    static float fadeSeconds_;    // Cross-Fade-Fensterlänge (Sekunden)
     static ThreadSafeQueue<ChunkMeshUploadRequest> uploadQueue_;
     static std::vector<ChunkMeshUploadRequest>     pending_;   // Budget-Überhang
     static std::atomic<size_t>                     pendingCount_; // s. pendingUploadCount()
     static std::unordered_map<int64_t, Region>     regions_;
     static std::vector<uint8_t>                    slotScratch_;
     static size_t compactCursor_;        // Round-Robin über Regionen
+
+    // Frame-lokale Kopier-Buchhaltung (L1): Growth/Compaction kopieren ganze
+    // Buffer per glCopyBufferSubData auf dem Render-Thread und liefen bisher AM
+    // Budget vorbei → Burst-Hitches beim Nachladen. processUploads setzt beide
+    // pro Frame zurück, zählt die Kopier-Bytes gegen das Upload-Budget und lässt
+    // pro Frame höchstens EINE Growth zu (danach bricht die Upload-Schleife ab,
+    // Rest wartet auf den nächsten Frame).
+    static size_t frameCopyBytes_;
+    static int    frameGrowths_;
 
     // Fern-Region-Pool (ein Buffer-Set für alle Region-Tiles).
     static GLuint farVao_, farVboVerts_, farEbo_, farVboOrigins_, farIndirect_;

@@ -43,6 +43,11 @@ public:
     bool isKeyReleased(int keycode); // fallende Flanke
     bool isKeyHeld(int keycode);     // solange gedrückt
 
+    // Maustasten (gleiches Raw→Trigger-Muster wie die Tastatur: GLFW-Abfrage nur im
+    // Main-Thread, Flankenauswertung im Update-Thread).
+    bool isMouseButtonPressed(int button); // steigende Flanke
+    bool isMouseButtonHeld(int button);    // solange gedrückt
+
     // Gamepad
     [[nodiscard]] bool hasGamepad() const { return gamepadConnected; }
     bool isGamepadButtonPressed(int button);
@@ -77,6 +82,7 @@ private:
     Window &window;
 
     static constexpr int KEY_COUNT           = 512;
+    static constexpr int MOUSE_BUTTON_COUNT  = GLFW_MOUSE_BUTTON_LAST + 1;
     static constexpr int GAMEPAD_BUTTON_COUNT = GLFW_GAMEPAD_BUTTON_LAST + 1;
     static constexpr int GAMEPAD_AXIS_COUNT   = GLFW_GAMEPAD_AXIS_LAST + 1;
 
@@ -86,6 +92,11 @@ private:
     std::vector<bool> keyDown         = std::vector<bool>(KEY_COUNT, false);
     std::vector<bool> keyDownLastFrame = std::vector<bool>(KEY_COUNT, false);
     std::vector<bool> keyTrigger      = std::vector<bool>(KEY_COUNT, false);
+
+    std::vector<bool> mouseDownRaw       = std::vector<bool>(MOUSE_BUTTON_COUNT, false);
+    std::vector<bool> mouseDown          = std::vector<bool>(MOUSE_BUTTON_COUNT, false);
+    std::vector<bool> mouseDownLastFrame = std::vector<bool>(MOUSE_BUTTON_COUNT, false);
+    std::vector<bool> mouseTrigger       = std::vector<bool>(MOUSE_BUTTON_COUNT, false);
 
     glm::vec2 lastResolvedDirection{0.0f, 0.0f};
 

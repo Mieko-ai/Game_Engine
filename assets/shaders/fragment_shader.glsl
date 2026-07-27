@@ -7,6 +7,7 @@ uniform int            uLayerMap[32]; // Slot → absoluter Layer (für Multi-Ma
 uniform vec3  uFogColor;
 uniform float uFogStart;
 uniform float uFogEnd;
+uniform vec3  uFogHaze; // x = Start, y = 1/(End-Start), z = Sättigung (0 = aus)
 
 in vec2 vUV;
 in vec4 vTint;          // per-Instance Tint (RGBA)
@@ -30,7 +31,10 @@ void main()
         discard;
 
     // Distanz-Fog — gleiche Formel wie im Chunk-Pass, damit Entities identisch ausblenden.
-    float fog = clamp((length(vRelPos) - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
+    float dist = length(vRelPos);
+    float haze = clamp((dist - uFogHaze.x) * uFogHaze.y, 0.0, 1.0) * uFogHaze.z;
+    float fern = clamp((dist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
+    float fog  = 1.0 - (1.0 - haze) * (1.0 - fern);
     finalColor.rgb = mix(finalColor.rgb, uFogColor, fog);
 
     FragColor = finalColor;

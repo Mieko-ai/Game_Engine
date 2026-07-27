@@ -9,6 +9,7 @@
 #include "render/GpuUploader.h"
 #include "render/DrawStats.h"
 #include "render/RegionMeshStore.h"
+#include "render/ReverseZ.h"
 #include "loading/Loaderloop.h"
 
 #include <cmath>
@@ -26,6 +27,14 @@ void TerrainWorld::setUpWorld() {
     renderDistanceChunks_  = config_.renderDistanceChunks;
     fullVoxelRadiusChunks_ = config_.fullVoxelRadiusChunks;
     chunkManager_.setLodBands(config_.lodBands);
+    // Durchsatz-Regler (L5) aus game.json — ohne Rebuild justierbar.
+    streamBudgetPerTick_  = config_.streamBudgetPerTick;
+    gpuUploadBudgetBytes_ = static_cast<size_t>(config_.gpuUploadBudgetMB) * 1024 * 1024;
+    // Nahband-Textur-Anti-Moiré (vor dem ersten Draw setzen; chunkSampler liest ihn).
+    ChunkManager::setChunkTextureLodBias(config_.chunkTextureLodBias);
+    // Spieler-Deltas persistieren: Bauten überleben Unload UND Neustart. Startet den
+    // Save-Thread; das Herunterfahren erledigt der EditStore-Destruktor (Flush+Join).
+    chunkManager_.editStore().init("saves/world");
 
     // Pro Layer: maxDistanceChunks → "ab welchem LOD unsichtbar" (auf die Start-
     // distanz des nächsten LOD-Bands gesnappt — der Mesher kennt nur das LOD).
@@ -64,6 +73,9 @@ void TerrainWorld::setUpWorld() {
     render::RegionMeshStore::setEnabled(kUseRegionRendering);
     // VOR dem ersten Pool-Upload setzen (bestimmt das Pool-VAO-Layout).
     render::RegionMeshStore::setFarPoolMDI(kUseFarPoolMDI);
+    // LOD-Cross-Fade (Nahband): Fensterlänge aus game.json, an/aus per Toggle.
+    render::RegionMeshStore::setLodCrossFade(kUseLodCrossFade);
+    render::RegionMeshStore::setLodFadeSeconds(config_.lodFadeSeconds);
 }
 
 void TerrainWorld::reload() {
@@ -165,7 +177,43 @@ void TerrainWorld::fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn
             }
 }
 
+void TerrainWorld::handleBlockEditInput() {
+    // Nur bauen, wenn die Maus gefangen ist — im UI-Modus gehören Klicks der GUI.
+    if (mouseFree_.load(std::memory_order_relaxed)) return;
+
+    // Blocktyp per Zifferntaste 1..9 (IDs der BlockLib; 0 ist Luft).
+    for (int i = 0; i < 9; ++i) {
+        if (!inputManager.isKeyPressed(GLFW_KEY_1 + i)) continue;
+        const int id = i + 1;
+        if (id < blockLib_.blockCount()) {
+            selectedBlock_ = static_cast<BlockId>(id);
+            std::cout << "[build] Blocktyp " << id << std::endl;
+        }
+    }
+
+    const bool doBreak = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
+    const bool doPlace = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT);
+    if (!doBreak && !doPlace) return;
+
+    int hx, hy, hz, nx, ny, nz;
+    if (!chunkManager_.raycastBlock(camera.Position, camera.Front, kEditReach,
+                                    hx, hy, hz, nx, ny, nz))
+        return;
+
+    if (doBreak) {
+        chunkManager_.setBlock(hx, hy, hz, 0);
+    } else if (nx || ny || nz) {
+        // Ohne Trefferfläche (Kamera steckt im Block) gäbe es keine sinnvolle
+        // Platzierungsposition — dann lieber nichts tun.
+        chunkManager_.setBlock(hx + nx, hy + ny, hz + nz, selectedBlock_);
+    }
+}
+
 void TerrainWorld::updateTerrain(float deltaTime) {
+    // Bauen/Abbauen zuerst: markiert Chunks dirty, die checkDirtyChunks weiter
+    // unten im selben Tick einreiht.
+    handleBlockEditInput();
+
     // Kamerafolgendes Streaming (Update-Thread), zweistufig (Phase 2):
     //  - Nahband [0, fullR]: volle Voxel-Chunks (Edits/greedy), wie bisher.
     //  - Fernband (fullR, renderDistance]: Heightmap-Tiles ohne Blockdaten.
@@ -180,7 +228,12 @@ void TerrainWorld::updateTerrain(float deltaTime) {
     // großen Radien aber Millionen Hash-Probes pro Sekunde auf dem Update-Thread.
     ++updateTick_;
     if (updateTick_ % 3 == 0) chunkManager_.updateChunkLods(camCX, camCZ);
-    if (updateTick_ % 3 == 1) chunkManager_.checkDirtyChunks(camCX, camCZ);
+    // Budget 128: rebuildAll/Nachbar-Dirty darf den Loader nicht in EINEM Tick
+    // fluten (Worker-/Upload-Burst = Ruckler). Rest bleibt dirty, kommt nächsten Tick.
+    if (updateTick_ % 3 == 1) chunkManager_.checkDirtyChunks(camCX, camCZ, 128);
+    // Autosave der Spieler-Deltas (~alle 2,5 s bei 120 Hz). Serialisiert nur
+    // Dirty-Regionen; das Schreiben übernimmt der Save-Thread (kein I/O hier).
+    if (updateTick_ % 300 == 0) chunkManager_.editStore().flushDirty();
 
     // Bewegungs-Prefetch: Stream-Zentrum in Flugrichtung vorziehen, damit die
     // Chunks VOR dem Spieler entstehen statt unter ihm aufzuploppen. Offset aus
@@ -198,12 +251,20 @@ void TerrainWorld::updateTerrain(float deltaTime) {
     const int scz = camCZ + prefetchOff(camVel.z);
 
     if (updateTick_ % 2 == 0) {
-        if (densityFn_)
+        if (densityFn_) {
+            // FOV-Priorität: Blickrichtung (XZ-normalisiert) an den Ring-Scan
+            // durchreichen — Chunks im Sichtfeld entstehen zuerst. Blick fast
+            // senkrecht (XZ-Anteil winzig) ⇒ keine Richtung ⇒ reine Ringe.
+            const float fl = std::sqrt(camera.Front.x * camera.Front.x +
+                                       camera.Front.z * camera.Front.z);
+            const float fwdX = fl > 0.3f ? camera.Front.x / fl : 0.f;
+            const float fwdZ = fl > 0.3f ? camera.Front.z / fl : 0.f;
             // Worker-Generierung: Fill läuft auf den Loader-Threads (high-prio,
             // überholt Fern-Region-Builds) — hier nur noch Ring-Scan + Requests.
             chunkManager_.streamAroundGenerate(scx, scz, fullR,
-                                               streamBudgetPerTick_, config_.densityLattice);
-        else if (chunkGen_)
+                                               streamBudgetPerTick_, config_.densityLattice,
+                                               fwdX, fwdZ);
+        } else if (chunkGen_)
             chunkManager_.streamAround(scx, scz, fullR,
                                        streamBudgetPerTick_, chunkGen_);
     }
@@ -265,6 +326,38 @@ void TerrainWorld::renderTerrain() {
     }
     oPrevRaw_ = oNow;
 
+    // L: LOD-Cross-Fade an/aus (A/B-Diagnose — poppen die LOD-Wechsel mit L wieder
+    // hart, war der Fade die Ursache eines etwaigen Artefakts).
+    bool lNow = glfwGetKey(window.getGLFWwindow(), GLFW_KEY_L) == GLFW_PRESS;
+    if (lNow && !lPrevRaw_) {
+        bool on = !render::RegionMeshStore::lodCrossFade();
+        render::RegionMeshStore::setLodCrossFade(on);
+        std::cout << "[lod-crossfade] " << (on ? "an" : "aus") << std::endl;
+    }
+    lPrevRaw_ = lNow;
+
+    // Z: Reverse-Z + Float-Tiefe (FBO) an/aus — der Fern-Shimmer-Fix. Default AUS
+    // (exakt altes Verhalten); an = gleichmäßige Tiefen-Präzision bis zur Fernebene.
+    // Nächster beginScene übernimmt die Umschaltung (1 Frame Latenz, unkritisch).
+    bool zNow = glfwGetKey(window.getGLFWwindow(), GLFW_KEY_Z) == GLFW_PRESS;
+    if (zNow && !zPrevRaw_) {
+        bool on = !render::reverseZ();
+        render::setReverseZ(on);
+        std::cout << "[reverse-z] " << (on ? "an" : "aus") << std::endl;
+    }
+    zPrevRaw_ = zNow;
+
+    // M: MSAA an/aus (A/B gegen geometrisches Aliasing/Moiré auf fernen Block-
+    // Flächen). Default-FB ist multisampled → glEnable/glDisable(GL_MULTISAMPLE)
+    // schaltet die Multisample-Rasterung live um.
+    bool mNow = glfwGetKey(window.getGLFWwindow(), GLFW_KEY_M) == GLFW_PRESS;
+    if (mNow && !mPrevRaw_) {
+        msaaOn_ = !msaaOn_;
+        if (msaaOn_) glEnable(GL_MULTISAMPLE); else glDisable(GL_MULTISAMPLE);
+        std::cout << "[msaa] " << (msaaOn_ ? "an" : "aus") << std::endl;
+    }
+    mPrevRaw_ = mNow;
+
     // Upload-Budget: kameranahe Chunks zuerst. Kameraposition aus dem Snapshot-View
     // (render-thread-safe, dieselbe Quelle wie drawChunks).
     {
@@ -283,4 +376,6 @@ void TerrainWorld::renderTerrain() {
                           ? std::min(fullVoxelRadiusChunks_, 32) : -1;
     chunkManager_.drawChunks(camera, window, blockLib_, renderDistanceChunks_, occlR,
                              currentFog());
+
+
 }

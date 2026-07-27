@@ -101,12 +101,18 @@ void Engine_Game::loop() {
         last = now;
 
         glfwPollEvents();
-        window.clear();
         VideoPlayer::updateAll(static_cast<float>(deltaTime));
         {
             std::lock_guard<std::mutex> lock(worldMutex);
             if (currentWorld) {
+                // Szene-Pass: beginScene bindet Ziel (Reverse-Z-FBO oder Default-FB)
+                // und cleart; endScene blittet die Szene zurück (nur Reverse-Z) und
+                // stellt den Standard-Tiefenzustand für die Overlays wieder her.
+                window.beginScene();
                 currentWorld->manageRender(deltaTime);
+                window.endScene();
+            } else {
+                window.clear(); // ohne Welt: Default-FB für die Overlays leeren
             }
         }
         VideoPlayer::renderAll();
