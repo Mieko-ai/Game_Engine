@@ -13,13 +13,16 @@
 #include "ecs/ecs_rendersnapshot.h"
 #include "render/render_drawEntities.h"
 #include "render/Skybox.h"
-#include "world/ChunkManager.h"
-#include "world/BlockLib.h"
-#include "world/GameConfig.h"
-#include "world/TerrainSource.h"
+#include "render/FogParams.h"
+#include "loading/LoadTypes.h"
 #include <atomic>
+#include <memory>
 
 
+// Kern-Weltklasse: Fenster, ECS, Input, Kamera, Update-Loop, Plugins und
+// Entity-Loading — BEWUSST frei von Chunk-/Terrain-Code. Welten mit Terrain
+// erben von TerrainWorld (Engine_/world/TerrainWorld.h), die sich über die
+// virtuellen Terrain-Hooks unten einhängt.
 class WorldBase {
 public:
     WorldBase(Window &window);
@@ -38,8 +41,10 @@ public:
 
     void startUpdateLoop();
 
+    // Blockierend: wartet auf den Loader und committet fertige Ergebnisse
+    // (Entities hier, Chunks über den consumeChunkResults-Hook). Wird auch
+    // extern gerufen (z. B. GrapplingHook) — bleibt public auf WorldBase.
     void forceLoad();
-
 
     //update
     virtual void onUpdate(float deltaTime);
@@ -47,16 +52,39 @@ public:
     //render
     virtual void onRender(double deltaTime);
 
-    // R-key reload: regenerate all chunk meshes / reload the chunk scene.
+    // R-key reload. Default: nichts (kein Terrain in der Kernklasse) —
+    // TerrainWorld/abgeleitete Welten überschreiben.
     virtual void reload();
 
     void updateLoader(); // Todo loaderSystem
 
-
-
     void manageUpdate(float deltaTime);
     void manageRender(double deltaTime);
+
 protected:
+    // ── Terrain-Hooks (Default: kein Terrain) ────────────────────────────────
+    // TerrainWorld hängt sich hier ein; die Aufruf-Positionen in manageUpdate/
+    // manageRender/updateLoader/forceLoad entsprechen exakt dem früheren
+    // Inline-Code (Reihenfolge ist verhaltensrelevant — nicht verschieben).
+
+    // Nach take_ready_cpu, VOR der Entity-Schleife: Chunk-Ergebnisse committen.
+    virtual void consumeChunkResults(std::vector<LoadResult>& results) {}
+
+    // Am Ende von manageUpdate (nach updateLoader): Streaming/LOD/Unload.
+    virtual void updateTerrain(float deltaTime) {}
+
+    // Am Ende von manageRender (nach Skybox + Entities): Chunk-Draw + Diagnose.
+    virtual void renderTerrain() {}
+
+    // Fog fürs Entity-Rendering (und Terrain). Default: praktisch kein Nebel —
+    // TerrainWorld leitet Start/Ende aus der Renderdistanz ab.
+    virtual render::FogParams currentFog() const {
+        render::FogParams fog;
+        fog.start = 1e8f;
+        fog.end   = 2e8f;
+        return fog;
+    }
+
     Window &window;
     ecs::EcsDatenbank ecs_datenbank;
     InputManager inputManager;
@@ -67,86 +95,16 @@ protected:
     flecs::world world;
     std::vector<std::unique_ptr<ME_Plugin>> plugins;
 
-
     render::render_drawEntities renderDrawEntitiesObjekt;
 
     SnapshotBuilder<RenderSnapshot> renderSnapShot;
 
     std::vector<LoadResult> readyCpuResults_;
 
-    ChunkManager chunkManager_;
-    BlockLib     blockLib_;
-    Skybox       skybox_;
-    game::GameConfig config_; // aus assets/MiekoEngine/config/game.json (setUpWorld)
-    int globalLodLevel_ = 1;
-    int renderDistanceChunks_ = 100; // Radius in Chunks (Chebyshev) für Culling + Zeichnen (= Fernband-Außenkante)
-
-    // Nahband-Radius (Phase 2): nur bis hier existieren volle Voxel-Chunks (32 KB
-    // blocks + Edits). Dahinter bis renderDistanceChunks_: Fernband aus heightGen_
-    // (Meshes ohne Blockdaten). >= renderDistanceChunks_ ⇒ Fernband aus (Parität mit altem Verhalten).
-    int fullVoxelRadiusChunks_  = 24;
-    int farStreamBudgetPerTick_ = 128; // Fern-Requests sind winzig (kein 32-KB-Snapshot)
-
-    // Region-Batching (Phase 1): Chunk-Meshes je 8×8-Region in gemeinsamen Buffern,
-    // ein MultiDraw pro Region-Bucket. false = alter per-Chunk-Pfad (Fallback).
-    static constexpr bool kUseRegionRendering = true;
-
-    // Fern-Region-Tiles (Phase 3): jenseits des Chunk-Tile-Rings EIN Mesh pro
-    // 8×8-Region statt 64 Einzel-Tiles (weniger State/Sub-Draws/Queries/GPU-MB).
-    // Greift nur mit kUseRegionRendering; false ⇒ exakt Phase-2-Verhalten
-    // (Chunk-Tiles bis renderDistance) — Paritäts-Toggle für A/B-Vergleiche.
-    static constexpr bool kUseFarRegionTiles = true;
-
-    // Fern-Pool-Zeichnung per glMultiDrawElementsIndirect (true) oder als
-    // Fallback-Schleife mit Current-Value-Origin (false) — Diagnose-A/B gegen
-    // Treiber-Eigenheiten bei baseInstance/Instanz-Attributen.
-    static constexpr bool kUseFarPoolMDI = true;
-
-    // Occlusion-Culling (Region-Queries, nur Nahband bis fullVoxelRadiusChunks_).
-    // Laufzeit-Toggle: Taste O — Diagnose: Löcher, die mit O verschwinden, sind
-    // Verdeckungs- und keine Streaming-Fehler.
-    static constexpr bool kUseOcclusionCulling = true;
-    std::atomic<bool> occlusionEnabled_{kUseOcclusionCulling};
-
-    // Fog-Farbe ≈ Skybox-Horizont (nach Auge tunen). Start/End werden in currentFog()
-    // aus renderDistanceChunks_ abgeleitet — zentral, damit End unter der Far-Plane bleibt.
-    glm::vec3 fogColor_{0.62f, 0.70f, 0.80f};
-
-    render::FogParams currentFog() const {
-        render::FogParams fog;
-        fog.color = fogColor_;
-        fog.end   = renderDistanceChunks_ * CHUNK_SIZE * 0.95f; // < Far-Plane (rd+2)*16*1.5
-        fog.start = 0.6f * fog.end;
-        return fog;
-    }
-
-    // Camera-following chunk streaming: worlds set this generator (fills a new chunk's
-    // blocks from its coords); manageUpdate streams chunks in/out around the camera.
-    // Empty = no streaming (world loads chunks manually).
-    // Bevorzugt: setTerrain() nutzen — das leitet chunkGen_ aus der Spaltenfunktion ab
-    // UND aktiviert das Fernband. chunkGen_ direkt setzen = Legacy-manuell (kein Fernband).
-    std::function<void(Chunk&)> chunkGen_;
-    int streamBudgetPerTick_ = 64; // max new chunks requested per update tick
-
-    // Terrain als reine Spaltenfunktion (siehe TerrainSource.h). Nahband-Voxel und
-    // Fernband-Meshes werden beide daraus erzeugt → Bänder stimmen per Konstruktion überein.
-    TerrainColumnFn heightGen_;
-
-    // Setzt heightGen_ und leitet chunkGen_ daraus ab (ein Eintrittspunkt für Welten).
-    void setTerrain(TerrainColumnFn fn);
-
-    // Füllt einen Chunk voxelweise aus der Spaltenfunktion (Nahband-Erzeuger).
-    static void fillChunkFromColumns(Chunk& chunk, const TerrainColumnFn& col);
-
-    // Per-Frame-Byte-Budget für Chunk-GPU-Uploads (0 = unbegrenzt) — verhindert
-    // Frame-Spikes, wenn viele Meshes gleichzeitig fertig werden.
-    size_t gpuUploadBudgetBytes_ = 6 * 1024 * 1024;
+    Skybox skybox_;
 
     std::atomic<bool> mouseFree_{false}; // X toggles cursor capture / camera control
     bool xPrevRaw_ = false;              // X edge detection (render thread only)
-    bool oPrevRaw_ = false;              // O edge detection (render thread only)
-    unsigned farTick_ = 0;               // updateFarTiles-Kadenz (jeder 4. Update-Tick)
-
 
     void addPlugin(std::unique_ptr<ME_Plugin> plugin);
 };

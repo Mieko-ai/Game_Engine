@@ -132,6 +132,7 @@ namespace ecs {
         glm::vec3 velocity{0.0f};
         glm::vec3 forceAccum{0.0f}; // pro Schritt gesammelte Kräfte
 
+        glm::vec3 movement{0.0f};
         bool isGrounded = false;
 
         static Rigidbody Dynamic(float m = 1.0f) {

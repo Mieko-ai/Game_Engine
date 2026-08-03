@@ -16,6 +16,9 @@ void InputManager::pollFromMainThread() {
     for (int key = 0; key < KEY_COUNT; ++key) {
         keyDownRaw[key] = (glfwGetKey(native, key) == GLFW_PRESS);
     }
+    for (int b = 0; b < MOUSE_BUTTON_COUNT; ++b) {
+        mouseDownRaw[b] = (glfwGetMouseButton(native, b) == GLFW_PRESS);
+    }
     pollGamepad(native); // GLFW-Gamepad-Calls nur hier
 
     double mx, my;
@@ -43,6 +46,12 @@ void InputManager::processInput() {
     keyDown = keyDownRaw;
     for (int key = 0; key < KEY_COUNT; ++key) {
         keyTrigger[key] = (keyDown[key] && !keyDownLastFrame[key]);
+    }
+
+    mouseDownLastFrame = mouseDown;
+    mouseDown = mouseDownRaw;
+    for (int b = 0; b < MOUSE_BUTTON_COUNT; ++b) {
+        mouseTrigger[b] = (mouseDown[b] && !mouseDownLastFrame[b]);
     }
 
     for (int i = 0; i < GAMEPAD_BUTTON_COUNT; ++i) {
@@ -96,6 +105,16 @@ bool InputManager::isKeyReleased(int keycode) {
 bool InputManager::isKeyHeld(int keycode) {
     // return state of key down + lastframe
     return keyDown[keycode];
+}
+
+bool InputManager::isMouseButtonPressed(int button) {
+    if (button < 0 || button >= MOUSE_BUTTON_COUNT) return false;
+    return mouseTrigger[button];
+}
+
+bool InputManager::isMouseButtonHeld(int button) {
+    if (button < 0 || button >= MOUSE_BUTTON_COUNT) return false;
+    return mouseDown[button];
 }
 
 glm::vec2 InputManager::getDirectionalInput() {
