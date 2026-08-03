@@ -34,9 +34,9 @@ void flecsSystemTest::setUpWorld() {
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     flecs::entity player_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/player.json",
-                                                     glm::vec3(0, 40, 0));
+                                                     glm::vec3(0, 100, 0));
     flecs::entity block_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/block.json",
-                                                    glm::vec3(3, 0, 0));
+                                                    glm::vec3(3, 100, 0));
     forceLoad();
     std::cout << "[setup] ShaderId=" << player_entity.has<ecs::ShaderId>()
             << " MeshHandle=" << player_entity.has<MeshHandle>()
@@ -51,7 +51,7 @@ void flecsSystemTest::setUpWorld() {
 
     // Startbereich blockierend vorladen (Radius aus game.json, 0 = aus) —
     // verhindert Generierungs-Ruckler und leeres Terrain in den ersten Sekunden.
-    waitForLoadedChunks(config_.preloadRadiusChunks);
+ //   waitForLoadedChunks(config_.preloadRadiusChunks);
 }
 void flecsSystemTest::loadChunks()
 {

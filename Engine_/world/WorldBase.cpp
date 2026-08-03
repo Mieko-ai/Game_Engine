@@ -11,6 +11,8 @@
 #include <iostream>
 
 #include "ecs/ecs_gravity.h"
+#include "ecs/ecs_movement.h"
+#include "render/GpuUploader.h"
 
 
 WorldBase::WorldBase(Window &window) : ecs_datenbank(), window(window), inputManager(window){
@@ -28,8 +30,9 @@ void WorldBase::setUpWorld() {
 
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
-    addPlugin(std::make_unique<update::ecs_rendersnapshot>(renderSnapShot));
     addPlugin(std::make_unique<ecs_gravity>());
+    addPlugin(std::make_unique<ecs_movement>());
+    addPlugin(std::make_unique<update::ecs_rendersnapshot>(renderSnapShot));
 
     // Skybox laden (GL-Thread). Quelle aktuell aus skybox.json; später code-generiert.
     JsonSkyboxSource skySrc("assets/MiekoEngine/skybox/skybox.json");
@@ -136,10 +139,11 @@ void WorldBase::manageRender(double deltaTime) {
     skybox_.draw(camera.GetViewMatrixFromSnapshot(), window.getProjektion());
     renderDrawEntitiesObjekt.draw(snap, camera, window, fog);
 
+    render::flushGpuUploads();
     // Terrain-Hook: drawstats, GPU-Uploads, Chunk-Draw. (flushGpuUploads liegt
     // damit hinter dem Entity-Draw — unkritisch: es lädt nur Chunk-Meshes, die
     // erst im folgenden Chunk-Draw gebraucht werden.)
-    renderTerrain();
+ //   renderTerrain();
 }
 
 

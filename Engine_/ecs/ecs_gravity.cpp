@@ -35,6 +35,8 @@ void ecs_gravity::onRegister(flecs::world& world) {
                      rigidbody[i].velocity.y += GRAVITY_VEC.y * (FALL_GRAVITY_MULTIPLIER - 1.0f) * dt;
 
                  rigidbody[i].velocity.y = std::max(rigidbody[i].velocity.y, MAX_FALL_SPEED);
+
+                 rigidbody[i].movement = rigidbody[i].velocity * dt;
              }
          }
      });
