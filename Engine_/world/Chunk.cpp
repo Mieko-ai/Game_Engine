@@ -9,7 +9,7 @@ Chunk::Chunk(int cx, int cz)
     blocks.resize(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT, 0); // 0 = Air
 }
 
-int Chunk::getBlock(int x, int y, int z) const {
+BlockId Chunk::getBlock(int x, int y, int z) const {
     return blocks[index(x, y, z)];
 }
 

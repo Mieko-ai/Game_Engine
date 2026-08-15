@@ -3,10 +3,12 @@
 #include "resources/Utility.h"
 #include "Resources/TextureManager.h"
 #include "Resources/MeshLibrary.h"
+#include "loading/LoadTypes.h" // ParsedCollider, EntityResources
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Interne Lade-Datenstrukturen (Parser-Ausgabe, nicht öffentliche API).
+//  Interne Lade-Datenstruktur (Parser-Ausgabe, nicht öffentliche API).
 //  EntityResources (LoadTypes.h) ist die öffentliche, einheitliche Struktur.
+//  Es gibt nur noch EINE Quelle: die JSON-Stylesheet-Datei — kein Option-Sheet mehr.
 // ─────────────────────────────────────────────────────────────────────────────
 
 struct StylesheetResourses {
@@ -16,6 +18,7 @@ struct StylesheetResourses {
     std::optional<std::string>                   group;
     std::optional<std::string>                   name;
     glm::vec3                                    scale         = glm::vec3(1.0f);
+    bool                                         visible       = true;
     bool                                         useTexture    = false;
     std::optional<TextureHandle>                 texture_handle;
     std::optional<ecs::MultiTextureComponent>    multi_texture;
@@ -23,18 +26,12 @@ struct StylesheetResourses {
     std::optional<ecs::BehaviorComponent>        behavior;
     std::optional<float>                         health;
     std::unordered_map<std::string, std::string> animationSoundPaths;
-};
-
-struct OptionsheetRessourses {
-    std::string                    styleSheet_file = "empty";
-    glm::vec3                      scale           = glm::vec3(1.0f);
-    std::optional<ecs::Rigidbody>  rigidbody;
-    std::optional<ecs::CollisionBody> collision_body;
-    bool                           visible         = false;
+    std::optional<ecs::Rigidbody>                rigidbody;
+    std::vector<ParsedCollider>                  colliders;
 };
 
 
-// ─── Options-Seite ───────────────────────────────────────────────────────────
+// ─── Physik-/Collision-Parser ─────────────────────────────────────────────────
 
 class TransformParser {
 public:
@@ -57,10 +54,11 @@ private:
 class CollisionResourceParser {
 public:
     explicit CollisionResourceParser(StyleValueReader reader);
-    std::optional<ecs::CollisionBody> parse() const;
+    // Liste geparster Collider (je Collider eine Typ-Liste). Leer = kein Collider.
+    std::vector<ParsedCollider> parse() const;
 private:
-    std::vector<Box>    parseBoxes()   const;
-    std::vector<Sphere> parseSpheres() const;
+    // Parst genau einen collision.collider.<i>.* Block; false = kein weiterer.
+    bool parseOne(int index, ParsedCollider& out) const;
     StyleValueReader m_reader;
 };
 
@@ -156,18 +154,9 @@ private:
 };
 
 
-// ─── Orchestratoren ──────────────────────────────────────────────────────────
-
-class OptionsResourceParser {
-public:
-    OptionsheetRessourses parse(const StyleMap& styleMap) const;
-private:
-    std::string                       parseStylesheetReference(const StyleMap& styleMap) const;
-    bool                              parseVisibility         (const StyleMap& styleMap) const;
-    glm::vec3                         parseScale              (const StyleMap& styleMap) const;
-    std::optional<ecs::Rigidbody>     parsePhysics            (const StyleMap& styleMap) const;
-    std::optional<ecs::CollisionBody> parseCollision          (const StyleMap& styleMap) const;
-};
+// ─── Orchestrator ────────────────────────────────────────────────────────────
+//  Ein einziger Parser über die eine JSON-Datei — deckt Render, Animation,
+//  Behavior, Physik und Collider ab (früher auf Style-/Options-Sheet gesplittet).
 
 class StyleResourceParser {
 public:
@@ -179,11 +168,14 @@ private:
     std::optional<ecs::MultiTextureComponent> parseMultiTexture(const StyleMap& styleMap) const;
     glm::vec4         parseColor         (const StyleMap& styleMap) const;
     glm::vec3         parseScale         (const StyleMap& styleMap) const;
+    bool              parseVisibility    (const StyleMap& styleMap) const;
     AnimationParseResult parseAnimation  (const StyleMap& styleMap) const;
     bool              parseUseTexture    (const StyleMap& styleMap) const;
     std::string       parseGroup         (const StyleMap& styleMap) const;
     std::optional<ecs::BehaviorComponent> parseBehavior(const StyleMap& styleMap) const;
     std::optional<float>                  parseHealth  (const StyleMap& styleMap) const;
+    std::optional<ecs::Rigidbody>         parsePhysics (const StyleMap& styleMap) const;
+    std::vector<ParsedCollider>           parseColliders(const StyleMap& styleMap) const;
 };
 
 

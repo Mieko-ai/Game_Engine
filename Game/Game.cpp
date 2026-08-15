@@ -33,12 +33,18 @@ int main(int argc, char *argv[]) {
  //   mainSlot = slot;
  //   VideoPlayer::play(slot);
 
+#ifndef NDEBUG
+    // Dieser Block existiert NUR im Debug-Modus!
+    std::cout << "[DEBUG INFO] Wird im Debug modus ausgeführt";
+#endif
+
 
     auto *world = new flecsSystemTest(
         engine.getWindow()
     );
 
 
+    if (world) {
     world->setUpWorld();
     engine.configureWorld(world);
 
@@ -56,6 +62,7 @@ int main(int argc, char *argv[]) {
     world->startUpdateLoop();
     engine.renderLoop();
 
+    }
     engine.stopWorld();
     VideoPlayer::shutdown();
     Loaderloop::shutdown();

@@ -21,7 +21,7 @@ class Chunk {
 public:
     Chunk(int cx, int cz);
 
-    int getBlock(int x, int y, int z) const;
+    BlockId getBlock(int x, int y, int z) const;
     void setBlock(int x, int y, int z, int blockId);
 
     void buildMesh(); // Später: Mesh-Generierung (Greedy Meshing)

@@ -12,8 +12,8 @@ flecs::entity CreateEntity::load(flecs::world& world, const std::string& assetPa
     return entity;
 }
 
-flecs::entity CreateEntity::load(flecs::world& world, const std::string& assetPath, glm::vec3 position) {
-    flecs::entity entity = world.entity();
+flecs::entity CreateEntity::load(flecs::world& world, const std::string& assetPath, glm::vec3 position, std::string name) {
+    flecs::entity entity = world.entity(name.c_str());
     LoadRequest req;
     req.entityId  = static_cast<Entity>(entity.id());
     req.style_tag = assetPath;

@@ -19,6 +19,7 @@ void ecs_movement::onRegister(flecs::world &world) {
                     for (int i = 0; i < it.count(); i++) {
 
                         transform[i].position += rigidbody[i].movement;
+                       // std::cout << "Entity " << i << " at position " << transform[i].position.y << std::endl;
                     }
                 }
             });

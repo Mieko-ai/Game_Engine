@@ -14,16 +14,6 @@ EntityResources ResourceLoader::loadEntity(const std::string& filePath) const {
     return jsonLoader.load(filePath);
 }
 
-OptionsheetRessourses ResourceLoader::loadOptions(const std::string& filePath) const {
-    StyleMap styleMap = loadAndValidateFile(filePath);
-    return m_optionsParser.parse(styleMap);
-}
-
-StylesheetResourses ResourceLoader::loadStyle(const std::string& filePath) const {
-    StyleMap styleMap = loadAndValidateFile(filePath);
-    return m_styleParser.parse(styleMap);
-}
-
 SceneResources ResourceLoader::loadSzenen(const std::string& filePath) const {
     StyleMap styleMap = loadAndValidateFile(filePath);
 
@@ -50,42 +40,7 @@ StyleMap ResourceLoader::loadEntityJsonAsStyleMap(const std::string& filePath) c
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  OptionsResourceParser
-// ─────────────────────────────────────────────────────────────────────────────
-
-OptionsheetRessourses OptionsResourceParser::parse(const StyleMap& styleMap) const {
-    OptionsheetRessourses res;
-    res.styleSheet_file = parseStylesheetReference(styleMap);
-    res.visible         = parseVisibility(styleMap);
-    res.scale           = parseScale(styleMap);
-    res.rigidbody       = parsePhysics(styleMap);
-    res.collision_body  = parseCollision(styleMap);
-    return res;
-}
-
-std::string OptionsResourceParser::parseStylesheetReference(const StyleMap& styleMap) const {
-    return StyleValueReader(styleMap).readString("stylesheet").value_or("");
-}
-
-bool OptionsResourceParser::parseVisibility(const StyleMap& styleMap) const {
-    return StyleValueReader(styleMap).readBool("visible").value_or(true);
-}
-
-glm::vec3 OptionsResourceParser::parseScale(const StyleMap& styleMap) const {
-    return ScaleParser(StyleValueReader(styleMap)).parse();
-}
-
-std::optional<ecs::Rigidbody> OptionsResourceParser::parsePhysics(const StyleMap& styleMap) const {
-    return PhysicsResourceParser(StyleValueReader(styleMap)).parse();
-}
-
-std::optional<ecs::CollisionBody> OptionsResourceParser::parseCollision(const StyleMap& styleMap) const {
-    return CollisionResourceParser(StyleValueReader(styleMap)).parse();
-}
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  StyleResourceParser
+//  StyleResourceParser  –  einziger Parser über die eine JSON-Datei
 // ─────────────────────────────────────────────────────────────────────────────
 
 StylesheetResourses StyleResourceParser::parse(const StyleMap& styleMap) const {
@@ -97,14 +52,29 @@ StylesheetResourses StyleResourceParser::parse(const StyleMap& styleMap) const {
                                                         : std::optional<TextureHandle>(parseTexture(styleMap));
     res.color          = parseColor        (styleMap);
     res.scale          = parseScale        (styleMap);
+    res.visible        = parseVisibility   (styleMap);
     res.useTexture     = parseUseTexture   (styleMap);
     res.group          = parseGroup        (styleMap);
     res.behavior       = parseBehavior     (styleMap);
     res.health         = parseHealth       (styleMap);
+    res.rigidbody      = parsePhysics       (styleMap);
+    res.colliders      = parseColliders     (styleMap);
     auto animResult    = parseAnimation    (styleMap);
     res.animationSet   = std::move(animResult.animationSet);
     res.animationSoundPaths = std::move(animResult.soundPaths);
     return res;
+}
+
+bool StyleResourceParser::parseVisibility(const StyleMap& styleMap) const {
+    return StyleValueReader(styleMap).readBool("visible").value_or(true);
+}
+
+std::optional<ecs::Rigidbody> StyleResourceParser::parsePhysics(const StyleMap& styleMap) const {
+    return PhysicsResourceParser(StyleValueReader(styleMap)).parse();
+}
+
+std::vector<ParsedCollider> StyleResourceParser::parseColliders(const StyleMap& styleMap) const {
+    return CollisionResourceParser(StyleValueReader(styleMap)).parse();
 }
 
 std::optional<ecs::MultiTextureComponent> StyleResourceParser::parseMultiTexture(const StyleMap& styleMap) const {

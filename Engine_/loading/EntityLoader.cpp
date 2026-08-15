@@ -26,26 +26,8 @@ LoadResult EntityLoader::prepareComponents(LoadRequest request) {
         if (isJson) {
             loadResult.resources = loader.loadEntity(path);
         } else {
-            // Legacy: .option → .style zweistufig
-            OptionsheetRessourses optRes = loader.loadOptions(path);
-            StylesheetResourses   styRes = loader.loadStyle(optRes.styleSheet_file);
-
-            EntityResources& res = loadResult.resources;
-            res.mesh_handle         = styRes.mesh_handle;
-            res.shaderID            = styRes.shaderID;
-            res.color               = styRes.color;
-            if (styRes.group && !styRes.group->empty())  res.group = styRes.group;
-            if (styRes.name  && !styRes.name->empty())   res.name  = styRes.name;
-            res.scale               = styRes.scale * optRes.scale;
-            res.visible             = optRes.visible;
-            res.useTexture          = styRes.useTexture;
-            res.texture_handle      = styRes.texture_handle;
-            res.animationSet        = styRes.animationSet;
-            res.animationSoundPaths = styRes.animationSoundPaths;
-            res.behavior            = styRes.behavior;
-            res.health              = styRes.health;
-            res.rigidbody           = optRes.rigidbody;
-            res.collision_body      = optRes.collision_body;
+            // Nur noch der einheitliche JSON-Pfad wird unterstützt (Option-Sheet raus).
+            throw std::runtime_error("Nur .json-Assets werden geladen: " + path);
         }
     } catch (const std::exception& e) {
         loadResult.errorMsg = e.what();
@@ -109,8 +91,8 @@ void EntityLoader::commitToWorld(LoadResult result, ecs::EcsDatenbank& db) {
         db.behaviors.insert_or_assign(entity, *res.behavior);
     if (res.rigidbody.has_value())
         db.rigidbodies.insert_or_assign(entity, *res.rigidbody);
-    if (res.collision_body.has_value())
-        db.colliders.insert_or_assign(entity, *res.collision_body);
+    // Collider laufen nur noch im flecs-Pfad (ParsedCollider → Collider + Typ-Pairs);
+    // der Legacy-EcsDatenbank-Pfad bekommt keine Collider mehr aus der JSON.
 
     db.transforms.set(entity).scale *= res.scale;
 

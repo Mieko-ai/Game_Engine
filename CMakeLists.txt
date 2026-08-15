@@ -194,6 +194,11 @@ add_library(GameEngine
         Engine_/world/EditStore.h
         Engine_/ecs/ecs_movement.cpp
         Engine_/ecs/ecs_movement.h
+        Engine_/ecs/ecs_collisionSystem.cpp
+        Engine_/ecs/ecs_collisionSystem.h
+        Engine_/ecs/ecs_solid_collision.cpp
+        Engine_/ecs/ecs_solid_collision.h
+        Engine_/ecs/CollisionTags.h
 )
 
 target_include_directories(GameEngine
@@ -278,3 +283,5 @@ add_custom_command(TARGET Game POST_BUILD
         "${CMAKE_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:Game>/assets"
 )
+
+

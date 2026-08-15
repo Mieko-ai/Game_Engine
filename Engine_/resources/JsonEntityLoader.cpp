@@ -115,35 +115,41 @@ void flattenEntityJson(const json::NodePtr& root, StyleMap& out, const std::stri
         }
 
         if (key == "collision" && val->kind == json::Node::Kind::Object) {
-            for (auto& [ck, cv] : val->obj) {
-                if (!cv) continue;
-                if (ck == "mask" && cv->kind == json::Node::Kind::Array) {
-                    std::string joined;
-                    for (auto& item : cv->arr) {
-                        if (!item || item->kind != json::Node::Kind::Str) continue;
-                        if (!joined.empty()) joined += '|';
-                        joined += item->s;
-                    }
-                    out["collision.mask"] = joined;
-                }
-                else if (ck == "boxes" && cv->kind == json::Node::Kind::Array) {
-                    int idx = 0;
-                    for (auto& boxNode : cv->arr) {
-                        if (!boxNode || boxNode->kind != json::Node::Kind::Object) { ++idx; continue; }
-                        const std::string pfx = "collision.box." + std::to_string(idx) + ".";
-                        for (auto& [bk, bv] : boxNode->obj) {
-                            if (bk == "offset" && bv && bv->kind == json::Node::Kind::Object) {
-                                for (auto& [ok, ov] : bv->obj)
-                                    insertPrimitive(out, pfx + "offset." + ok, ov);
-                            } else {
-                                insertPrimitive(out, pfx + bk, bv);
+            // Schema: "collision": { "colliders": [ { types:[...], layer, mask:[...],
+            //          box:{ width,height,depth, offset:{x,y,z} } }, ... ] }
+            auto cit = val->obj.find("colliders");
+            if (cit != val->obj.end() && cit->second &&
+                cit->second->kind == json::Node::Kind::Array) {
+                int idx = 0;
+                for (auto& colNode : cit->second->arr) {
+                    if (!colNode || colNode->kind != json::Node::Kind::Object) { ++idx; continue; }
+                    const std::string pfx = "collision.collider." + std::to_string(idx) + ".";
+                    for (auto& [ck, cv] : colNode->obj) {
+                        if (!cv) continue;
+                        if ((ck == "types" || ck == "mask") && cv->kind == json::Node::Kind::Array) {
+                            std::string joined;
+                            for (auto& item : cv->arr) {
+                                if (!item || item->kind != json::Node::Kind::Str) continue;
+                                if (!joined.empty()) joined += '|';
+                                joined += item->s;
+                            }
+                            out[pfx + ck] = joined;
+                        }
+                        else if (ck == "box" && cv->kind == json::Node::Kind::Object) {
+                            for (auto& [bk, bv] : cv->obj) {
+                                if (bk == "offset" && bv && bv->kind == json::Node::Kind::Object) {
+                                    for (auto& [ok, ov] : bv->obj)
+                                        insertPrimitive(out, pfx + "box.offset." + ok, ov);
+                                } else {
+                                    insertPrimitive(out, pfx + "box." + bk, bv);
+                                }
                             }
                         }
-                        ++idx;
+                        else {
+                            insertPrimitive(out, pfx + ck, cv);
+                        }
                     }
-                }
-                else {
-                    insertPrimitive(out, "collision." + ck, cv);
+                    ++idx;
                 }
             }
             continue;
@@ -171,11 +177,8 @@ StyleMap JsonEntityLoader::jsonToStyleMap(const std::string& filePath) const {
 EntityResources JsonEntityLoader::load(const std::string& jsonFilePath) const {
     StyleMap styleMap = jsonToStyleMap(jsonFilePath);
 
-    StyleResourceParser  styleParser;
-    OptionsResourceParser optParser;
-
-    StylesheetResourses  styleRes = styleParser.parse(styleMap);
-    OptionsheetRessourses optRes  = optParser.parse(styleMap);
+    StyleResourceParser styleParser;
+    StylesheetResourses styleRes = styleParser.parse(styleMap);
 
     EntityResources res;
     res.mesh_handle                = styleRes.mesh_handle;
@@ -183,8 +186,8 @@ EntityResources JsonEntityLoader::load(const std::string& jsonFilePath) const {
     res.color                      = styleRes.color;
     if (styleRes.group && !styleRes.group->empty())  res.group = styleRes.group;
     if (styleRes.name  && !styleRes.name->empty())   res.name  = styleRes.name;
-    res.scale                      = styleRes.scale * optRes.scale;
-    res.visible                    = optRes.visible;
+    res.scale                      = styleRes.scale;
+    res.visible                    = styleRes.visible;
     res.useTexture                 = styleRes.useTexture;
     res.texture_handle             = styleRes.texture_handle;
     res.multi_texture_component    = styleRes.multi_texture;
@@ -192,7 +195,7 @@ EntityResources JsonEntityLoader::load(const std::string& jsonFilePath) const {
     res.animationSoundPaths        = styleRes.animationSoundPaths;
     res.behavior                   = styleRes.behavior;
     res.health                     = styleRes.health;
-    res.rigidbody                  = optRes.rigidbody;
-    res.collision_body             = optRes.collision_body;
+    res.rigidbody                  = styleRes.rigidbody;
+    res.colliders                  = styleRes.colliders;
     return res;
 }

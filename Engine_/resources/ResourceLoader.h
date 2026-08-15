@@ -15,10 +15,6 @@ public:
     // Lädt eine Entität aus einer einheitlichen JSON-Asset-Datei.
     EntityResources       loadEntity  (const std::string& filePath) const;
 
-    // Legacy: wird noch von WorldBase_old über EntityLoader genutzt.
-    OptionsheetRessourses loadOptions (const std::string& filePath) const;
-    StylesheetResourses   loadStyle   (const std::string& filePath) const;
-
     SceneResources        loadSzenen  (const std::string& filePath) const;
 
 private:
@@ -26,6 +22,5 @@ private:
 
     StyleMap loadEntityJsonAsStyleMap(const std::string &filePath) const;
 
-    OptionsResourceParser m_optionsParser;
     StyleResourceParser   m_styleParser;
 };

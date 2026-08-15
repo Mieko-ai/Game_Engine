@@ -18,6 +18,8 @@
 #include <atomic>
 #include <memory>
 
+class ChunkManager; // Terrain-agnostisch: nur ein Zeiger für die Block-Kollision
+
 
 // Kern-Weltklasse: Fenster, ECS, Input, Kamera, Update-Loop, Plugins und
 // Entity-Loading — BEWUSST frei von Chunk-/Terrain-Code. Welten mit Terrain
@@ -92,6 +94,7 @@ protected:
     std::unique_ptr<GameLoop> updateLoop; // Update-Schleife für diese Welt
     Camera camera;
 
+
     flecs::world world;
     std::vector<std::unique_ptr<ME_Plugin>> plugins;
 
@@ -105,6 +108,11 @@ protected:
 
     std::atomic<bool> mouseFree_{false}; // X toggles cursor capture / camera control
     bool xPrevRaw_ = false;              // X edge detection (render thread only)
+
+    // Optionaler ChunkManager für die Terrain-(Block-)Kollision. TerrainWorld setzt
+    // das VOR WorldBase::setUpWorld auf seinen chunkManager_; nullptr = keine
+    // Block-Kollision (reine WorldBase ohne Terrain).
+    ChunkManager* collisionChunks_ = nullptr;
 
     void addPlugin(std::unique_ptr<ME_Plugin> plugin);
 };

@@ -10,7 +10,7 @@ public:
     // Erstellt eine flecs::entity sofort, stellt Lade-Request in die Queue
     // und gibt das Handle zurück. Komponenten werden asynchron geladen.
     static flecs::entity load(flecs::world& world, const std::string& assetPath);
-    static flecs::entity load(flecs::world& world, const std::string& assetPath, glm::vec3 position);
+    static flecs::entity load(flecs::world &world, const std::string &assetPath, glm::vec3 position, std::string name);
     static void loadScene(flecs::world& world, const std::string& sceneFile);
 
     // ── Legacy-API ──────────────────────────────────────────────────────────

@@ -97,8 +97,8 @@ ShaderType EnumConverter::toShaderType(const std::string& s) {
     return magic_enum::enum_cast<ShaderType>(s).value_or(ShaderType::NONE);
 }
 
-CollisionLayer EnumConverter::toCollisionLayer(const std::string& s) {
-    return magic_enum::enum_cast<CollisionLayer>(s).value_or(LAYER_ENTITY);
+CollisionLayers EnumConverter::toCollisionLayer(const std::string& s) {
+    return magic_enum::enum_cast<CollisionLayers>(s).value_or(LAYER_ENTITY);
 }
 
 ColliderType EnumConverter::toColliderType(const std::string& s) {
@@ -111,7 +111,7 @@ uint32_t EnumConverter::parseMask(const std::string& maskString) {
     std::string token;
     while (std::getline(ss, token, '|')) {
         token.erase(std::remove_if(token.begin(), token.end(), ::isspace), token.end());
-        if (auto layer = magic_enum::enum_cast<CollisionLayer>(token))
+        if (auto layer = magic_enum::enum_cast<CollisionLayers>(token))
             mask |= static_cast<uint32_t>(layer.value());
     }
     return mask;

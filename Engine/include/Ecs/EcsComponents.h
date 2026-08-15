@@ -17,19 +17,34 @@
 #include "Resources/TextureManager.h"
 
 enum class ColliderType {
-    Solid, // Wand/Objekt blockiert
+    Solid, // Wand/Objekt blockiert (Legacy-Ecs-Pfad; der flecs-Pfad nutzt coll::Solid)
     Trigger, // löst Events aus
     Hitbox, // kann Schaden empfangen
     Attackbox, // verursacht Schaden
     None
 };
+struct Collision {
+    glm::vec3 penetration;
+    glm::vec3 normal;
+};
 
-enum CollisionLayer : uint32_t {
+
+enum CollisionLayers : uint8_t {
     LAYER_PLAYER = 1 << 0, // 0001
     LAYER_ENTITY = 1 << 1, // 0010
     LAYER_WALL = 1 << 2, // 0100
     LAYER_PROJECTILE = 1 << 3, // 1000
 };
+
+
+struct Collider {
+    glm::vec3 size{1};
+    glm::vec3 offset{0};
+    CollisionLayers layer;
+    CollisionLayers mask;
+};
+
+struct InChunk {};
 
 
 struct Sphere {

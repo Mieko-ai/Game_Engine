@@ -25,6 +25,7 @@ flecsSystemTest::~flecsSystemTest() = default;
 void flecsSystemTest::setUpWorld() {
     TerrainWorld::setUpWorld();
 
+
     // Über dem Terrain spawnen. Gemessen über eine Kachel: Boden p50 33, p99 68,
     // Maximum 117 (Turmspitzen); Inseln liegen bei y 104..116. y = 85 sitzt über
     // dem Gelände, unter den Inseln, und lässt die Türme aufragen.
@@ -34,9 +35,9 @@ void flecsSystemTest::setUpWorld() {
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     flecs::entity player_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/player.json",
-                                                     glm::vec3(0, 100, 0));
+                                                     glm::vec3(20, 80, 0), "player");
     flecs::entity block_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/block.json",
-                                                    glm::vec3(3, 100, 0));
+                                                    glm::vec3(20, 80, 0), "block");
     forceLoad();
     std::cout << "[setup] ShaderId=" << player_entity.has<ecs::ShaderId>()
             << " MeshHandle=" << player_entity.has<MeshHandle>()

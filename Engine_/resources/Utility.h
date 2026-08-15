@@ -62,7 +62,7 @@ public:
 class EnumConverter {
 public:
     static ShaderType      toShaderType    (const std::string& s);
-    static CollisionLayer  toCollisionLayer(const std::string& s);
+    static CollisionLayers toCollisionLayer(const std::string& s);
     static ColliderType    toColliderType  (const std::string& s);
     static uint32_t        parseMask       (const std::string& maskString);
 };

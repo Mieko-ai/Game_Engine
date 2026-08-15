@@ -12,6 +12,8 @@
 
 #include "ecs/ecs_gravity.h"
 #include "ecs/ecs_movement.h"
+#include "ecs/ecs_collisionSystem.h"
+#include "ecs/ecs_solid_collision.h"
 #include "render/GpuUploader.h"
 
 
@@ -30,13 +32,56 @@ void WorldBase::setUpWorld() {
 
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
+    // Reihenfolge = Ausführungsreihenfolge (OnUpdate): Gravity → Kollisions-
+    // erkennung (+ Block-Auflösung) → solide Auflösung → Bewegung → Snapshot.
     addPlugin(std::make_unique<ecs_gravity>());
+    addPlugin(std::make_unique<ecs_collisionSystem>());          // nur Detection
+    addPlugin(std::make_unique<ecs_solid_collision>(collisionChunks_)); // Auflösung (Entity + Terrain)
     addPlugin(std::make_unique<ecs_movement>());
     addPlugin(std::make_unique<update::ecs_rendersnapshot>(renderSnapShot));
 
     // Skybox laden (GL-Thread). Quelle aktuell aus skybox.json; später code-generiert.
     JsonSkyboxSource skySrc("assets/MiekoEngine/skybox/skybox.json");
     skybox_.init(skySrc);
+#ifndef NDEBUG
+    // Startet den REST-Server (Standard-Port: 27750)
+    // C++
+    world.import<flecs::stats>();
+    world.set<flecs::Rest>({});
+
+
+    // 1. Zuerst GLM-Typen EINMALIG registrieren
+    world.component<glm::vec3>()
+        .member<float>("x")
+        .member<float>("y")
+        .member<float>("z");
+
+    world.component<glm::quat>()
+        .member<float>("w")
+        .member<float>("x")
+        .member<float>("y")
+        .member<float>("z");
+
+    // 2. Jetzt Transformation OHNE offsetof registrieren
+    world.component<Transformation>()
+        .member<glm::vec3>("position")
+        .member<glm::quat>("rotation")
+        .member<glm::vec3>("scale");
+
+    world.component<Rigidbody>()
+        .member<float>("mass")
+        .member<float>("invMass")
+        .member<float>("linearDamping")
+        .member<bool>("useGravity")
+        .member<glm::vec3>("velocity")
+        .member<glm::vec3>("forceAccum")
+        .member<glm::vec3>("movement")
+        .member<bool>("isGrounded");
+
+    // Explorer-Link im Terminal anzeigen
+    std::cout << "Flecs Explorer: https://flecs.dev/explorer?host=localhost:27750" << std::endl;
+    std::cout << "\033]8;;https://flecs.dev/explorer?host=localhost:27750\033\\Flecs Explorer öffnen\033]8;;\033\\" << std::endl;
+#endif
 }
 
 
@@ -143,7 +188,7 @@ void WorldBase::manageRender(double deltaTime) {
     // Terrain-Hook: drawstats, GPU-Uploads, Chunk-Draw. (flushGpuUploads liegt
     // damit hinter dem Entity-Draw — unkritisch: es lädt nur Chunk-Meshes, die
     // erst im folgenden Chunk-Draw gebraucht werden.)
- //   renderTerrain();
+    renderTerrain();
 }
 
 

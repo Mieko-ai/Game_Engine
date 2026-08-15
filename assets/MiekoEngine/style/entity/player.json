@@ -13,15 +13,12 @@
   "animation": "assets/MiekoEngine/animation/entity/player_events_01.json",
 
   "collision": {
-    "type": "Hitbox",
-    "layer": "LAYER_PLAYER",
-    "mask": ["LAYER_ENTITY", "LAYER_PROJECTILE", "LAYER_WALL"],
-    "boxes": [
+    "colliders": [
       {
-        "width":  1.25,
-        "height": 1.5,
-        "depth":  1.0,
-        "offset": { "x": 0.0, "y": 0.0 }
+        "types": ["Hitbox", "Solid"],
+        "layer": "LAYER_PLAYER",
+        "mask":  ["LAYER_ENTITY", "LAYER_PROJECTILE", "LAYER_WALL"],
+        "box":   { "width": 1.25, "height": 1.5, "depth": 1.0, "offset": { "x": 0.0, "y": 0.0, "z": 0.0 } }
       }
     ]
   },

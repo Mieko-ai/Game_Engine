@@ -1,7 +1,10 @@
 #include "resources/Parsers.h"
 #include "Resources/TextureManager.h"
 #include "Resources/ShaderLibary.h"
+#include "magic_enum.hpp"
+#include <algorithm>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -28,15 +31,25 @@ PhysicsResourceParser::PhysicsResourceParser(StyleValueReader reader)
     : m_reader(std::move(reader)) {}
 
 std::optional<ecs::Rigidbody> PhysicsResourceParser::parse() const {
+    const bool hasAny = m_reader.exists("rigidbody.static") ||
+                        m_reader.exists("rigidbody.mass") ||
+                        m_reader.exists("rigidbody.useGravity") ||
+                        m_reader.exists("rigidbody.linearDamping");
+    if (!hasAny) return std::nullopt;
+
     ecs::Rigidbody res;
-    bool found = false;
+    const bool isStatic = m_reader.readBool("rigidbody.static").value_or(false);
+    if (auto v = m_reader.readNumeric("rigidbody.mass"))          res.mass          = *v;
+    if (auto v = m_reader.readBool   ("rigidbody.useGravity"))    res.useGravity    = *v;
+    if (auto v = m_reader.readNumeric("rigidbody.linearDamping")) res.linearDamping = *v;
 
-    if (auto v = m_reader.readBool("rigidbody.static"))          { res.Static(); found = true; }
-    if (auto v = m_reader.readNumeric("rigidbody.mass"))         { res.mass          = *v; found = true; }
-    if (auto v = m_reader.readBool("rigidbody.useGravity"))      { res.useGravity    = *v; found = true; }
-    if (auto v = m_reader.readNumeric("rigidbody.linearDamping")){ res.linearDamping = *v; found = true; }
-
-    return found ? std::optional<ecs::Rigidbody>(res) : std::nullopt;
+    if (isStatic) {
+        res.setMass(0.0f);        // invMass = 0 ⇒ unbeweglich
+        res.useGravity = false;
+    } else {
+        res.setMass(res.mass);    // invMass aus mass ableiten (sonst 0 = fälschlich statisch)
+    }
+    return res;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -46,53 +59,51 @@ std::optional<ecs::Rigidbody> PhysicsResourceParser::parse() const {
 CollisionResourceParser::CollisionResourceParser(StyleValueReader reader)
     : m_reader(std::move(reader)) {}
 
-std::optional<ecs::CollisionBody> CollisionResourceParser::parse() const {
-    auto layerStr = m_reader.readString("collision.layer");
-    auto maskStr  = m_reader.readString("collision.mask");
-    auto typeStr  = m_reader.readString("collision.type");
-    if (!layerStr || !maskStr || !typeStr) return std::nullopt;
-
-    ecs::CollisionBody res;
-    res.layer        = EnumConverter::toCollisionLayer(*layerStr);
-    res.mask         = EnumConverter::parseMask(*maskStr);
-    res.colliderType = EnumConverter::toColliderType(*typeStr);
-    res.boxes        = parseBoxes();
-    res.spheres      = parseSpheres();
-    return res;
+std::vector<ParsedCollider> CollisionResourceParser::parse() const {
+    std::vector<ParsedCollider> colliders;
+    for (int i = 0; i < 16; ++i) {
+        ParsedCollider pc;
+        if (!parseOne(i, pc)) break;
+        colliders.push_back(std::move(pc));
+    }
+    return colliders;
 }
 
-std::vector<Box> CollisionResourceParser::parseBoxes() const {
-    std::vector<Box> boxes;
-    for (int i = 0; i < 16; i++) {
-        const std::string prefix = "collision.box." + std::to_string(i) + ".";
-        auto w = m_reader.readNumeric(prefix + "width");
-        auto h = m_reader.readNumeric(prefix + "height");
-        auto d = m_reader.readNumeric(prefix + "depth");
-        if (!w && !h && !d) break;
-        Box box;
-        box.length = glm::vec3(w.value_or(0.f), h.value_or(0.f), d.value_or(0.f));
-        if (auto ox = m_reader.readNumeric(prefix + "offset.x")) box.offset.x = *ox;
-        if (auto oy = m_reader.readNumeric(prefix + "offset.y")) box.offset.y = *oy;
-        if (auto oz = m_reader.readNumeric(prefix + "offset.z")) box.offset.z = *oz;
-        boxes.push_back(box);
-    }
-    return boxes;
-}
+bool CollisionResourceParser::parseOne(int index, ParsedCollider& out) const {
+    // Schema: collision.collider.<i>.{types,layer,mask,box.{width,height,depth,offset.*}}
+    const std::string p = "collision.collider." + std::to_string(index) + ".";
 
-std::vector<Sphere> CollisionResourceParser::parseSpheres() const {
-    std::vector<Sphere> spheres;
-    for (int i = 0; i < 16; i++) {
-        const std::string prefix = "collision.sphere." + std::to_string(i) + ".";
-        auto radius = m_reader.readNumeric(prefix + "radius");
-        if (!radius) break;
-        Sphere sphere;
-        sphere.radius = *radius;
-        if (auto ox = m_reader.readNumeric(prefix + "offset.x")) sphere.offset.x = *ox;
-        if (auto oy = m_reader.readNumeric(prefix + "offset.y")) sphere.offset.y = *oy;
-        if (auto oz = m_reader.readNumeric(prefix + "offset.z")) sphere.offset.z = *oz;
-        spheres.push_back(sphere);
+    auto w = m_reader.readNumeric(p + "box.width");
+    auto h = m_reader.readNumeric(p + "box.height");
+    auto d = m_reader.readNumeric(p + "box.depth");
+    // Kein Box-Maß ⇒ dieser Collider existiert nicht (Ende der Liste).
+    if (!w && !h && !d) return false;
+
+    out.size   = glm::vec3(w.value_or(1.0f), h.value_or(1.0f), d.value_or(1.0f));
+    out.offset = glm::vec3(m_reader.readNumeric(p + "box.offset.x").value_or(0.0f),
+                           m_reader.readNumeric(p + "box.offset.y").value_or(0.0f),
+                           m_reader.readNumeric(p + "box.offset.z").value_or(0.0f));
+
+    out.layer = m_reader.readString(p + "layer")
+                    ? EnumConverter::toCollisionLayer(*m_reader.readString(p + "layer"))
+                    : LAYER_ENTITY;
+    out.mask  = static_cast<CollisionLayers>(
+        m_reader.readString(p + "mask") ? EnumConverter::parseMask(*m_reader.readString(p + "mask")) : 0u);
+
+    // Typ-Liste: "Hitbox|Solid" (vom JSON-Flattener gejoint). Default Solid.
+    out.types.clear();
+    if (auto typesStr = m_reader.readString(p + "types")) {
+        std::stringstream ss(*typesStr);
+        std::string token;
+        while (std::getline(ss, token, '|')) {
+            token.erase(std::remove_if(token.begin(), token.end(), ::isspace), token.end());
+            if (token.empty()) continue;
+            if (auto tag = magic_enum::enum_cast<CollTypeTag>(token))
+                out.types.push_back(*tag);
+        }
     }
-    return spheres;
+    if (out.types.empty()) out.types.push_back(CollTypeTag::Solid);
+    return true;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

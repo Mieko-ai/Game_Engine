@@ -28,7 +28,11 @@ Shader::Shader(const char* vertexPath, const char* fragmentPath)
     catch (std::ifstream::failure& e)
     {
         std::cout << "ERROR::SHADER::FILE_NOT_SUCCESSFULLY_READ: " << e.what() << std::endl;
+        std::cout << "Gesuchte Pfade: " << vertexPath << " | " << fragmentPath << std::endl;
+        return; // Break early, damit OpenGL nicht mit leeren Strings arbeitet!
     }
+
+
 
     const char* vShaderCode = vertexCode.c_str();
     const char* fShaderCode = fragmentCode.c_str();

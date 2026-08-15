@@ -6,6 +6,7 @@
 
 #include <flecs.h>
 #include "Ecs/EcsComponents.h"
+#include "ecs/CollisionTags.h"
 #include "Resources/ShaderLibary.h"
 #include "Resources/TextureManager.h"
 #include "Resources/MeshLibrary.h"
@@ -13,8 +14,33 @@
 #include "world/Chunk.h" // BlockId
 #include "world/EditStore.h" // BlockEdit
 
+// Ein geparster Collider (aus der JSON). Geometrie + Layer/Mask + Typ-Liste.
+// Beim Anlegen wird daraus ein `Collider`-Component plus je Typ ein
+// (coll::Type, coll::<Tag>)-Pair. Ein Collider kann also mehrere Typen tragen.
+enum class CollTypeTag { Solid, Hitbox, Attackbox, Trigger };
+
+struct ParsedCollider {
+    glm::vec3 size{1.0f};
+    glm::vec3 offset{0.0f};
+    CollisionLayers layer{};
+    CollisionLayers mask{};
+    std::vector<CollTypeTag> types;
+};
+
+// Hängt die Typ-Pairs (coll::Type, coll::<Tag>) an eine Collider-Entity.
+inline void addColliderTypeTags(flecs::entity e, const std::vector<CollTypeTag>& types) {
+    for (CollTypeTag t : types) {
+        switch (t) {
+            case CollTypeTag::Solid:     e.add<coll::Type, coll::Solid>();     break;
+            case CollTypeTag::Hitbox:    e.add<coll::Type, coll::Hitbox>();    break;
+            case CollTypeTag::Attackbox: e.add<coll::Type, coll::Attackbox>(); break;
+            case CollTypeTag::Trigger:   e.add<coll::Type, coll::Trigger>();   break;
+        }
+    }
+}
+
 // Unified entity resource – loaded from a single JSON asset file.
-// Replaces the old StylesheetResourses + OptionsheetRessourses split.
+// Einzige Quelle: eine JSON-Datei (kein Style-/Option-Sheet-Split mehr).
 struct EntityResources {
     // Render
     std::optional<MeshHandle>              mesh_handle;
@@ -37,7 +63,7 @@ struct EntityResources {
 
     // Physics
     std::optional<ecs::Rigidbody>          rigidbody;
-    std::optional<ecs::CollisionBody>      collision_body;
+    std::vector<ParsedCollider>            colliders;
 
     // Stats
     std::optional<float>                   health;
@@ -68,8 +94,22 @@ struct EntityResources {
 
         if (rigidbody.has_value())
             entity.set<ecs::Rigidbody>(*rigidbody);
-        if (collision_body.has_value())
-            entity.set<ecs::CollisionBody>(*collision_body);
+
+        // Erster Collider liegt direkt am Entity, jeder weitere als Child-Entity
+        // (eigener Collider + Typ-Pairs, keine eigene Transformation — Weltposition
+        // kommt vom Parent, Collider.offset positioniert lokal).
+        for (size_t i = 0; i < colliders.size(); ++i) {
+            const ParsedCollider& pc = colliders[i];
+            Collider col{pc.size, pc.offset, pc.layer, pc.mask};
+            if (i == 0) {
+                entity.set<Collider>(col);
+                addColliderTypeTags(entity, pc.types);
+            } else {
+                flecs::entity child = entity.world().entity().child_of(entity);
+                child.set<Collider>(col);
+                addColliderTypeTags(child, pc.types);
+            }
+        }
 
         if (useTexture && multi_texture_component.has_value() && multi_texture_component->count > 0) {
             ecs::MultiTextureComponent resolved = *multi_texture_component;

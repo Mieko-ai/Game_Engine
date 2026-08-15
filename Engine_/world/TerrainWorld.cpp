@@ -19,6 +19,9 @@
 
 
 void TerrainWorld::setUpWorld() {
+    // VOR dem Basis-Setup: der Block-Kollision den eigenen ChunkManager geben,
+    // damit WorldBase die Kollisionssysteme mit gültigem Terrain registriert.
+    collisionChunks_ = &chunkManager_; //Todo warum chunkmanager nutzten und nicht direkt collisionchunks vom world base?
     WorldBase::setUpWorld();
 
     // Spiel-Konfiguration ZUERST — Far-Plane, Fog, Streaming und Layer-Distanzen
