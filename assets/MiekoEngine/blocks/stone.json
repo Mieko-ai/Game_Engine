@@ -1,0 +1,12 @@
+{
+  "color": "#ada59d",
+  "textures": [
+    { "slot": 0, "path": "assets/textures/smooth_stone.png", "size": 512 },
+    { "slot": 1, "path": "assets/textures/smooth_stone.png", "size": 512 },
+    { "slot": 2, "path": "assets/textures/smooth_stone.png", "size": 512 },
+    { "slot": 3, "path": "assets/textures/smooth_stone.png", "size": 512 },
+    { "slot": 4, "path": "assets/textures/smooth_stone.png", "size": 512 },
+    { "slot": 5, "path": "assets/textures/smooth_stone.png", "size": 512 }
+  ]
+}
+
