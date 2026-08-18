@@ -1,0 +1,12 @@
+{
+  "type": "files",
+  "_comment": "faces in fester Reihenfolge: +X(rechts), -X(links), +Y(oben), -Y(unten), +Z(vorne), -Z(hinten)",
+  "faces": [
+    "assets/textures/skybox/skybox_rt.png",
+    "assets/textures/skybox/skybox_lf.png",
+    "assets/textures/skybox/skybox_up.png",
+    "assets/textures/skybox/skybox_dn.png",
+    "assets/textures/skybox/skybox_bk.png",
+    "assets/textures/skybox/skybox_ft.png"
+  ]
+}
