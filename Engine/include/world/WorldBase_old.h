@@ -5,20 +5,20 @@
 #include <utility>
 #include <functional>
 
-#include "core/Loaderloop.h"
+#include "../../../Engine_/loading/Loaderloop.h"
 #include "core/Camera.h"
-#include "core/GameLoop.h"
+#include "../../../Engine_/core/GameLoop.h"
 #include "core/SnapshotBuilder.h"
 
-#include "Render/Window.h"
+#include "../../../Engine_/render/Window.h"
 
 #include "ecs/EcsDatenbank.h"
 #include "Ecs/EntityManager.h"
 #include "render/renderSnapshot.h"
 
-#include "Resources/InputManager.h"
-#include "Resources/ShaderLibary.h"
-#include "Resources/MeshLibrary.h"
+#include "../../../Engine_/resources/InputManager.h"
+#include "../../../Engine_/resources/ShaderLibary/ShaderLibary.h"
+#include "../../../Engine_/resources/MeshLibary/MeshLibrary.h"
 #include "Shader/LightShader.h"
 
 

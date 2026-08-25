@@ -1,5 +1,5 @@
 #include "loading/CreateEntity.h"
-#include "loading/Loaderloop.h"
+#include "Loaderloop.h"
 
 // ── Neues Flecs-API ──────────────────────────────────────────────────────────
 

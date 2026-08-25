@@ -4,7 +4,7 @@
 
 #include <glm/vec3.hpp>
 
-#include "Resources/ShaderLibary.h"
+#include "ShaderLibary/ShaderLibary.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Reine Datenklassen – keine Logik, nur Felder

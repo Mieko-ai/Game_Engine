@@ -6,8 +6,8 @@
 #include <glm/glm.hpp>
 
 #include "core/StyleParser.h"
-#include "Ecs/EcsComponents.h"
-#include "Resources/ShaderLibary.h"
+#include <resources/EcsComponents.h>
+#include "ShaderLibary/ShaderLibary.h"
 
 
 // ─────────────────────────────────────────────────────────────────────────────

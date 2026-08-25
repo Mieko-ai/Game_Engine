@@ -4,8 +4,7 @@
 
 
 #include "ecs_gravity.h"
-#include <Ecs/EcsComponents.h>
-
+#include <resources/EcsComponents.h>
 #ifndef PHYSICS_CONSTANTS_DEFINED
 #define PHYSICS_CONSTANTS_DEFINED
 static const glm::vec3 GRAVITY_VEC(0.0f, -60.0f, 0.0f);

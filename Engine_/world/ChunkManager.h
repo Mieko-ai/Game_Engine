@@ -15,7 +15,7 @@
 #include "BlockLib.h"
 #include "EditStore.h"
 #include "loading/LoadTypes.h"
-#include "loading/Loaderloop.h"
+#include "../loading/Loaderloop.h"
 #include "render/FogParams.h"
 
 class Camera;

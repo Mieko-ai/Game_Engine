@@ -8,6 +8,10 @@
 #include "../SimpleTimer.h"
 
 
+namespace ecs {
+    class EcsDatenbank;
+}
+
 class Dash : public Abilities {
 public:
     Dash(Entity &playerRef, ecs::EcsDatenbank &ecs_datenbank);

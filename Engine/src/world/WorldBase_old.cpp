@@ -9,18 +9,18 @@
 
 #include "../Health/HealthSystem.h"
 #include "core/Camera.h"
-#include "core/GameLoop.h"
+#include "../../../Engine_/core/GameLoop.h"
 #include "glm/fwd.hpp"
 
 #include "Physiks/CollisionSystem.h"
 #include "Resources/audio/audio.h"
 #include "Physiks/PhysiksSystem.h"
 #include "Behavior/BehaviorSystem.h"
-#include "Resources/ImGUIManager.h"
+#include "../../../Engine_/resources/ImGUIManager.h"
 
-#include "Resources/TextureManager.h"
-#include "Resources/MeshLibrary.h"
-#include "Resources/ShaderLibary.h"
+#include "../../../Engine_/resources/TexturLibary/TextureManager.h"
+#include "../../../Engine_/resources/MeshLibary/MeshLibrary.h"
+#include "../../../Engine_/resources/ShaderLibary/ShaderLibary.h"
 
 
 #ifndef ENABLE_TEXTURE_DEBUG_LOGS

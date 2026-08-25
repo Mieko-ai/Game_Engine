@@ -5,9 +5,9 @@
 #include "render_drawEntities.h"
 #include <optional>
 #include <iostream>
-#include "Resources/MeshLibrary.h"
-#include "Resources/ShaderLibary.h"
-#include "Resources/TextureManager.h"
+#include "../resources/MeshLibary/MeshLibrary.h"
+#include "../resources/ShaderLibary/ShaderLibary.h"
+#include "../resources/TexturLibary/TextureManager.h"
 #include "render/RenderRebase.h"
 #include "render/DrawStats.h"
 

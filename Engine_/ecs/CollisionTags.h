@@ -9,7 +9,7 @@
 #pragma once
 
 #include <flecs.h>
-#include "Ecs/EcsComponents.h"
+#include <resources/EcsComponents.h>
 
 namespace coll {
     struct Type {};      // Relationship

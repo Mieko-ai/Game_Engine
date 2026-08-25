@@ -3,7 +3,7 @@
 //
 
 #include "ecs_rendersnapshot.h"
-#include <Ecs/EcsComponents.h>
+#include <resources/EcsComponents.h>
 #include <algorithm>
 #include <cstring>
 #include <numeric>

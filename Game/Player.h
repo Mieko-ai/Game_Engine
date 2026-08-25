@@ -10,8 +10,8 @@
 #include "Abilities/Dash.h"
 #include "Abilities/GrapplingHook.h"
 #include "Abilities/MiniTP.h"
-#include "ecs/EcsDatenbank.h"
-#include "Resources/InputManager.h"
+#include "EcsDatenbank.h"
+#include "../Engine_/resources/InputManager.h"
 
 
 #include "globals.h"

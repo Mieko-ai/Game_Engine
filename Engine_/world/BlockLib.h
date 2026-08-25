@@ -6,7 +6,7 @@
 #include <string>
 #include <mutex>
 #include <atomic>
-#include "Resources/TextureManager.h"
+#include "../resources/TexturLibary/TextureManager.h"
 
 struct BlockDef {
     int textureManagerID  = -1;  // managerTextureID for bindTextureArray()

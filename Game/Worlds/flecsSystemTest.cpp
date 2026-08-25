@@ -4,12 +4,13 @@
 
 #include "flecsSystemTest.h"
 
-#include "Resources/CreateEntity.h"
+#include "loading/CreateEntity.h"
 #include <iostream>
-#include <Ecs/EcsComponents.h>
-#include "Resources/MeshLibrary.h"
+#include <resources/EcsComponents.h>
+#include "../../Engine_/resources/MeshLibary/MeshLibrary.h"
 
 #include "TestTerrain.h"
+#include "loading/CreateEntity.h"
 
 // Paritätstest (Migrations-Schritt 7, temporär): erzwingt fillChunkFromDensity
 // mit Gitter 1 und vergleicht jeden Chunk voxelweise gegen die alte manuelle

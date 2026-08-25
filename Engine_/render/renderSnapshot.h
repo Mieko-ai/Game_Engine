@@ -10,9 +10,9 @@
 #include <type_traits>
 #include <utility>
 
-#include "Resources/MeshLibrary.h"
-#include "Resources/ShaderLibary.h"
-#include "Resources/TextureManager.h"
+#include "../resources/MeshLibary/MeshLibrary.h"
+#include "../resources/ShaderLibary/ShaderLibary.h"
+#include "../resources/TexturLibary/TextureManager.h"
 
 struct RenderSnapshot
 {

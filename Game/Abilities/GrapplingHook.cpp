@@ -1,5 +1,5 @@
 #include "GrapplingHook.h"
-#include "Resources/CreateEntity.h"
+#include "loading/CreateEntity.h"
 
 #include "../Player.h"
 #include "core/utilities.h"
@@ -7,8 +7,7 @@
 #include <glm/gtx/rotate_vector.hpp>
 
 #include "Abilities.h"
-#include "Physiks/PhysiksSystem.h"
-
+/*
 bool checkEntityComponents(const char * str, Entity player, EcsDatenbank * ecs_datenbank);
 
 GrapplingHook::GrapplingHook(Entity &playerRef, Entity &targetRef, ecs::EcsDatenbank &ecs_datenbank, Camera &camera, WorldBase &world)
@@ -587,3 +586,4 @@ void GrapplingHook::hideHookHead() {
         ecs_datenbank_->mesh_key.setActive(hookHead, false);
     }
 }
+*/

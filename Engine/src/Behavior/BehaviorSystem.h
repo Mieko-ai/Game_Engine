@@ -7,7 +7,7 @@
 #include <Ecs/EcsDatenbank.h>
 #include "core/SimpleTimer.h"
 #include "Ecs/EcsComponents.h"
-#include "Resources/InputManager.h"
+#include "../../../Engine_/resources/InputManager.h"
 
 using namespace ecs;
 

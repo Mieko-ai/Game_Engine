@@ -6,7 +6,7 @@
 #define GAME_ENVIROMENT_GRABBLINGHOOK_H
 #include "Abilities.h"
 #include "core/Camera.h"
-#include "ecs/EcsDatenbank.h"
+#include "../EcsDatenbank.h"
 #include "world/WorldBase.h"
 
 struct GrappleState {

@@ -3,10 +3,7 @@
 //
 
 #include "ecs_movement.h"
-#include <Ecs/EcsComponents.h>
-
-#include "Ecs/TransformSparseSet.h"
-
+#include <resources/EcsComponents.h>
 
 void ecs_movement::onRegister(flecs::world &world) {
     world.system<ecs::Rigidbody, ecs::Transformation>("MovementSystem")

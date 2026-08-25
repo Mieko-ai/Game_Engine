@@ -4,7 +4,7 @@
 
 #include "ecs_collisionSystem.h"
 
-#include <Ecs/EcsComponents.h>
+#include <resources/EcsComponents.h>
 #include "ecs/CollisionTags.h"
 
 #include <algorithm>

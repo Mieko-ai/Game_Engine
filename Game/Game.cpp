@@ -2,12 +2,11 @@
 // Created by Konstantin on 24.12.2025.
 //
 
-#include <core/Engine_Game.h>
+#include <../Engine_/core/Engine_Game.h>
 
 #include "Worlds/Einfuehrung.h"
-#include "Worlds/New2DWorld.h"
-#include "Resources/ImGUIManager.h"
-#include "Resources/audio/audio.h"
+#include "../Engine_/resources/ImGUIManager.h"
+#include "resources/Audio/audio.h"
 #include "Resources/video/Videoplayer.h"
 #include "Worlds/flecsSystemTest.h"
 
