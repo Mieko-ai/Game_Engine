@@ -1,10 +1,10 @@
 #include "ChunkManager.h"
 #include "ChunkMeshData.h"
-#include "Resources/MeshLibrary.h"
-#include "Resources/ShaderLibary.h"
-#include "Resources/TextureManager.h"
+#include "../resources/MeshLibary/MeshLibrary.h"
+#include "../resources/ShaderLibary/ShaderLibary.h"
+#include "../resources/TexturLibary/TextureManager.h"
 #include "core/Camera.h"
-#include "Render/Window.h"
+#include "../render/Window.h"
 #include <limits>
 
 #include "render/RenderRebase.h"
@@ -485,7 +485,7 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results) {
         if (render::RegionMeshStore::enabled())
             render::RegionMeshStore::enqueue(std::move(upload));
         else
-            MeshLibrary::enqueueChunkMeshUpload(std::move(upload));
+            ChunkMeshLibrary::enqueueChunkMeshUpload(std::move(upload));
     }
 }
 
@@ -849,7 +849,7 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
     // Iterates MeshLibrary::chunkMeshes_ (render-thread-only) — no access to chunks_.
     // Render style + primitive are derived per chunk from its built LOD
     // (gpuMesh.lodLevel), which was set by the global LOD at load time.
-    const auto& meshMap = MeshLibrary::getChunkMeshMap();
+    const auto& meshMap = ChunkMeshLibrary::getChunkMeshMap();
     if (meshMap.empty()) return;
 
     Shader& shader = ShaderLibrary::get(ShaderType::CHUNK_SHADER);
@@ -1066,7 +1066,7 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
             if (qit->second.query) glDeleteQueries(1, &qit->second.query);
             occl.erase(qit);
         }
-        MeshLibrary::releaseChunkMesh(cx, cz);
+        ChunkMeshLibrary::releaseChunkMesh(cx, cz);
     }
 
     glBindVertexArray(0);

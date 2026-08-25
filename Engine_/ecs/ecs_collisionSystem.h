@@ -6,7 +6,7 @@
 #define GAME_ENGINE_ECS_COLLISIONSYSTEM_H
 
 #include "core/ME_Plugin.h"
-#include "Ecs/EcsComponents.h"
+#include <resources/EcsComponents.h>
 
 // Reine Kollisionserkennung (Swept-AABB) für Entity-Entity-Kontakte: schreibt pro
 // Kontakt ein (Collision, other)-Pair auf beide Collider-Entities. KEINE Bewegung/

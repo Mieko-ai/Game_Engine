@@ -5,7 +5,7 @@
 #include <vector>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include "Resources/ShaderLibary.h"
+#include "../resources/ShaderLibary/ShaderLibary.h"
 #include "render/ReverseZ.h"
 
 namespace {

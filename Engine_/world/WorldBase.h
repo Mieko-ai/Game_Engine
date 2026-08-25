@@ -5,10 +5,9 @@
 #ifndef GAME_ENGINE_WORLDBASE_H
 #define GAME_ENGINE_WORLDBASE_H
 #include "core/Camera.h"
-#include "ecs/EcsDatenbank.h"
-#include "Render/Window.h"
-#include "Resources/InputManager.h"
-#include "core/GameLoop.h"
+#include "../render/Window.h"
+#include "../resources/InputManager.h"
+#include "../core/GameLoop.h"
 #include "core/SnapshotBuilder.h"
 #include "ecs/ecs_rendersnapshot.h"
 #include "render/render_drawEntities.h"
@@ -88,7 +87,6 @@ protected:
     }
 
     Window &window;
-    ecs::EcsDatenbank ecs_datenbank;
     InputManager inputManager;
 
     std::unique_ptr<GameLoop> updateLoop; // Update-Schleife für diese Welt

@@ -9,8 +9,8 @@
 
 #include "renderSnapshot.h"
 #include "core/Camera.h"
-#include "Render/Window.h"
-#include "Shader/LightShader.h"
+#include "Window.h"
+#include "resources/ShaderLibary/LightShader.h"
 #include "render/FogParams.h"
 
 namespace render {

@@ -10,7 +10,7 @@
 #include "render/DrawStats.h"
 #include "render/RegionMeshStore.h"
 #include "render/ReverseZ.h"
-#include "loading/Loaderloop.h"
+#include "../loading/Loaderloop.h"
 
 #include <cmath>
 #include <fstream>

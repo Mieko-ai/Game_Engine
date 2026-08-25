@@ -5,11 +5,11 @@
 #include <vector>
 
 #include <flecs.h>
-#include "Ecs/EcsComponents.h"
+#include <resources/EcsComponents.h>
 #include "ecs/CollisionTags.h"
-#include "Resources/ShaderLibary.h"
-#include "Resources/TextureManager.h"
-#include "Resources/MeshLibrary.h"
+#include "../resources/ShaderLibary/ShaderLibary.h"
+#include "../resources/TexturLibary/TextureManager.h"
+#include "../resources/MeshLibary/MeshLibrary.h"
 #include "world/ChunkMeshData.h"
 #include "world/Chunk.h" // BlockId
 #include "world/EditStore.h" // BlockEdit

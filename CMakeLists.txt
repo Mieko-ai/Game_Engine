@@ -48,6 +48,7 @@ target_include_directories(magic_enum INTERFACE
 # Kompiliert die Implementierung genau einmal in einer eigenen TU
 add_library(miniaudio STATIC
         lib/audio/miniaudio_impl.cpp
+        Engine_/resources/Audio/audio.h
 )
 target_include_directories(miniaudio PUBLIC
         lib/audio
@@ -125,46 +126,49 @@ target_link_libraries(flecs PUBLIC
 # =========================================================
 add_library(GameEngine
         # Core
-        Engine/src/core/GameLoop.cpp
-        Engine/src/core/Engine_Game.cpp
+        Engine_/core/GameLoop.cpp
+        Engine_/core/Engine_Game.cpp
 
         # ECS / Loading
         Engine_/loading/CreateEntity.cpp
         Engine_/loading/EntityLoader.cpp
-        Engine/src/Ecs/EcsDatenbank.cpp
-        Engine/src/Ecs/EntityManager.cpp
-        Engine/src/Ecs/HealthSparseSet.cpp
-        Engine/src/Behavior/BehaviorSystem.cpp
+        #    Engine/src/Ecs/EcsDatenbank.cpp
+        #    Engine/src/Ecs/EntityManager.cpp
+        #    Engine/src/Ecs/HealthSparseSet.cpp
+        #    Engine/src/Behavior/BehaviorSystem.cpp
 
         # Render
-        Engine/src/Render/Shader.cpp
-        Engine/src/Render/Window.cpp
+        Engine_/render/Shader.cpp
+        Engine_/render/Window.cpp
 
         # Resources
-        Engine/src/Resources/ImGUIManager.cpp
-        Engine/src/Resources/InputManager.cpp
-        Engine/src/Resources/MeshLibrary.cpp
-        Engine/src/Resources/ShaderLibary.cpp
-        Engine/src/Resources/TextureManager.cpp
+        Engine_/resources/ImGUIManager.cpp
+        Engine_/resources/InputManager.cpp
+        Engine_/resources/MeshLibary/MeshLibrary.cpp
+        Engine_/resources/ShaderLibary/ShaderLibary.cpp
+        Engine_/resources/TexturLibary/TextureManager.cpp
         Engine_/resources/ResourceLoader.cpp
         Engine_/resources/JsonEntityLoader.cpp
         Engine_/resources/Utility.cpp
         Engine_/resources/Parsers.cpp
 
         # Audio
-        Engine/src/Resources/audio/audio.cpp
+        Engine_/resources/Audio/audio.cpp
 
-        #Video
-        Engine/src/Resources/video/Videoplayer.cpp
+        # Video
+        Engine_/resources/Video/VideoPlayer.cpp
+
+
+
 
         # World
         Engine_/world/Chunk.cpp
         Engine_/world/ChunkMesher.cpp
         Engine_/world/ChunkManager.cpp
-        Engine/src/world/WorldBase_old.cpp
-    #    Engine/src/world/WorldBase.cpp
-        Engine/src/Shader/lightShader.cpp
-        Engine/src/Shader/lightShader.h
+        #   Engine/src/world/WorldBase_old.cpp
+        #    Engine/src/world/WorldBase.cpp
+        Engine_/resources/ShaderLibary/LightShader.cpp
+        Engine_/resources/ShaderLibary/LightShader.h
 
         Engine_/core/ME_Plugin.h
         Engine_/Game-Engine.h
@@ -199,12 +203,15 @@ add_library(GameEngine
         Engine_/ecs/ecs_solid_collision.cpp
         Engine_/ecs/ecs_solid_collision.h
         Engine_/ecs/CollisionTags.h
+        Engine_/resources/MeshLibary/MeshGenerator.cpp
+        Engine_/resources/MeshLibary/MeshGenerator.h
+        Engine_/resources/MeshLibary/ChunkMeshLibrary.cpp
+        Engine_/resources/MeshLibary/ChunkMeshLibrary.h
+        Engine_/resources/MeshLibary/GpuBufferUtils.h
 )
 
 target_include_directories(GameEngine
         PUBLIC
-        Engine/include
-        Engine/src
         Engine_
 )
 
@@ -246,19 +253,10 @@ target_link_libraries(GameEngine
 # Game (Executable)
 # =========================================================
 add_executable(Game
-        Game/Abilities/Abilities.cpp
-        Game/Worlds/New2DWorld.cpp
-        Game/Player.cpp
-        Game/globals.cpp
-        Game/Abilities/GrapplingHook.cpp
         Game/Game.cpp
-        Game/Worlds/Einfuehrung.cpp
-        Game/Abilities/MiniTP.cpp
-        Game/Abilities/dash.cpp
         Game/Worlds/flecsSystemTest.cpp
         Game/Worlds/flecsSystemTest.h
-        Game/Worlds/TileableNoise.h
-        Game/Worlds/TestTerrain.h
+
 
 )
 

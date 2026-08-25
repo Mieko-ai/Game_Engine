@@ -4,7 +4,7 @@
 
 #include "WorldBase.h"
 
-#include "loading/Loaderloop.h"
+#include "../loading/Loaderloop.h"
 #include "loading/EntityLoader.h"
 
 #include <cmath>
@@ -17,7 +17,7 @@
 #include "render/GpuUploader.h"
 
 
-WorldBase::WorldBase(Window &window) : ecs_datenbank(), window(window), inputManager(window){
+WorldBase::WorldBase(Window &window) : window(window), inputManager(window){
     }
 
 
@@ -150,7 +150,7 @@ void WorldBase::manageUpdate(float deltaTime) {
 
     // Camera only reacts to input while the mouse is captured (toggle with X).
     camera.setMovable(!mouseFree_.load(std::memory_order_relaxed));
-    camera.update(deltaTime, inputManager, ecs_datenbank);
+    camera.update(deltaTime, inputManager);
 
     onUpdate(deltaTime);
     world.progress(deltaTime);

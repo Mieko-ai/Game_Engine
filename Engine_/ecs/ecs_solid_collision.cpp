@@ -1,7 +1,7 @@
 #include "ecs_solid_collision.h"
 #include "ecs_collisionSystem.h" // getCollision (Swept-AABB)
 
-#include <Ecs/EcsComponents.h>
+#include <resources/EcsComponents.h>
 #include "ecs/CollisionTags.h"
 #include "world/ChunkManager.h"
 

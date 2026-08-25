@@ -1,6 +1,6 @@
 #pragma once
-#include "Resources/MeshLibrary.h"
-#include "Resources/TextureManager.h"
+#include "../resources/MeshLibary/MeshLibrary.h"
+#include "../resources/TexturLibary/TextureManager.h"
 #include "render/RegionMeshStore.h"
 
 namespace render {
@@ -10,7 +10,7 @@ namespace render {
     // camCX/camCZ priorisieren kameranahe Chunks, wenn das Budget nicht reicht.
     inline void flushGpuUploads(size_t chunkUploadBudgetBytes = 0, int camCX = 0, int camCZ = 0) {
         MeshLibrary::handleMeshLoadRequest();
-        MeshLibrary::handleChunkMeshUploads(chunkUploadBudgetBytes, camCX, camCZ);
+        ChunkMeshLibrary::handleChunkMeshUploads(chunkUploadBudgetBytes, camCX, camCZ);
         RegionMeshStore::processUploads(chunkUploadBudgetBytes, camCX, camCZ); // no-op solange disabled
         TextureManager::processPendingUploads();
     }

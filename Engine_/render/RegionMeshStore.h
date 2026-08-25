@@ -26,7 +26,8 @@
 #include <glad/glad.h>
 
 #include "core/ThreadSafeQueue.h"
-#include "Resources/MeshLibrary.h" // ChunkMeshUploadRequest (zieht in Schritt 6 nach ChunkMeshData.h um)
+#include "../resources/MeshLibary/MeshLibrary.h"
+#include "resources/MeshLibary/ChunkMeshLibrary.h"
 
 namespace render {
 
