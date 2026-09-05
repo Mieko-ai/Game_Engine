@@ -208,6 +208,8 @@ add_library(GameEngine
         Engine_/resources/MeshLibary/ChunkMeshLibrary.cpp
         Engine_/resources/MeshLibary/ChunkMeshLibrary.h
         Engine_/resources/MeshLibary/GpuBufferUtils.h
+        Engine_/world/Block_Data.cpp
+        Engine_/world/Block_Data.h
 )
 
 target_include_directories(GameEngine

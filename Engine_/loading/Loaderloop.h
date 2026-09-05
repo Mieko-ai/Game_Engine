@@ -152,7 +152,7 @@ private:
                     // Nahband aus Snapshot (Re-Mesh/Edit) — bzw. leeres Mesh, wenn
                     // ein generate-/Fern-Request ohne Sampler ankommt.
                     meshData = ChunkMesher::build(cr.blocksCopy, lib, cr.lodLevel,
-                                                  cr.neighbors);
+                                                  cr.neighbors, &cr.blockDataCopy);
                 }
 
                 LoadResult result;

@@ -56,6 +56,7 @@ struct SlotAlloc {
     int   usedVerts = 0;            // tatsächlich gezeichnete Counts
     int   usedIdx   = 0;
     int   lodLevel  = -1;
+    bool  farTile   = false;  // s. ChunkMeshUploadRequest::farTile
     int   minY = 0, maxY = 0;       // enge Y-Bounds fürs per-Slot-Frustum-Culling
     bool  live = false;
     // LOD-Cross-Fade: 0 = stabil (im Batch), +1 = neuer LOD dithert ein,
@@ -63,6 +64,11 @@ struct SlotAlloc {
     // fadeStart = glfwGetTime() beim Swap; Draw/advanceFades leiten den Anteil ab.
     int    fadeDir   = 0;
     double fadeStart = 0.0;
+    // Alpha-Einblenden beim ERSTEN Erscheinen des Chunks (nicht bei Re-Mesh/
+    // LOD-Wechsel — der Chunk war da schon sichtbar). > 0 = läuft; advanceFades
+    // nullt es, sobald das Fenster durch ist, und der Slot fällt aus dem
+    // Blending-Sub-Pass zurück in den opaken Batch-Hotpath.
+    double appearStart = 0.0;
 };
 
 // Reiner CPU-First-Fit-Allocator über Element-Ranges — kein GL, unit-testbar.
@@ -78,10 +84,28 @@ struct FreeListAllocator {
     int  freeTotal() const;
 };
 
+// Vorgänger-Allokation eines Slots, die während eines Cross-Fades noch VOLL
+// DECKEND weitergezeichnet wird. Nötig, wenn der neue Mesh im SELBEN Bucket
+// landet (LOD 0↔1↔3 innerhalb von TexturedTri, Fernband-Übernahme innerhalb von
+// FlatTri): dort ersetzte uploadIntoSlot den Mesh bisher in-place, es gab also
+// kein altes Mesh mehr, über das der neue einblenden konnte → sichtbarer Sprung.
+// Beim Bucket-WECHSEL braucht es das nicht — da lebt der alte Slot im alten
+// Bucket ohnehin weiter (fadeDir < 0).
+struct OutgoingSlot {
+    Range  verts, idx;
+    int    usedVerts = 0, usedIdx = 0;
+    int    slot      = 0;   // für Frustum-Trim + Slot-VBO-Index (unverändert gültig)
+    int    minY = 0, maxY = 0;
+    double fadeStart = 0.0;
+};
+
 struct RegionBucket {
     GLuint vao = 0, vboVerts = 0, vboSlots = 0, ebo = 0;
     FreeListAllocator vertAlloc, idxAlloc;
     SlotAlloc slots[REGION_SLOT_COUNT];
+    // Auslaufende Vorgänger (s. OutgoingSlot). Nur während eines Fades belegt,
+    // im Regelfall leer — deshalb ein vector statt eines zweiten 64er-Arrays.
+    std::vector<OutgoingSlot> outgoing;
     int liveCount = 0;
 
     // Per-Frame-Submit-Scratch (vom Draw-Pfad befüllt; vermeidet Re-Allokationen).
@@ -128,6 +152,23 @@ public:
     static bool  lodCrossFade() { return crossFade_; }
     static void  setLodFadeSeconds(float s) { fadeSeconds_ = s; }
     static float lodFadeSeconds() { return fadeSeconds_; }
+
+    // ── Einblenden neuer Chunks (Alpha 0 → 1) ────────────────────────────────
+    // Unabhängig vom LOD-Cross-Fade: greift beim ersten Erscheinen eines Chunks,
+    // nicht beim LOD-Swap. 0 = aus (Chunks poppen wie früher sofort auf).
+    static void  setAppearFadeSeconds(float s) { appearSeconds_ = s; }
+    static float appearFadeSeconds() { return appearSeconds_; }
+
+    // ── Upload-Zeitbudget pro Frame (Millisekunden) ──────────────────────────
+    // Das Meshing läuft auf Worker-Threads, der GPU-Upload MUSS aber auf dem
+    // Render-Thread laufen (nur der hat den GL-Kontext) — und er ist nicht bloß
+    // ein memcpy: glBufferData legt Speicher an, glDeleteBuffers gibt Buffer frei,
+    // die noch in Draws referenziert sind, und glBufferSubData schreibt in Buffer,
+    // aus denen die GPU gerade zeichnet. Alles drei synchronisiert der Treiber.
+    // Ein Byte-Budget schätzt diese Kosten schlecht; deshalb wird zusätzlich nach
+    // gemessener Zeit abgeschnitten. 0 = aus (nur Byte-Budget wie früher).
+    static void  setUploadMsBudget(float ms) { uploadMsBudget_ = ms; }
+    static float uploadMsBudget() { return uploadMsBudget_; }
     // Render-Thread: laufende Fades altern lassen — fertige Fade-OUTs freigeben,
     // fertige Fade-INs stabilisieren. Pro Frame VOR dem Zeichnen aufrufen (läuft
     // auch bei ausgeschaltetem Cross-Fade, um in-flight-Fades sauber zu leeren).
@@ -206,11 +247,18 @@ private:
     static void uploadIntoSlot(Region& region, RegionBucket& b, BucketKind kind,
                                int slot, const std::vector<uint32_t>& verts,
                                const std::vector<uint32_t>& indices,
-                               int lodLevel, int minY, int maxY);
+                               int lodLevel, int minY, int maxY, bool keepOld);
+    // Gibt alle auslaufenden Vorgänger eines Buckets frei (bzw. nur die eines
+    // Slots, wenn slot >= 0). Nach dem Fade-Fenster, beim Slot-Release und VOR
+    // jeder Kompaktierung — compactBucket baut den Allocator neu auf und kennt
+    // nur Live-Slots, eine überlebende Outgoing-Range zeigte danach ins Leere.
+    static void releaseOutgoing(RegionBucket& b, int slot = -1);
 
     static bool enabled_;
     static bool  crossFade_;      // LOD-Cross-Fade global an/aus
     static float fadeSeconds_;    // Cross-Fade-Fensterlänge (Sekunden)
+    static float appearSeconds_;  // Einblend-Fensterlänge neuer Chunks (Sekunden)
+    static float uploadMsBudget_; // s. setUploadMsBudget
     static ThreadSafeQueue<ChunkMeshUploadRequest> uploadQueue_;
     static std::vector<ChunkMeshUploadRequest>     pending_;   // Budget-Überhang
     static std::atomic<size_t>                     pendingCount_; // s. pendingUploadCount()

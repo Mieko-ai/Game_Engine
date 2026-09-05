@@ -28,6 +28,8 @@ public:
     void setVec3(const std::string &name, float x, float y, float z) const;
     // Upload a contiguous vec3 array in a single glUniform3fv call.
     void setVec3Array(const std::string &name, int count, const glm::vec3 *values) const;
+    // Upload a contiguous float array in a single glUniform1fv call.
+    void setFloatArray(const std::string &name, int count, const float *values) const;
 
     void setVec4(const std::string &name, const glm::vec4 &value) const;
     void setVec4(const std::string &name, float x, float y, float z, float w) const;

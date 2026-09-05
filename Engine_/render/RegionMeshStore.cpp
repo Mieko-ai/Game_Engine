@@ -1,4 +1,5 @@
 #include "RegionMeshStore.h"
+#include "DrawStats.h"
 
 #include "world/Chunk.h" // CHUNK_HEIGHT
 
@@ -13,6 +14,8 @@ namespace render {
 bool                                    RegionMeshStore::enabled_ = false;
 bool                                    RegionMeshStore::crossFade_ = false;
 float                                   RegionMeshStore::fadeSeconds_ = 0.35f;
+float                                   RegionMeshStore::appearSeconds_{0.5f};
+float                                   RegionMeshStore::uploadMsBudget_{2.0f};
 ThreadSafeQueue<ChunkMeshUploadRequest> RegionMeshStore::uploadQueue_;
 std::vector<ChunkMeshUploadRequest>     RegionMeshStore::pending_;
 std::atomic<size_t>                     RegionMeshStore::pendingCount_{0};
@@ -124,6 +127,7 @@ GLuint makeBuffer(size_t bytes) {
 // SubData über GL_COPY_WRITE_BUFFER: berührt weder GL_ARRAY_BUFFER- noch die im
 // VAO gespeicherte GL_ELEMENT_ARRAY_BUFFER-Bindung.
 void subData(GLuint buf, size_t byteOffset, size_t bytes, const void* data) {
+    drawstats::frameUploadBytes += bytes;
     glBindBuffer(GL_COPY_WRITE_BUFFER, buf);
     glBufferSubData(GL_COPY_WRITE_BUFFER, static_cast<GLintptr>(byteOffset),
                     static_cast<GLsizeiptr>(bytes), data);
@@ -131,6 +135,7 @@ void subData(GLuint buf, size_t byteOffset, size_t bytes, const void* data) {
 
 void copyBuffer(GLuint src, GLuint dst, size_t srcOff, size_t dstOff, size_t bytes) {
     if (bytes == 0) return;
+    drawstats::frameUploadBytes += bytes;
     glBindBuffer(GL_COPY_READ_BUFFER, src);
     glBindBuffer(GL_COPY_WRITE_BUFFER, dst);
     glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER,
@@ -195,6 +200,7 @@ void RegionMeshStore::growBuffer(RegionBucket& b, bool vertexSide, int neededEle
         b.vboSlots = newSlots;
         b.vertAlloc.onGrown(newCap);
         frameCopyBytes_ += static_cast<size_t>(oldCap) * (sizeof(uint32_t) + sizeof(uint8_t));
+        drawstats::frameUploadBytes += static_cast<size_t>(oldCap) * (sizeof(uint32_t) + sizeof(uint8_t));
     } else {
         int oldCap = b.idxAlloc.capacity;
         int newCap = std::max(std::max(oldCap * 2, oldCap + roundUpTo(neededElems, PAD_IDX)), PAD_IDX);
@@ -206,12 +212,24 @@ void RegionMeshStore::growBuffer(RegionBucket& b, bool vertexSide, int neededEle
         b.ebo = newEbo;
         b.idxAlloc.onGrown(newCap);
         frameCopyBytes_ += static_cast<size_t>(oldCap) * sizeof(uint32_t);
+        drawstats::frameUploadBytes += static_cast<size_t>(oldCap) * sizeof(uint32_t);
     }
     ++frameGrowths_;
+    ++drawstats::frameGrowths;
     rebuildVao(b); // Buffer-Namen haben gewechselt → VAO neu spezifizieren
 }
 
+void RegionMeshStore::releaseOutgoing(RegionBucket& b, int slot) {
+    for (auto it = b.outgoing.begin(); it != b.outgoing.end(); ) {
+        if (slot >= 0 && it->slot != slot) { ++it; continue; }
+        b.vertAlloc.release(it->verts);
+        if (it->idx.count > 0) b.idxAlloc.release(it->idx);
+        it = b.outgoing.erase(it);
+    }
+}
+
 void RegionMeshStore::releaseSlot(Region& region, RegionBucket& b, int slot) {
+    releaseOutgoing(b, slot);
     SlotAlloc& sa = b.slots[slot];
     if (!sa.live) return;
     b.vertAlloc.release(sa.verts);
@@ -230,6 +248,11 @@ void RegionMeshStore::refreshRegionBounds(Region& region) {
             if (!sa.live) continue;
             mn = std::min(mn, sa.minY);
             mx = std::max(mx, sa.maxY);
+            any = true;
+        }
+        for (const OutgoingSlot& os : b.outgoing) { // werden noch gezeichnet
+            mn = std::min(mn, os.minY);
+            mx = std::max(mx, os.maxY);
             any = true;
         }
     }
@@ -288,6 +311,13 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
         // Eintrag im bisherigen Opaque-Bucket wird bei aktivem Cross-Fade NICHT
         // sofort freigegeben, sondern als Fade-OUT weitergezeichnet, bis der neue
         // LOD eingedithert ist (advanceFades gibt ihn dann frei).
+        // War der Chunk vor diesem Upload überhaupt sichtbar? Muss VOR den
+        // Release-/Fade-Out-Schleifen stehen und über ALLE Opaque-Buckets laufen:
+        // ein LOD-Wechsel wandert zwischen Buckets, ist aber kein Neu-Erscheinen.
+        bool wasVisible = false;
+        for (int k = 0; k < static_cast<int>(BucketKind::TransparentTri); ++k)
+            if (region.buckets[k].slots[slot].live) { wasVisible = true; break; }
+
         bool haveFadeOut = false;
         for (int k = 0; k < static_cast<int>(BucketKind::TransparentTri); ++k) {
             if (k == ki) continue; // Wechsel INNERHALB desselben Buckets = kein Fade
@@ -301,13 +331,38 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
                 releaseSlot(region, region.buckets[k], slot); // Fade aus / stale ⇒ droppen
             }
         }
+        // Ersetzung INNERHALB desselben Buckets (LOD 0↔1↔3, Fernband-Übernahme
+        // im FlatTri-Bucket): die alte Allokation als Vorgänger aufheben, statt
+        // sie in-place zu überschreiben — sonst gäbe es nichts, worüber der neue
+        // Mesh einblenden könnte, und der Wechsel springt.
+        SlotAlloc& target = region.buckets[ki].slots[slot];
+        // NUR überblenden, wenn sich die QUELLE ändert: anderes LOD, oder die
+        // Fernband-Heightmap weicht echten Voxeln. Ein Re-Mesh nach einem
+        // Block-Edit trifft dieselbe Quelle bei gleichem LOD — dort muss der neue
+        // Mesh sofort stehen, sonst bliebe der abgebaute Block noch das
+        // Fade-Fenster lang als deckender Untergrund sichtbar.
+        const bool sourceChanged = target.lodLevel != req.lodLevel ||
+                                   target.farTile  != req.farTile;
+        const bool sameBucketSwap = target.live && sourceChanged &&
+                                    crossFade_ && fadeSeconds_ > 0.f &&
+                                    kind != BucketKind::Points; // Points: kein EBO
+        if (sameBucketSwap) {
+            region.buckets[ki].outgoing.push_back(OutgoingSlot{
+                target.verts, target.idx, target.usedVerts, target.usedIdx,
+                slot, target.minY, target.maxY, glfwGetTime()});
+            haveFadeOut = true;
+        }
         uploadIntoSlot(region, region.buckets[ki], kind, slot,
-                       req.vertices, req.indices, req.lodLevel, req.minY, req.maxY);
-        // Neuen LOD nur eindithern, wenn ein Vorgänger ausdithert (reiner Neu-Load
-        // ohne Vorgänger poppt nicht — er war vorher gar nicht da).
+                       req.vertices, req.indices, req.lodLevel, req.minY, req.maxY,
+                       sameBucketSwap);
+        // Nur einblenden, wenn ein Vorgänger darunter liegt (reiner Neu-Load ohne
+        // Vorgänger läuft über appearStart, s. unten).
         SlotAlloc& neu = region.buckets[ki].slots[slot];
+        neu.farTile = req.farTile;
         if (haveFadeOut) { neu.fadeDir = +1; neu.fadeStart = glfwGetTime(); }
         else             { neu.fadeDir = 0; }
+        // Erstes Erscheinen ⇒ per Alpha einblenden statt aufzupoppen.
+        neu.appearStart = (!wasVisible && appearSeconds_ > 0.f) ? glfwGetTime() : 0.0;
     }
 
     // ── Transparent-Strom (Pass T): paralleler Slot in Bucket 3. Leer = Release
@@ -315,10 +370,13 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
     if (req.verticesT.empty()) {
         releaseSlot(region, region.buckets[static_cast<int>(BucketKind::TransparentTri)], slot);
     } else {
-        uploadIntoSlot(region,
-                       region.buckets[static_cast<int>(BucketKind::TransparentTri)],
-                       BucketKind::TransparentTri, slot,
-                       req.verticesT, req.indicesT, req.lodLevel, req.minYT, req.maxYT);
+        RegionBucket& tb = region.buckets[static_cast<int>(BucketKind::TransparentTri)];
+        const bool tWasVisible = tb.slots[slot].live;
+        uploadIntoSlot(region, tb, BucketKind::TransparentTri, slot,
+                       req.verticesT, req.indicesT, req.lodLevel, req.minYT, req.maxYT,
+                       false);
+        tb.slots[slot].appearStart =
+            (!tWasVisible && appearSeconds_ > 0.f) ? glfwGetTime() : 0.0;
     }
 
     refreshRegionBounds(region);
@@ -344,6 +402,30 @@ void RegionMeshStore::advanceFades(double now) {
                 }
             }
         }
+
+        // Abgelaufene Vorgänger-Allokationen freigeben (Same-Bucket-Cross-Fade).
+        for (RegionBucket& b : region.buckets) {
+            for (auto it = b.outgoing.begin(); it != b.outgoing.end(); ) {
+                if ((now - it->fadeStart) / dur < 1.0) { ++it; continue; }
+                b.vertAlloc.release(it->verts);
+                if (it->idx.count > 0) b.idxAlloc.release(it->idx);
+                it = b.outgoing.erase(it);
+                changed = true;
+            }
+        }
+
+        // Einblend-Fenster (eigene Dauer, eigener Zähler) über ALLE Buckets —
+        // auch den Transparent-Strom, der keinen LOD-Cross-Fade kennt. Fertige
+        // Slots werden genullt und fallen damit in den Batch-Hotpath zurück.
+        const double appearDur = std::max(0.0001, static_cast<double>(appearSeconds_));
+        for (RegionBucket& b : region.buckets) {
+            if (b.liveCount == 0) continue;
+            for (int s = 0; s < REGION_SLOT_COUNT; ++s) {
+                SlotAlloc& sa = b.slots[s];
+                if (!sa.live || sa.appearStart <= 0.0) continue;
+                if (now - sa.appearStart >= appearDur) sa.appearStart = 0.0;
+            }
+        }
         if (changed) refreshRegionBounds(region);
     }
 }
@@ -351,7 +433,7 @@ void RegionMeshStore::advanceFades(double now) {
 void RegionMeshStore::uploadIntoSlot(Region& region, RegionBucket& b, BucketKind kind,
                                      int slot, const std::vector<uint32_t>& verts,
                                      const std::vector<uint32_t>& indices,
-                                     int lodLevel, int minY, int maxY) {
+                                     int lodLevel, int minY, int maxY, bool keepOld) {
     ensureBucketInit(b, kind);
 
     SlotAlloc& sa = b.slots[slot];
@@ -360,12 +442,15 @@ void RegionMeshStore::uploadIntoSlot(Region& region, RegionBucket& b, BucketKind
 
     // Fast-Path: neues Mesh passt in die vorhandenen (gepaddeten) Ranges →
     // in place per glBufferSubData ersetzen. Das ist der Einzelblock-Edit-Pfad.
-    const bool inPlace = sa.live && nv <= sa.verts.count && ni <= sa.idx.count;
+    // keepOld verbietet ihn: die alte Range gehört jetzt einem OutgoingSlot und
+    // wird noch gezeichnet — überschreiben würde den Cross-Fade-Untergrund
+    // zerstören, freigeben ihn unter dem Zeichner wegziehen.
+    const bool inPlace = !keepOld && sa.live && nv <= sa.verts.count && ni <= sa.idx.count;
     if (!inPlace) {
-        if (sa.live) {
+        if (sa.live && !keepOld) {
             b.vertAlloc.release(sa.verts);
             if (sa.idx.count > 0) b.idxAlloc.release(sa.idx);
-        } else {
+        } else if (!sa.live) {
             ++b.liveCount;
             ++region.chunkCount;
         }
@@ -418,32 +503,76 @@ void RegionMeshStore::processUploads(size_t maxBytes, int camCX, int camCZ) {
     // Gleiche Budget-Logik wie MeshLibrary::handleChunkMeshUploads: drainen,
     // Dedup per Chunk (neuestes gewinnt), nah vor fern, mindestens 1 pro Frame.
     {
-        std::vector<ChunkMeshUploadRequest> reqs;
+        // Dedup per Hash statt linearer Suche. Vorher war das O(neu × pending):
+        // beim Startladen stauen sich tausende Meshes in pending_, und JEDES neue
+        // Ergebnis lief die ganze Liste ab — auf dem RENDER-Thread. Genau das
+        // skalierte mit "viele Chunks gleichzeitig fertig" und ließ das Bild
+        // hängen, obwohl gemesht längst auf den Workern wurde. Jetzt O(neu + pending).
+        static std::vector<ChunkMeshUploadRequest> reqs;
+        reqs.clear();
         uploadQueue_.drain_into(reqs);
-        for (auto& req : reqs) {
-            bool replaced = false;
-            for (auto& p : pending_) {
-                // regionTile mitvergleichen: das Region-Tile ist am Eck-Chunk
-                // (rx*8, rz*8) gekeyt und darf dessen Chunk-Upload nicht ersetzen.
-                if (p.chunkX == req.chunkX && p.chunkZ == req.chunkZ &&
-                    p.regionTile == req.regionTile) {
-                    p = std::move(req);
-                    replaced = true;
-                    break;
+        if (!reqs.empty()) {
+            // regionTile getrennt halten: das Region-Tile ist am Eck-Chunk
+            // (rx*8, rz*8) gekeyt und darf dessen Chunk-Upload nicht ersetzen.
+            static std::unordered_map<int64_t, size_t> idx[2];
+            idx[0].clear();
+            idx[1].clear();
+            for (size_t i = 0; i < pending_.size(); ++i)
+                idx[pending_[i].regionTile ? 1 : 0]
+                    [(static_cast<int64_t>(pending_[i].chunkX) << 32) |
+                     static_cast<uint32_t>(pending_[i].chunkZ)] = i;
+
+            for (auto& req : reqs) {
+                auto& m = idx[req.regionTile ? 1 : 0];
+                const int64_t k = (static_cast<int64_t>(req.chunkX) << 32) |
+                                  static_cast<uint32_t>(req.chunkZ);
+                auto it = m.find(k);
+                if (it != m.end()) {
+                    pending_[it->second] = std::move(req); // newest wins
+                } else {
+                    m.emplace(k, pending_.size());
+                    pending_.push_back(std::move(req));
                 }
             }
-            if (!replaced) pending_.push_back(std::move(req));
         }
     }
+
+    // Zeitbudget: harte Obergrenze für das, was dieser Frame an GPU-Upload
+    // erledigt. Bytes allein reichen nicht — s. setUploadMsBudget.
+    const double tUploadStart = glfwGetTime();
+    const double msBudget     = static_cast<double>(uploadMsBudget_);
+    auto uploadMsSoFar = [&] { return (glfwGetTime() - tUploadStart) * 1000.0; };
 
     if (!pending_.empty()) {
         auto cheb = [camCX, camCZ](const ChunkMeshUploadRequest& r) {
             return std::max(std::abs(r.chunkX - camCX), std::abs(r.chunkZ - camCZ));
         };
-        std::sort(pending_.begin(), pending_.end(),
-                  [&cheb](const ChunkMeshUploadRequest& a, const ChunkMeshUploadRequest& b) {
-                      return cheb(a) < cheb(b);
-                  });
+        // Nur die vordersten Einträge müssen wirklich sortiert sein — pro Frame
+        // wird ohnehin nur eine Handvoll hochgeladen (Zeitbudget). Ein voller
+        // std::sort schaufelte bei tausenden Rückstau-Einträgen jeden Frame
+        // zehntausende Move-Operationen über Structs mit je vier Vektoren.
+        // nth_element bringt die K nächsten nach vorn (O(n)), sortiert werden
+        // nur die. Die Reihenfolge dahinter ist egal: nächsten Frame neu.
+        constexpr size_t kSortFront = 64;
+        if (pending_.size() > kSortFront) {
+            std::nth_element(pending_.begin(), pending_.begin() + kSortFront,
+                             pending_.end(),
+                             [&cheb](const ChunkMeshUploadRequest& a,
+                                     const ChunkMeshUploadRequest& b) {
+                                 return cheb(a) < cheb(b);
+                             });
+            std::sort(pending_.begin(), pending_.begin() + kSortFront,
+                      [&cheb](const ChunkMeshUploadRequest& a,
+                              const ChunkMeshUploadRequest& b) {
+                          return cheb(a) < cheb(b);
+                      });
+        } else {
+            std::sort(pending_.begin(), pending_.end(),
+                      [&cheb](const ChunkMeshUploadRequest& a,
+                              const ChunkMeshUploadRequest& b) {
+                          return cheb(a) < cheb(b);
+                      });
+        }
 
         size_t bytesUploaded = 0;
         size_t done = 0;
@@ -453,6 +582,9 @@ void RegionMeshStore::processUploads(size_t maxBytes, int camCX, int camCZ) {
             // der Rest wartet auf den nächsten Frame → kein Mehrfach-Growth-Spike.
             if (maxBytes > 0 && done > 0 &&
                 (bytesUploaded + frameCopyBytes_ >= maxBytes || frameGrowths_ > 0)) break;
+            // Mindestens EINER pro Frame (done > 0), sonst verhungert ein Mesh,
+            // das allein schon über dem Budget liegt.
+            if (msBudget > 0.0 && done > 0 && uploadMsSoFar() >= msBudget) break;
             auto& req = pending_[done];
             bytesUploaded += (req.vertices.size() + req.indices.size() +
                               req.verticesT.size() + req.indicesT.size()) * sizeof(uint32_t)
@@ -467,12 +599,22 @@ void RegionMeshStore::processUploads(size_t maxBytes, int camCX, int camCZ) {
     // drain und store eingereihte Requests zählt der nächste Frame nach.
     pendingCount_.store(pending_.size(), std::memory_order_relaxed);
 
-    // Compaction ist selbst eine Voll-Buffer-Kopie — nicht im selben Frame wie
-    // eine Growth laufen lassen (sonst zwei Spikes auf einmal).
-    if (frameGrowths_ == 0) maybeCompactSome();
+    // Compaction ist selbst eine Voll-Buffer-Kopie (plus Buffer-Neuanlage und
+    // -Freigabe) — nicht im selben Frame wie eine Growth laufen lassen, und nur
+    // wenn vom Zeitbudget noch etwas übrig ist.
+    if (frameGrowths_ == 0 && (msBudget <= 0.0 || uploadMsSoFar() < msBudget))
+        maybeCompactSome();
+
+    drawstats::frameUploadMs += uploadMsSoFar();
 }
 
 void RegionMeshStore::compactBucket(RegionBucket& b) {
+    // Laufende Cross-Fade-Vorgänger verwerfen: der Allocator wird unten komplett
+    // neu aufgebaut und kennt nur Live-Slots — eine überlebende Outgoing-Range
+    // zeigte danach in fremde Daten. Kostet höchstens EINEN ungefadeten Wechsel.
+    releaseOutgoing(b);
+    ++drawstats::windowCompactions;
+
     // Live-Ranges dicht in NEUE Buffer kopieren (verschiedene Buffer-Objekte →
     // keine Overlap-Beschränkung von glCopyBufferSubData). Kapazität schrumpft
     // auf ~125 % der Live-Daten.

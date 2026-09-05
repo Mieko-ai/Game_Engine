@@ -8,29 +8,32 @@
 //   SOLID       → Opaque-Pass (wie bisher)
 //   CUTOUT      → Opaque-Pass mit Alpha-discard (Textur-Pfad macht das schon)
 //   TRANSPARENT → eigener Blending-Pass (Pass T, back-to-front, kein Depth-Write)
-// Der Layer eines Quads steckt in den Vertex-Bits 3..0 → max. 16 Layer, und die
-// Flat-Farb-Palette wird pro Layer gebankt (16 × 64 = bis zu 1024 Looks).
+// Der Layer eines Quads steckt in den Vertex-Bits 1..0 → max. 4 Layer, und die
+// Flat-Farb-Palette wird pro Layer gebankt (4 × 64 = bis zu 256 Looks).
 enum class RenderLayer : uint8_t { SOLID = 0, CUTOUT = 1, TRANSPARENT = 2 };
 
-// 32-bit packed chunk vertex:
-//   bits 31..27  x       (5 bit, 0..31)
-//   bits 26..18  y       (9 bit, 0..511)
-//   bits 17..13  z       (5 bit, 0..31)
-//   bits 12..10  face    (3 bit: 0=+X 1=-X 2=+Y 3=-Y 4=+Z 5=-Z)
-//   bits  9..4   texId   (6 bit, 0..63)   ┐ zusammen: 10-bit paletteId
-//   bits  3..0   layer   (4 bit, 0..15)   ┘ = (renderLayer << 6) | texId
+// 32-bit packed chunk vertex. Positions are expressed in half-block units. This
+// lets blockVolume describe each of the 2×2×2 subvoxels without a larger VBO:
+//   bits 31..26  x2      (6 bit, 0..63; world position = x2 / 2)
+//   bits 25..17  y2      (9 bit, 0..511; world position = y2 / 2)
+//   bits 16..11  z2      (6 bit, 0..63; world position = z2 / 2)
+//   bits 10..8   face    (3 bit: 0=+X 1=-X 2=+Y 3=-Y 4=+Z 5=-Z)
+//   bits  7..2   texId   (6 bit, 0..63)   ┐ zusammen: 8-bit paletteId
+//   bits  1..0   layer   (2 bit, 0..3)    ┘ = (renderLayer << 6) | texId
+// Four render layers are sufficient for the engine's SOLID/CUTOUT/TRANSPARENT
+// layers and free the two coordinate bits required by half-block geometry.
 using ChunkVertex = uint32_t;
 
-// texId trägt die 10-bit paletteId (Layer in den High-Bits) — die Low-6 wandern
-// in die texId-Bits, die High-4 in die Layer-Bits.
-inline ChunkVertex packVertex(int x, int y, int z, int face, int texId) {
+// texId trägt die 8-bit paletteId (Layer in den High-Bits) — die Low-6 wandern
+// in die texId-Bits, die High-2 in die Layer-Bits.
+inline ChunkVertex packVertex(int x2, int y2, int z2, int face, int texId) {
     return static_cast<uint32_t>(
-        ((x    & 0x1F)  << 27) |
-        ((y    & 0x1FF) << 18) |
-        ((z    & 0x1F)  << 13) |
-        ((face & 0x7)   << 10) |
-        ((texId & 0x3F) <<  4) |
-        ((texId >> 6) & 0xF)
+        ((x2   & 0x3F)  << 26) |
+        ((y2   & 0x1FF) << 17) |
+        ((z2   & 0x3F)  << 11) |
+        ((face & 0x7)   <<  8) |
+        ((texId & 0x3F) <<  2) |
+        ((texId >> 6) & 0x3)
     );
 }
 
@@ -58,12 +61,11 @@ struct ChunkMeshData {
     bool empty() const { return vertices.empty() && verticesT.empty(); }
 };
 
-// Solidity (1/0) of the neighbour chunks' blocks immediately across each of the
-// 4 horizontal boundaries, captured at request time for thread-safe cross-chunk
+// blockVolume mask of the neighbour blocks immediately across each of the four
+// horizontal boundaries, captured at request time for thread-safe cross-chunk
 // face culling. An empty vector means "neighbour not loaded" → treated as air.
-// (v1-Vereinfachung: die Masken tragen Solidität, nicht Opazität — transparente
-// Blöcke am Chunkrand können Nachbarflächen fälschlich cullen; sichtbar nur von
-// innerhalb des transparenten Volumens.)
+// A non-zero mask remains truthy for the regular full-block mesher; buildVolume
+// additionally tests the individual matching subvoxel bit.
 struct NeighborMasks {
     std::vector<uint8_t> pX; // [y*CHUNK_SIZE + z]  neighbour (cx+1,cz), its x=0     plane
     std::vector<uint8_t> nX; // [y*CHUNK_SIZE + z]  neighbour (cx-1,cz), its x=CS-1  plane

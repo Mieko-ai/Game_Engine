@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <unordered_map>
@@ -28,6 +29,11 @@ struct ChunkMeshUploadRequest {
     // Fern-Region (Phase 3): Mesh gehört der ganzen 8×8-Region (MDI-Pool);
     // chunkX/chunkZ = Region-Eck-Chunk. Nur im RegionMeshStore-Pfad benutzt.
     bool regionTile = false;
+    // Fernband-Tile (Heightmap aus der Dichtefunktion) statt echter Voxel-Chunk.
+    // Unterscheidet beim Cross-Fade die Fernband-Übernahme (anderer Erzeuger,
+    // anderer Look ⇒ überblenden) vom bloßen Re-Mesh desselben Chunks nach einem
+    // Block-Edit (identische Quelle ⇒ sofort zeigen, nichts überblenden).
+    bool farTile = false;
 };
 
 struct ChunkGpuMesh {
@@ -42,6 +48,10 @@ struct ChunkGpuMesh {
     int      minY       = 0;    // tight vertical bounds for frustum-cull AABB
     int      maxY       = 0;
     bool     valid      = false;
+    // Alpha-Einblenden beim ERSTEN Erscheinen des Chunks (glfwGetTime; 0 = fertig).
+    // Pendant zu SlotAlloc::appearStart im Region-Pfad — ein Re-Mesh desselben
+    // Chunks blendet NICHT erneut ein, der war ja schon sichtbar.
+    double   appearStart = 0.0;
 };
 
 
@@ -56,11 +66,18 @@ public:
     static void releaseChunkMesh(int cx, int cz);
     static const std::unordered_map<int64_t, ChunkGpuMesh> &getChunkMeshMap();
 
+    // Update-Thread-lesbar: fertige Meshes, die noch nicht auf der GPU sind
+    // (Queue + Budget-Überhang). Pendant zu RegionMeshStore::pendingUploadCount()
+    // und wie dieses APPROXIMATIV: ++ beim Enqueue, exakter Abgleich am Ende von
+    // handleChunkMeshUploads. Gate für ChunkManager::loadStatus im Legacy-Pfad.
+    static size_t pendingUploadCount() { return pendingCount_.load(std::memory_order_relaxed); }
+
 private:
     static ThreadSafeQueue<ChunkMeshUploadRequest> chunkUploadQueue_;
     static std::unordered_map<int64_t, ChunkGpuMesh> chunkMeshes_;
     // Über das Frame-Budget hinaus wartende Uploads (render thread only).
     static std::vector<ChunkMeshUploadRequest> pendingChunkUploads_;
+    static std::atomic<size_t>                 pendingCount_; // s. pendingUploadCount()
 
     static void deleteGpuBuffers(ChunkGpuMesh &mesh);
 

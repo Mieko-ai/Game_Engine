@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <array>
 
-// Liefert die 10-bit paletteId: (renderLayer << 6) | textureID. packVertex
-// splittet sie in die texId-Bits (Low-6) und die Layer-Bits 3..0 (High-4) —
+// Liefert die 8-bit paletteId: (renderLayer << 6) | textureID. packVertex
+// splittet sie in die texId-Bits (Low-6) und die Layer-Bits 1..0 (High-2) —
 // der Shader setzt sie wieder zusammen (Palette-Bank pro Render-Layer).
 static int safeTexId(const BlockLib& lib, int blockId, int face) {
     if (blockId <= 0 || blockId >= lib.blockCount()) return 0;
     const BlockDef& d = lib.getBlockDef(blockId);
-    return ((d.renderLayer & 0xF) << 6) | (d.textureID[face] & 0x3F);
+    return ((d.renderLayer & 0x3) << 6) | (d.textureID[face] & 0x3F);
 }
 
 // Render-Layer-Sicht: TRANSPARENT-Blöcke wandern in den eigenen Mesh-Strom und
@@ -43,6 +43,19 @@ static const int FACE_NY = 3; // -Y
 static const int FACE_PZ = 4; // +Z
 static const int FACE_NZ = 5; // -Z
 
+static constexpr uint8_t FULL_BLOCK_VOLUME = 0b11111111;
+// Requests without a Block_Data snapshot (worker generation) mesh what the chunk
+// will hold after the commit, i.e. default-constructed Block_Data. Taken from the
+// struct itself so the two can never drift apart while the half-slab integration
+// test default is in place.
+static constexpr uint8_t DEFAULT_BLOCK_VOLUME = Block_Data{}.blockVolume;
+
+static uint8_t volumeAt(const std::vector<Block_Data>* blockData, std::size_t index) {
+    return blockData && index < blockData->size()
+        ? (*blockData)[index].blockVolume
+        : DEFAULT_BLOCK_VOLUME;
+}
+
 int ChunkMesher::blockAt(const std::vector<BlockId>& blocks, int x, int y, int z) {
     if (x < 0 || x >= CS || y < 0 || y >= CH || z < 0 || z >= CS)
         return 0; // out of bounds = air
@@ -62,10 +75,14 @@ bool ChunkMesher::isSolidWorld(const std::vector<BlockId>& blocks, const Neighbo
     return false;                                       // corners / further out
 }
 
+
+
+
 ChunkMeshData ChunkMesher::build(const std::vector<BlockId>& blocks,
                                   const BlockLib& lib,
                                   int lod,
-                                  const NeighborMasks& nb) {
+                                  const NeighborMasks& nb,
+                                  const std::vector<Block_Data>* blockData) {
     // Layer-Distanz-Culling (game.json maxDistanceChunks): Blöcke, deren Render-
     // Layer ab diesem LOD unsichtbar ist, wie Luft behandeln — EINE gefilterte
     // Kopie statt Sonderfällen in allen Meshern (65k-Scan « Meshing-Kosten).
@@ -78,34 +95,48 @@ ChunkMeshData ChunkMesher::build(const std::vector<BlockId>& blocks,
         src = &filtered;
     }
 
+    // Sub-Block-Formen nur im feinsten Band meshen (s. setVolumeMaxLod). Der
+    // Scan läuft dank Short-Circuit nur dort, wo buildVolume überhaupt in Frage
+    // kommt — für die große Mehrheit der Chunks (LOD 2+) entfällt er ganz.
+    auto hasPartialVolume = [&] {
+        for (std::size_t i = 0; i < src->size(); ++i)
+            if ((*src)[i] != Air && volumeAt(blockData, i) != FULL_BLOCK_VOLUME)
+                return true;
+        return false;
+    };
+    const bool wantVolume = lod <= volumeMaxLod_ && hasPartialVolume();
+
+
     ChunkMeshData d;
     if      (lod >= CHUNK_POINT_LOD) d = buildPoints(*src, lib, nb);
     else if (lod >= 7)               d = buildSilhouette(*src, lib);
     else if (lod >= 4)               d = buildMerged(*src, lib, 1 << (lod - 3));
+    else if (wantVolume)             d = buildVolume(*src, blockData, lib, nb);
     else                             d = buildGreedy(*src, lib, lod >= 1, nb);
     d.lodLevel = lod; // exact requested lod drives render style/primitive in drawChunks
 
-    // Tight vertical bounds from the packed vertices (y = bits 26..18). One scan
+
+    // Tight vertical bounds from the packed vertices (y2 = bits 25..17). One scan
     // covers every LOD path; left at defaults for an empty mesh.
     if (!d.vertices.empty()) {
-        int mn = CH, mx = 0;
+        int mn = CH * 2, mx = 0;
         for (uint32_t v : d.vertices) {
-            int y = static_cast<int>((v >> 18) & 0x1FF);
+            int y = static_cast<int>((v >> 17) & 0x1FF);
             if (y < mn) mn = y;
             if (y > mx) mx = y;
         }
-        d.minY = mn;
-        d.maxY = mx;
+        d.minY = mn / 2;
+        d.maxY = (mx + 1) / 2;
     }
     if (!d.verticesT.empty()) {
-        int mn = CH, mx = 0;
+        int mn = CH * 2, mx = 0;
         for (uint32_t v : d.verticesT) {
-            int y = static_cast<int>((v >> 18) & 0x1FF);
+            int y = static_cast<int>((v >> 17) & 0x1FF);
             if (y < mn) mn = y;
             if (y > mx) mx = y;
         }
-        d.minYT = mn;
-        d.maxYT = mx;
+        d.minYT = mn / 2;
+        d.maxYT = (mx + 1) / 2;
     }
     return d;
 }
@@ -119,6 +150,27 @@ static void emitQuad(ChunkMeshData& out,
                      int face, int texId)
 {
     uint32_t base = static_cast<uint32_t>(out.vertices.size());
+    out.vertices.push_back(packVertex(x0 * 2, y0 * 2, z0 * 2, face, texId));
+    out.vertices.push_back(packVertex(x1 * 2, y1 * 2, z1 * 2, face, texId));
+    out.vertices.push_back(packVertex(x2 * 2, y2 * 2, z2 * 2, face, texId));
+    out.vertices.push_back(packVertex(x3 * 2, y3 * 2, z3 * 2, face, texId));
+    out.indices.push_back(base + 0);
+    out.indices.push_back(base + 1);
+    out.indices.push_back(base + 2);
+    out.indices.push_back(base + 0);
+    out.indices.push_back(base + 2);
+    out.indices.push_back(base + 3);
+}
+
+// Like emitQuad, but inputs are already in half-block units (x2/y2/z2).
+static void emitHalfQuad(ChunkMeshData& out,
+                         int x0, int y0, int z0,
+                         int x1, int y1, int z1,
+                         int x2, int y2, int z2,
+                         int x3, int y3, int z3,
+                         int face, int texId)
+{
+    uint32_t base = static_cast<uint32_t>(out.vertices.size());
     out.vertices.push_back(packVertex(x0, y0, z0, face, texId));
     out.vertices.push_back(packVertex(x1, y1, z1, face, texId));
     out.vertices.push_back(packVertex(x2, y2, z2, face, texId));
@@ -129,6 +181,177 @@ static void emitQuad(ChunkMeshData& out,
     out.indices.push_back(base + 0);
     out.indices.push_back(base + 2);
     out.indices.push_back(base + 3);
+}
+
+ChunkMeshData ChunkMesher::buildVolume(const std::vector<BlockId>& blocks,
+                                        const std::vector<Block_Data>* blockData,
+                                        const BlockLib& lib,
+                                        const NeighborMasks& nb) {
+    // The regular greedy mesher works on 1³ blocks. Here each block is expanded
+    // logically to a 2×2×2 grid, but no expanded array is allocated. Six greedy
+    // face passes merge all coplanar subvoxel faces with the same block ID.
+    constexpr int SX = CS * 2;
+    constexpr int SY = CH * 2;
+    constexpr int SZ = CS * 2;
+    constexpr int MAX_MASK = SY * SX; // largest plane: Y × X/Z
+
+    struct SubCell {
+        int id = Air;
+        bool occupied = false;
+    };
+    auto bitFor = [](int x, int y, int z) -> uint8_t {
+        return static_cast<uint8_t>(1u << (x + 2 * z + 4 * y));
+    };
+    auto inside = [](int x, int y, int z) {
+        return x >= 0 && x < SX && y >= 0 && y < SY && z >= 0 && z < SZ;
+    };
+    auto sample = [&](int x, int y, int z) -> SubCell {
+        if (inside(x, y, z)) {
+            const int bx = x >> 1, by = y >> 1, bz = z >> 1;
+            const std::size_t i = static_cast<std::size_t>(by * CS * CS + bz * CS + bx);
+            const int id = blocks[i];
+            const uint8_t volume = volumeAt(blockData, i);
+            return {id, id != Air && (volume & bitFor(x & 1, y & 1, z & 1)) != 0};
+        }
+
+        // The face passes only sample one subcell across one horizontal chunk
+        // boundary. NeighborMasks now carry the neighbour's 8-bit volume mask.
+        if (y < 0 || y >= SY) return {};
+        const int by = y >> 1;
+        if (x == -1 && z >= 0 && z < SZ && !nb.nX.empty()) {
+            const uint8_t v = nb.nX[by * CS + (z >> 1)];
+            return {Air, (v & bitFor(1, y & 1, z & 1)) != 0};
+        }
+        if (x == SX && z >= 0 && z < SZ && !nb.pX.empty()) {
+            const uint8_t v = nb.pX[by * CS + (z >> 1)];
+            return {Air, (v & bitFor(0, y & 1, z & 1)) != 0};
+        }
+        if (z == -1 && x >= 0 && x < SX && !nb.nZ.empty()) {
+            const uint8_t v = nb.nZ[by * CS + (x >> 1)];
+            return {Air, (v & bitFor(x & 1, y & 1, 1)) != 0};
+        }
+        if (z == SZ && x >= 0 && x < SX && !nb.pZ.empty()) {
+            const uint8_t v = nb.pZ[by * CS + (x >> 1)];
+            return {Air, (v & bitFor(x & 1, y & 1, 0)) != 0};
+        }
+        return {};
+    };
+
+    ChunkMeshData out;
+    ChunkMeshData tOut;
+    auto dstFor = [&](int id) -> ChunkMeshData& {
+        return transparentBlock(lib, id) ? tOut : out;
+    };
+    auto faceVisible = [&](int id, const SubCell& neighbour) {
+        // Occupancy decides, NOT the block id: the empty subvoxels of a partial
+        // block are air. Testing neighbour.id == Air here culled every face that
+        // pointed into a block's own empty half — a slab lost its top and bottom
+        // face and the terrain kept only the chunk's outer shell.
+        if (!neighbour.occupied) return true;
+        // Transparent face against anything solid stays hidden (water-to-water).
+        if (transparentBlock(lib, id)) return false;
+        // An opaque face stays visible through an in-chunk transparent neighbour.
+        // At a chunk boundary its material is unknown (id reads as Air), so an
+        // occupied mask cell conservatively occludes it — same behaviour as the
+        // old NeighborMasks.
+        return transparentBlock(lib, neighbour.id);
+    };
+
+    std::array<uint8_t, MAX_MASK> mask{};
+    std::array<int, MAX_MASK> idMask{};
+    for (int axis = 0; axis < 3; ++axis) {
+        const int slices = axis == 0 ? SX : (axis == 1 ? SY : SZ);
+        const int maxU = axis == 0 ? SZ : SX;
+        const int maxV = axis == 1 ? SZ : SY;
+        for (int dir : {-1, 1}) {
+            const int face = axis == 0 ? (dir > 0 ? FACE_PX : FACE_NX)
+                           : axis == 1 ? (dir > 0 ? FACE_PY : FACE_NY)
+                                       : (dir > 0 ? FACE_PZ : FACE_NZ);
+            for (int slice = 0; slice < slices; ++slice) {
+                std::fill(mask.begin(), mask.end(), 0);
+                for (int v = 0; v < maxV; ++v) {
+                    for (int u = 0; u < maxU; ++u) {
+                        int x, y, z;
+                        if (axis == 0) { x = slice; y = v;     z = u; }
+                        if (axis == 1) { x = u;     y = slice; z = v; }
+                        if (axis == 2) { x = u;     y = v;     z = slice; }
+                        const SubCell source = sample(x, y, z);
+                        if (!source.occupied) continue;
+                        const SubCell neighbour = sample(
+                            x + (axis == 0 ? dir : 0),
+                            y + (axis == 1 ? dir : 0),
+                            z + (axis == 2 ? dir : 0));
+                        if (!faceVisible(source.id, neighbour)) continue;
+                        mask[v * maxU + u] = 1;
+                        idMask[v * maxU + u] = source.id;
+                    }
+                }
+
+                for (int v = 0; v < maxV; ++v) {
+                    for (int u = 0; u < maxU;) {
+                        if (!mask[v * maxU + u]) { ++u; continue; }
+                        const int id = idMask[v * maxU + u];
+                        int w = 1;
+                        while (u + w < maxU && mask[v * maxU + u + w] &&
+                               idMask[v * maxU + u + w] == id) ++w;
+                        int h = 1;
+                        bool rectangle = true;
+                        while (rectangle && v + h < maxV) {
+                            for (int du = 0; du < w; ++du) {
+                                if (!mask[(v + h) * maxU + u + du] ||
+                                    idMask[(v + h) * maxU + u + du] != id) {
+                                    rectangle = false;
+                                    break;
+                                }
+                            }
+                            if (rectangle) ++h;
+                        }
+
+                        ChunkMeshData& dst = dstFor(id);
+                        const int texId = safeTexId(lib, id, face);
+                        if (axis == 0 && dir > 0)
+                            emitHalfQuad(dst, slice + 1, v,     u,
+                                              slice + 1, v,     u + w,
+                                              slice + 1, v + h, u + w,
+                                              slice + 1, v + h, u, face, texId);
+                        else if (axis == 0)
+                            emitHalfQuad(dst, slice, v,     u + w,
+                                              slice, v,     u,
+                                              slice, v + h, u,
+                                              slice, v + h, u + w, face, texId);
+                        else if (axis == 1 && dir > 0)
+                            emitHalfQuad(dst, u,     slice + 1, v,
+                                              u + w, slice + 1, v,
+                                              u + w, slice + 1, v + h,
+                                              u,     slice + 1, v + h, face, texId);
+                        else if (axis == 1)
+                            emitHalfQuad(dst, u,     slice, v + h,
+                                              u + w, slice, v + h,
+                                              u + w, slice, v,
+                                              u,     slice, v, face, texId);
+                        else if (dir > 0)
+                            emitHalfQuad(dst, u + w, v,     slice + 1,
+                                              u,     v,     slice + 1,
+                                              u,     v + h, slice + 1,
+                                              u + w, v + h, slice + 1, face, texId);
+                        else
+                            emitHalfQuad(dst, u,     v,     slice,
+                                              u + w, v,     slice,
+                                              u + w, v + h, slice,
+                                              u,     v + h, slice, face, texId);
+
+                        for (int dv = 0; dv < h; ++dv)
+                            for (int du = 0; du < w; ++du)
+                                mask[(v + dv) * maxU + u + du] = 0;
+                        u += w;
+                    }
+                }
+            }
+        }
+    }
+    out.verticesT = std::move(tOut.vertices);
+    out.indicesT = std::move(tOut.indices);
+    return out;
 }
 
 ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
@@ -697,14 +920,14 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
 
     // Enge Y-Bounds wie in build() (per-Slot-Frustum-Culling im Region-Pfad).
     if (!out.vertices.empty()) {
-        int mn = CH, mx = 0;
+        int mn = CH * 2, mx = 0;
         for (uint32_t v : out.vertices) {
-            int y = static_cast<int>((v >> 18) & 0x1FF);
+            int y = static_cast<int>((v >> 17) & 0x1FF);
             if (y < mn) mn = y;
             if (y > mx) mx = y;
         }
-        out.minY = mn;
-        out.maxY = mx;
+        out.minY = mn / 2;
+        out.maxY = (mx + 1) / 2;
     }
     return out;
 }
@@ -829,14 +1052,14 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
     }
 
     if (!out.vertices.empty()) {
-        int mn = CH, mx = 0;
+        int mn = CH * 2, mx = 0;
         for (uint32_t v : out.vertices) {
-            int y = static_cast<int>((v >> 18) & 0x1FF);
+            int y = static_cast<int>((v >> 17) & 0x1FF);
             if (y < mn) mn = y;
             if (y > mx) mx = y;
         }
-        out.minY = mn;
-        out.maxY = mx;
+        out.minY = mn / 2;
+        out.maxY = (mx + 1) / 2;
     }
     return out;
 }
@@ -1055,14 +1278,14 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
 
     // Enge Y-Bounds wie in build() (per-Slot-Frustum-Culling im Region-Pfad).
     if (!out.vertices.empty()) {
-        int mn = CH, mx = 0;
+        int mn = CH * 2, mx = 0;
         for (uint32_t v : out.vertices) {
-            int y = static_cast<int>((v >> 18) & 0x1FF);
+            int y = static_cast<int>((v >> 17) & 0x1FF);
             if (y < mn) mn = y;
             if (y > mx) mx = y;
         }
-        out.minY = mn;
-        out.maxY = mx;
+        out.minY = mn / 2;
+        out.maxY = (mx + 1) / 2;
     }
     return out;
 }
@@ -1153,7 +1376,8 @@ ChunkMeshData ChunkMesher::buildPoints(const std::vector<BlockId>& blocks,
                     !isSolidWorld(blocks, nb, x, y+1, z) || !isSolidWorld(blocks, nb, x, y-1, z) ||
                     !isSolidWorld(blocks, nb, x, y, z+1) || !isSolidWorld(blocks, nb, x, y, z-1);
                 if (!surface) continue;
-                out.vertices.push_back(packVertex(x, y, z, FACE_PY, safeTexId(lib, id, FACE_PY)));
+                out.vertices.push_back(packVertex(x * 2, y * 2, z * 2,
+                                                  FACE_PY, safeTexId(lib, id, FACE_PY)));
             }
     return out;
 }

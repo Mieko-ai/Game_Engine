@@ -16,7 +16,19 @@ public:
     static ChunkMeshData build(const std::vector<BlockId>& blocks,
                                const BlockLib& lib,
                                int lod,
-                               const NeighborMasks& nb);
+                               const NeighborMasks& nb,
+                               const std::vector<Block_Data>* blockData = nullptr);
+
+    // Höchstes LOD, in dem Sub-Block-Formen (blockVolume) noch gemesht werden;
+    // darüber zählt ein Teilblock als Vollblock. VOR dem ersten Chunk-Request
+    // setzen (setUpWorld) — die Worker lesen den Wert danach nur noch.
+    // Warum überhaupt begrenzen: buildVolume arbeitet auf einem 2×2×2-Untergitter,
+    // also dem 8-fachen Sample-Volumen von buildGreedy, UND ein Halbblock legt die
+    // Flächen über/unter sich frei, die sonst weggecullt würden — das kostet
+    // Meshing-Zeit und Mesh-Größe (GPU-Upload/Buffer-Growth). Ab ein paar Chunks
+    // Entfernung ist ein halber Block kleiner als ein Pixel.
+    static void setVolumeMaxLod(int lod) { volumeMaxLod_ = lod; }
+    static int  volumeMaxLod() { return volumeMaxLod_; }
 
     // Fernband (Phase 2): Mesh direkt aus der Spaltenfunktion — ohne blocks-Array.
     // Zellsemantik spiegelt buildMerged (N×N-Zellen in X/Z mit EXAKTER Deckhöhe,
@@ -70,6 +82,13 @@ private:
                                      bool skipBuriedSlices,
                                      const NeighborMasks& nb);
 
+    // Greedy mesher on a 2×2×2 subvoxel grid. It is selected only when at least
+    // one non-air block has a volume mask other than 0xFF.
+    static ChunkMeshData buildVolume(const std::vector<BlockId>& blocks,
+                                     const std::vector<Block_Data>* blockData,
+                                     const BlockLib& lib,
+                                     const NeighborMasks& nb);
+
     static ChunkMeshData buildMerged(const std::vector<BlockId>& blocks,
                                      const BlockLib& lib,
                                      int mergeN);
@@ -90,4 +109,6 @@ private:
                              int x, int y, int z);
 
     static bool isSolid(int blockId) { return blockId != 0; }
+
+    static inline int volumeMaxLod_ = 1;
 };

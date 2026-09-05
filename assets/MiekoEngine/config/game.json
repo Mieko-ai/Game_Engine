@@ -1,20 +1,26 @@
 {
   "renderDistanceChunks": 448,
-  "fullVoxelRadiusChunks": 64,
-  "lodBands": [10, 20, 32, 44, 58],
+  "fullVoxelRadiusChunks": 90,
+  "lodBands": [14, 28, 45, 62, 82],
   "densityLattice": 4,
   "preloadRadiusChunks": 32,
 
   "streamBudgetPerTick": 160,
   "gpuUploadBudgetMB": 8,
+  "gpuUploadBudgetMs": 2.0,
   "chunkTextureLodBias": 0.5,
+  "textureFadePct": 0.55,
 
   "fogStartChunks": 130,
   "fogEndChunks": 430,
-  "fogHazeStartChunks": 30,
-  "fogHazeEndChunks": 130,
-  "fogHazeMax": 0.55,
+  "fogHazeStartChunks": 65,
+  "fogHazeEndChunks": 150,
+  "fogHazeMax": 0.6,
   "lodFadeSeconds": 0.35,
+  "chunkAppearFadeSeconds": 0.5,
+  "blockVolumeMaxLod": 1,
+  "renderDistanceDrawPct": 0.95,
+  "farChunkBandChunks": 60,
   "farMorphBandChunks": 8,
 
   "layers": [
