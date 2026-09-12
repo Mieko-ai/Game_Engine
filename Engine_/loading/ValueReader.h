@@ -7,7 +7,7 @@
 
 #include "core/StyleParser.h"
 #include <resources/EcsComponents.h>
-#include "ShaderLibary/ShaderLibary.h"
+#include "resources/ShaderLibary/ShaderLibary.h"
 
 
 // ─────────────────────────────────────────────────────────────────────────────

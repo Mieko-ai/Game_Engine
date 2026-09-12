@@ -8,7 +8,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
-#include "../../Engine/src/Ecs/EntityManager.h"
+#include "ecs/EntityId.h"
 #include "glm/fwd.hpp"
 
 #include "MeshLibary/MeshLibrary.h"

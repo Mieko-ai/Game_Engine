@@ -1,8 +1,16 @@
-#include "resources/JsonEntityLoader.h"
-#include "resources/Parsers.h"
-#include "core/JsonParser.h"
-#include "resources/ComponentRegistry.h"
+#include "loading/AssetLoader.h"
 
+#include <stdexcept>
+
+#include "core/JsonParser.h"
+#include "loading/ComponentRegistry.h"
+#include "loading/ValueParsers.h"
+
+// ---------------------------------------------------------------------------
+//  JSON-Flattening: aus dem verschachtelten JSON-Baum wird eine flache
+//  Key-Wert-Map ("rigidbody.mass" -> 2.0). Alles, was die Registry und die
+//  Parser danach lesen, kommt aus dieser Map.
+// ---------------------------------------------------------------------------
 
 namespace {
 
@@ -168,15 +176,38 @@ void flattenEntityJson(const json::NodePtr& root, StyleMap& out, const std::stri
 } // anonymous namespace
 
 
-StyleMap JsonEntityLoader::jsonToStyleMap(const std::string& filePath) const {
-    json::NodePtr root = json::parseFile(filePath);
+// ---------------------------------------------------------------------------
+//  AssetLoader
+// ---------------------------------------------------------------------------
+
+StyleMap AssetLoader::entityJsonToStyleMap(const std::string& jsonFilePath) const {
+    json::NodePtr root = json::parseFile(jsonFilePath);
     StyleMap result;
-    flattenEntityJson(root, result, filePath);
+    flattenEntityJson(root, result, jsonFilePath);
     return result;
 }
 
-EntityResources JsonEntityLoader::load(const std::string& jsonFilePath) const {
+EntityResources AssetLoader::loadEntity(const std::string& jsonFilePath) const {
     // Ab hier ist das Format egal: die ComponentRegistry entscheidet anhand der
     // registrierten Bindings, welche Components aus der flachen Map entstehen.
-    return ComponentRegistry::parse(jsonToStyleMap(jsonFilePath));
+    return ComponentRegistry::parse(entityJsonToStyleMap(jsonFilePath));
+}
+
+SceneResources AssetLoader::loadScene(const std::string& filePath) const {
+    StyleMap styleMap = loadStyleFile(filePath);
+
+    SceneParser         sceneParser{StyleValueReader{styleMap}};
+    SceneEntitiesParser entitiesParser{styleMap};
+
+    SceneResources result;
+    result.sceneName = sceneParser.parseSceneName();
+    result.gravity   = sceneParser.parseGravity();
+    result.entities  = entitiesParser.parse();
+    return result;
+}
+
+StyleMap AssetLoader::loadStyleFile(const std::string& filePath) const {
+    if (filePath.empty())
+        throw std::runtime_error("AssetLoader: Leerer Dateipfad uebergeben.");
+    return StyleParser::parseFile(filePath);
 }

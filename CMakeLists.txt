@@ -129,13 +129,14 @@ add_library(GameEngine
         Engine_/core/GameLoop.cpp
         Engine_/core/Engine_Game.cpp
 
-        # ECS / Loading
-        Engine_/loading/CreateEntity.cpp
-        Engine_/loading/EntityLoader.cpp
-        #    Engine/src/Ecs/EcsDatenbank.cpp
-        #    Engine/src/Ecs/EntityManager.cpp
-        #    Engine/src/Ecs/HealthSparseSet.cpp
-        #    Engine/src/Behavior/BehaviorSystem.cpp
+        # Loading (Reihenfolge = Ladekette, siehe Engine_/loading/README.md)
+        Engine_/loading/CreateEntity.cpp      # Einstieg fuer Spielcode
+        Engine_/loading/EntityLoader.cpp      # Thread-Bruecke prepare/commit
+        Engine_/loading/AssetLoader.cpp       # Datei -> Ladeergebnis
+        Engine_/loading/ComponentRegistry.cpp # JSON-Key <-> Component
+        Engine_/loading/ComponentBindings.cpp # hier neue Components eintragen
+        Engine_/loading/ValueParsers.cpp
+        Engine_/loading/ValueReader.cpp
 
         # Render
         Engine_/render/Shader.cpp
@@ -147,12 +148,6 @@ add_library(GameEngine
         Engine_/resources/MeshLibary/MeshLibrary.cpp
         Engine_/resources/ShaderLibary/ShaderLibary.cpp
         Engine_/resources/TexturLibary/TextureManager.cpp
-        Engine_/resources/ResourceLoader.cpp
-        Engine_/resources/JsonEntityLoader.cpp
-        Engine_/resources/Utility.cpp
-        Engine_/resources/Parsers.cpp
-        Engine_/resources/ComponentRegistry.cpp
-        Engine_/resources/ComponentBindings.cpp
 
         # Audio
         Engine_/resources/Audio/audio.cpp

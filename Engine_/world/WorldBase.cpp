@@ -15,7 +15,7 @@
 #include "ecs/ecs_collisionSystem.h"
 #include "ecs/ecs_solid_collision.h"
 #include "render/GpuUploader.h"
-#include "resources/ComponentBindings.h"
+#include "loading/ComponentBindings.h"
 
 
 WorldBase::WorldBase(Window &window) : window(window), inputManager(window){

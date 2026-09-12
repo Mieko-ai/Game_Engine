@@ -1,8 +1,8 @@
 #pragma once
-#include "resources/ResourceData.h"
-#include "resources/Utility.h"
-#include "TexturLibary/TextureManager.h"
-#include "MeshLibary/MeshLibrary.h"
+#include "loading/ResourceData.h"
+#include "loading/ValueReader.h"
+#include "resources/TexturLibary/TextureManager.h"
+#include "resources/MeshLibary/MeshLibrary.h"
 #include "loading/LoadTypes.h" // ParsedCollider
 
 // ─────────────────────────────────────────────────────────────────────────────

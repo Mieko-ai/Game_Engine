@@ -1,9 +1,9 @@
-#include "resources/ComponentBindings.h"
+#include "loading/ComponentBindings.h"
 
-#include "resources/ComponentRegistry.h"
-#include "resources/Parsers.h"
+#include "loading/ComponentRegistry.h"
+#include "loading/ValueParsers.h"
 #include "resources/EcsComponents.h"
-#include "TexturLibary/TextureManager.h"
+#include "resources/TexturLibary/TextureManager.h"
 #include "loading/LoadTypes.h"   // ParsedCollider, addColliderTypeTags
 
 // ─────────────────────────────────────────────────────────────────────────────

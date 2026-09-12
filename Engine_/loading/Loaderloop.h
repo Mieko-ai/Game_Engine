@@ -7,8 +7,8 @@
 #include "core/ThreadSafeQueue.h"
 #include "loading/LoadTypes.h"
 #include "loading/EntityLoader.h"
-#include "resources/ResourceData.h"
-#include "resources/ResourceLoader.h"
+#include "loading/ResourceData.h"
+#include "loading/AssetLoader.h"
 #include "world/ChunkMesher.h"
 #include "world/BlockLib.h"
 #include "world/TerrainSource.h"
@@ -170,8 +170,8 @@ private:
                 EntityLoader entity_loader;
 
                 if (req.szene_File != "empty") {
-                    ResourceLoader loader;
-                    SceneResources scene = loader.loadSzenen(req.szene_File);
+                    AssetLoader loader;
+                    SceneResources scene = loader.loadScene(req.szene_File);
 
                     for (const auto& entityDesc : scene.entities) {
                         LoadRequest entityReq;

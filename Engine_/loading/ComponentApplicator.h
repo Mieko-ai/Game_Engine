@@ -24,7 +24,7 @@ using ComponentApplicator = std::function<void(flecs::entity)>;
 //  EntityResources  –  Ergebnis eines Ladevorgangs
 //  Kein Component-Katalog mehr, sondern eine Liste fertiger Applikatoren.
 //  Ein neues Component braucht hier deshalb KEINE Änderung; es wird nur in
-//  ComponentBindings registriert (siehe resources/ComponentRegistry.h).
+//  ComponentBindings registriert (siehe loading/ComponentRegistry.h).
 // ─────────────────────────────────────────────────────────────────────────────
 struct EntityResources {
     std::vector<ComponentApplicator> components;

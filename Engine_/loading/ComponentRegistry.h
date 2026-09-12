@@ -14,7 +14,7 @@
 
 #include "core/StyleParser.h"          // StyleMap
 #include "loading/ComponentApplicator.h"
-#include "resources/Utility.h"         // StyleValueReader
+#include "loading/ValueReader.h"         // StyleValueReader
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ComponentRegistry  –  JSON-Key ⇄ flecs-Component

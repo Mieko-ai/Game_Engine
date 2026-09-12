@@ -1,4 +1,4 @@
-#include "resources/ComponentRegistry.h"
+#include "loading/ComponentRegistry.h"
 
 #include <stdexcept>
 

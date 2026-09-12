@@ -1,6 +1,6 @@
-#include "resources/Parsers.h"
-#include "TexturLibary/TextureManager.h"
-#include "ShaderLibary/ShaderLibary.h"
+#include "loading/ValueParsers.h"
+#include "resources/TexturLibary/TextureManager.h"
+#include "resources/ShaderLibary/ShaderLibary.h"
 #include "magic_enum.hpp"
 #include <algorithm>
 #include <iostream>
