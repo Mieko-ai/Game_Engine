@@ -300,6 +300,12 @@ void InputManager::pollGamepad(GLFWwindow *nativeWindow) {
     disconnectedFrames = 0;
     gamepadConnected = true;
 
+    if (!wasConnected) {
+        const char* padName = glfwGetGamepadName(GLFW_JOYSTICK_1);
+        std::cout << "[input] Gamepad verbunden: " << (padName ? padName : "unbekannt")
+                  << " — rechter Stick steuert die Blickrichtung mit\n";
+    }
+
     GLFWgamepadstate state{};
     if (!glfwGetGamepadState(GLFW_JOYSTICK_1, &state)) {
         gamepadConnected = false;

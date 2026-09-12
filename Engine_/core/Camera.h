@@ -27,6 +27,12 @@ const float SPEED = 10.f;
 const float SENSITIVITY = 0.1f;
 const float ZOOM = 45.0f;
 
+// Rechter Gamepad-Stick: Werte unterhalb der Deadzone gelten als Ruhelage.
+// Stick-Drift liegt typisch bei 0.05–0.15; darüber hilft nur Kalibrieren
+// im Treiber, die Maus bleibt aber in jedem Fall benutzbar.
+const float LOOK_DEADZONE    = 0.2f;
+const float LOOK_SENSITIVITY = 100.0f; // Grad pro Sekunde bei vollem Ausschlag
+
 
 // An abstract camera class that processes input and calculates the corresponding Euler Angles, Vectors and Matrices for use in OpenGL
 class Camera {
@@ -215,23 +221,29 @@ private:
             Position -= WorldUp * MovementSpeed * delta_time;
         }
 
-        // Rechter Gamepad-Stick für Kamera-Drehung
-        if (input_manager.hasGamepad()) {
-            float rightStickX = input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_X);
-            float rightStickY = input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_Y);
+        // ── Blickrichtung ────────────────────────────────────────────────────
+        // Maus IMMER auswerten. Sie lag früher im else-Zweig der Gamepad-Abfrage
+        // und war damit komplett tot, sobald GLFW irgendein Gamepad meldete.
+        glm::vec2 mouseDelta = input_manager.getMouseDelta();
+        if (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f) {
+            ProcessMouseMovement(mouseDelta.x, -mouseDelta.y);
+        }
 
-            const float stickDeadzone = 0.15f;
-            if (abs(rightStickX) > stickDeadzone || abs(rightStickY) > stickDeadzone) {
-                float lookSensitivity = 100.0f;
-                ProcessMouseMovement(
-                    rightStickX * lookSensitivity * delta_time,
-                    -rightStickY * lookSensitivity * delta_time
-                );
-            }
-        } else {
-            glm::vec2 mouseDelta = input_manager.getMouseDelta();
-            if (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f) {
-                ProcessMouseMovement(mouseDelta.x, -mouseDelta.y);
+        // Rechter Gamepad-Stick zusätzlich — radiale Deadzone wie beim linken
+        // Stick. Die frühere Prüfung (|x| > dz ODER |y| > dz) liess die jeweils
+        // andere Achse ungefiltert durch: schon leichter Ruhe-Drift auf Y zog
+        // den Blick dauerhaft nach oben.
+        if (input_manager.hasGamepad()) {
+            glm::vec2 look(input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_X),
+                           input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_Y));
+            const float length = glm::length(look);
+            if (length > LOOK_DEADZONE) {
+                // [deadzone..1] → [0..1], sonst springt der Blick an der Grenze
+                const float remapped =
+                    glm::clamp((length - LOOK_DEADZONE) / (1.0f - LOOK_DEADZONE), 0.0f, 1.0f);
+                look = (look / length) * remapped;
+                ProcessMouseMovement(look.x * LOOK_SENSITIVITY * delta_time,
+                                     -look.y * LOOK_SENSITIVITY * delta_time);
             }
         }
     }
