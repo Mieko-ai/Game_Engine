@@ -15,6 +15,7 @@
 #include "ecs/ecs_collisionSystem.h"
 #include "ecs/ecs_solid_collision.h"
 #include "render/GpuUploader.h"
+#include "resources/ComponentBindings.h"
 
 
 WorldBase::WorldBase(Window &window) : window(window), inputManager(window){
@@ -28,6 +29,10 @@ void WorldBase::startUpdateLoop() {
 
 
 void WorldBase::setUpWorld() {
+    // JSON-Key -> Component. Muss vor dem ersten Ladevorgang stehen: ab dann
+    // lesen die Lade-Worker die Binding-Liste (siehe ComponentRegistry.h).
+    ComponentBindings::registerAll(world);
+
     camera = Camera(glm::vec3(0, 0, 20));
 
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);

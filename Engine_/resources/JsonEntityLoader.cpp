@@ -1,6 +1,7 @@
 #include "resources/JsonEntityLoader.h"
 #include "resources/Parsers.h"
 #include "core/JsonParser.h"
+#include "resources/ComponentRegistry.h"
 
 
 namespace {
@@ -175,27 +176,7 @@ StyleMap JsonEntityLoader::jsonToStyleMap(const std::string& filePath) const {
 }
 
 EntityResources JsonEntityLoader::load(const std::string& jsonFilePath) const {
-    StyleMap styleMap = jsonToStyleMap(jsonFilePath);
-
-    StyleResourceParser styleParser;
-    StylesheetResourses styleRes = styleParser.parse(styleMap);
-
-    EntityResources res;
-    res.mesh_handle                = styleRes.mesh_handle;
-    res.shaderID                   = styleRes.shaderID;
-    res.color                      = styleRes.color;
-    if (styleRes.group && !styleRes.group->empty())  res.group = styleRes.group;
-    if (styleRes.name  && !styleRes.name->empty())   res.name  = styleRes.name;
-    res.scale                      = styleRes.scale;
-    res.visible                    = styleRes.visible;
-    res.useTexture                 = styleRes.useTexture;
-    res.texture_handle             = styleRes.texture_handle;
-    res.multi_texture_component    = styleRes.multi_texture;
-    res.animationSet               = styleRes.animationSet;
-    res.animationSoundPaths        = styleRes.animationSoundPaths;
-    res.behavior                   = styleRes.behavior;
-    res.health                     = styleRes.health;
-    res.rigidbody                  = styleRes.rigidbody;
-    res.colliders                  = styleRes.colliders;
-    return res;
+    // Ab hier ist das Format egal: die ComponentRegistry entscheidet anhand der
+    // registrierten Bindings, welche Components aus der flachen Map entstehen.
+    return ComponentRegistry::parse(jsonToStyleMap(jsonFilePath));
 }

@@ -151,6 +151,8 @@ add_library(GameEngine
         Engine_/resources/JsonEntityLoader.cpp
         Engine_/resources/Utility.cpp
         Engine_/resources/Parsers.cpp
+        Engine_/resources/ComponentRegistry.cpp
+        Engine_/resources/ComponentBindings.cpp
 
         # Audio
         Engine_/resources/Audio/audio.cpp

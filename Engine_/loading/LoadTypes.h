@@ -13,6 +13,7 @@
 #include "world/ChunkMeshData.h"
 #include "world/Chunk.h" // BlockId
 #include "world/EditStore.h" // BlockEdit
+#include "loading/ComponentApplicator.h" // EntityResources
 
 // Ein geparster Collider (aus der JSON). Geometrie + Layer/Mask + Typ-Liste.
 // Beim Anlegen wird daraus ein `Collider`-Component plus je Typ ein
@@ -39,98 +40,11 @@ inline void addColliderTypeTags(flecs::entity e, const std::vector<CollTypeTag>&
     }
 }
 
-// Unified entity resource – loaded from a single JSON asset file.
-// Einzige Quelle: eine JSON-Datei (kein Style-/Option-Sheet-Split mehr).
-struct EntityResources {
-    // Render
-    std::optional<MeshHandle>              mesh_handle;
-    std::optional<ShaderType>              shaderID;
-    glm::vec4                              color         = glm::vec4(1.0f);
-    std::optional<std::string>             group;
-    std::optional<std::string>             name;
-    glm::vec3                              scale         = glm::vec3(1.0f);
-    bool                                   visible       = false;
-    bool                                   useTexture    = false;
-    std::optional<TextureHandle>           texture_handle;
-    std::optional<ecs::MultiTextureComponent> multi_texture_component;
-
-    // Animation
-    std::optional<ecs::AnimationSet>       animationSet;
-    std::unordered_map<std::string, std::string> animationSoundPaths;
-
-    // Behavior
-    std::optional<ecs::BehaviorComponent>  behavior;
-
-    // Physics
-    std::optional<ecs::Rigidbody>          rigidbody;
-    std::vector<ParsedCollider>            colliders;
-
-    // Stats
-    std::optional<float>                   health;
-
-    // Writes all components onto a flecs entity.
-    // Animation sounds are NOT loaded here – handle in commitToWorld (needs audio system).
-    void applyToWorld(flecs::entity entity) const {
-        if (!entity.has<ecs::Transformation>())
-            entity.set<ecs::Transformation>(ecs::Transformation{});
-        entity.get_mut<ecs::Transformation>().scale *= scale;
-
-        if (shaderID.has_value())
-            entity.set<ecs::ShaderId>({*shaderID});
-        entity.set<ecs::Color>({color});
-        if (mesh_handle.has_value())
-            entity.set<MeshHandle>(*mesh_handle);
-
-        if (group.has_value())
-            entity.set<ecs::Group>({*group});
-        if (name.has_value())
-            entity.set<ecs::NameTag>({*name});
-
-        if (animationSet.has_value())
-            entity.set<ecs::AnimationSet>(*animationSet);
-
-        if (behavior.has_value())
-            entity.set<ecs::BehaviorComponent>(*behavior);
-
-        if (rigidbody.has_value())
-            entity.set<ecs::Rigidbody>(*rigidbody);
-
-        // Erster Collider liegt direkt am Entity, jeder weitere als Child-Entity
-        // (eigener Collider + Typ-Pairs, keine eigene Transformation — Weltposition
-        // kommt vom Parent, Collider.offset positioniert lokal).
-        for (size_t i = 0; i < colliders.size(); ++i) {
-            const ParsedCollider& pc = colliders[i];
-            Collider col{pc.size, pc.offset, pc.layer, pc.mask};
-            if (i == 0) {
-                entity.set<Collider>(col);
-                addColliderTypeTags(entity, pc.types);
-            } else {
-                flecs::entity child = entity.world().entity().child_of(entity);
-                child.set<Collider>(col);
-                addColliderTypeTags(child, pc.types);
-            }
-        }
-
-        if (useTexture && multi_texture_component.has_value() && multi_texture_component->count > 0) {
-            ecs::MultiTextureComponent resolved = *multi_texture_component;
-            for (int i = 0; i < resolved.count; i++)
-                resolved.baseLayers[i] = TextureManager::getBaseLayerFromHandle(resolved.handles[i]);
-            entity.set<ecs::MultiTextureComponent>(resolved);
-            entity.set<ecs::UseTexture>({true});
-        } else if (useTexture && texture_handle.has_value()) {
-            ecs::TextureComponent texComp{};
-            texComp.handle          = *texture_handle;
-            texComp.baseLayer       = TextureManager::getBaseLayerFromHandle(*texture_handle);
-            texComp.layerFromBase   = 0;
-            texComp.frameCountTotal = 0;
-            entity.set<ecs::TextureComponent>(texComp);
-            entity.set<ecs::UseTexture>({true});
-        }
-
-        if (health.has_value())
-            entity.set<ecs::Health>({*health});
-    }
-};
+// EntityResources (das Ergebnis eines Ladevorgangs) lebt in
+// loading/ComponentApplicator.h: es ist keine feste Component-Liste mehr,
+// sondern eine Folge von Applikatoren, die ComponentRegistry aus der JSON
+// baut. Neue Components kommen deshalb nach resources/ComponentBindings.cpp,
+// nicht hierher.
 
 struct ChunkLoadRequest {
     int chunkX    = 0;

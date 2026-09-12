@@ -8,51 +8,6 @@
 #include <stdexcept>
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  TransformParser
-// ─────────────────────────────────────────────────────────────────────────────
-
-TransformParser::TransformParser(StyleValueReader reader)
-    : m_reader(std::move(reader)) {}
-
-glm::vec3 TransformParser::parseScale() const {
-    glm::vec3 scale(1.0f);
-    if (auto uniform = m_reader.readNumeric("scale"))   scale = glm::vec3(*uniform);
-    if (auto x = m_reader.readNumeric("scale.x")) scale.x = *x;
-    if (auto y = m_reader.readNumeric("scale.y")) scale.y = *y;
-    if (auto z = m_reader.readNumeric("scale.z")) scale.z = *z;
-    return scale;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  PhysicsResourceParser
-// ─────────────────────────────────────────────────────────────────────────────
-
-PhysicsResourceParser::PhysicsResourceParser(StyleValueReader reader)
-    : m_reader(std::move(reader)) {}
-
-std::optional<ecs::Rigidbody> PhysicsResourceParser::parse() const {
-    const bool hasAny = m_reader.exists("rigidbody.static") ||
-                        m_reader.exists("rigidbody.mass") ||
-                        m_reader.exists("rigidbody.useGravity") ||
-                        m_reader.exists("rigidbody.linearDamping");
-    if (!hasAny) return std::nullopt;
-
-    ecs::Rigidbody res;
-    const bool isStatic = m_reader.readBool("rigidbody.static").value_or(false);
-    if (auto v = m_reader.readNumeric("rigidbody.mass"))          res.mass          = *v;
-    if (auto v = m_reader.readBool   ("rigidbody.useGravity"))    res.useGravity    = *v;
-    if (auto v = m_reader.readNumeric("rigidbody.linearDamping")) res.linearDamping = *v;
-
-    if (isStatic) {
-        res.setMass(0.0f);        // invMass = 0 ⇒ unbeweglich
-        res.useGravity = false;
-    } else {
-        res.setMass(res.mass);    // invMass aus mass ableiten (sonst 0 = fälschlich statisch)
-    }
-    return res;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 //  CollisionResourceParser
 // ─────────────────────────────────────────────────────────────────────────────
 
