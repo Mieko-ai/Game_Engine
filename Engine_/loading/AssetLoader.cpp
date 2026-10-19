@@ -1,6 +1,7 @@
 #include "loading/AssetLoader.h"
 
 #include <stdexcept>
+#include <filesystem>
 
 #include "core/JsonParser.h"
 #include "loading/ComponentRegistry.h"
@@ -73,6 +74,39 @@ void flattenAnimationJson(const json::NodePtr& root, StyleMap& out) {
             }
         }
     }
+
+    // Skeletal clips werden im glTF selbst gespeichert. Dieses Sheet waehlt
+    // den Clip aus und enthaelt nur Playback-Einstellungen.
+    auto skeletalClipsIt = root->obj.find("skeletal_clips");
+    if (skeletalClipsIt != root->obj.end() &&
+        skeletalClipsIt->second &&
+        skeletalClipsIt->second->kind == json::Node::Kind::Object) {
+        std::string selectedClip;
+        if (defIt != root->obj.end() && defIt->second &&
+            defIt->second->kind == json::Node::Kind::Str) {
+            selectedClip = defIt->second->s;
+        } else if (!skeletalClipsIt->second->obj.empty()) {
+            selectedClip = skeletalClipsIt->second->obj.begin()->first;
+        }
+
+        const auto selectedIt = skeletalClipsIt->second->obj.find(selectedClip);
+        if (selectedIt != skeletalClipsIt->second->obj.end() && selectedIt->second &&
+            selectedIt->second->kind == json::Node::Kind::Object) {
+            const auto& fields = selectedIt->second->obj;
+            const auto clipIt = fields.find("clip");
+            if (clipIt != fields.end() && clipIt->second &&
+                clipIt->second->kind == json::Node::Kind::Str)
+                out["skeletalAnimation.clip"] = clipIt->second->s;
+
+            const auto speedIt = fields.find("speed");
+            if (speedIt != fields.end())
+                insertPrimitive(out, "skeletalAnimation.speed", speedIt->second);
+
+            const auto loopIt = fields.find("loop");
+            if (loopIt != fields.end())
+                insertPrimitive(out, "skeletalAnimation.loop", loopIt->second);
+        }
+    }
 }
 
 void flattenEntityJson(const json::NodePtr& root, StyleMap& out, const std::string& basePath) {
@@ -80,6 +114,16 @@ void flattenEntityJson(const json::NodePtr& root, StyleMap& out, const std::stri
 
     for (auto& [key, val] : root->obj) {
         if (!val) continue;
+
+        if (key == "model" && val->kind == json::Node::Kind::Str) {
+            std::filesystem::path modelPath(val->s);
+            const bool assetRooted = val->s.rfind("assets/", 0) == 0 ||
+                                     val->s.rfind("assets\\", 0) == 0;
+            if (modelPath.is_relative() && !assetRooted)
+                modelPath = std::filesystem::path(basePath).parent_path() / modelPath;
+            out["model"] = modelPath.lexically_normal().string();
+            continue;
+        }
 
         if (key == "transform" && val->kind == json::Node::Kind::Object) {
             for (auto& [tk, tv] : val->obj) {

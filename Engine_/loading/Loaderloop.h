@@ -1,4 +1,7 @@
 #pragma once
+#include <algorithm>
+#include <cstdlib>
+#include <limits>
 #include <vector>
 #include <atomic>
 #include <thread>
@@ -61,6 +64,14 @@ public:
         return pendingRequestCount_.load(std::memory_order_relaxed) < maxRequestsInFlight_ / 2;
     }
 
+    // Aktuelles Streaming-Zentrum für die dynamische Auswahl wartender Nahband-
+    // Jobs. Bei Richtungswechseln arbeiten Worker dadurch zuerst an Chunks, die
+    // jetzt nahe der Kamera liegen, statt eine alte FIFO-Warteschlange abzuarbeiten.
+    static void setChunkPriorityCenter(int chunkX, int chunkZ) {
+        chunkPriorityCenterX_.store(chunkX, std::memory_order_relaxed);
+        chunkPriorityCenterZ_.store(chunkZ, std::memory_order_relaxed);
+    }
+
     static void take_ready_cpu(std::vector<LoadResult>& out) {
         readyCpuQueue_.drain_into(out);
     }
@@ -97,7 +108,18 @@ private:
             // keine neuen Stream-Requests), verhungerten die Worker sonst und
             // waitUntilDone() hing endlos (weißer Screen beim Start). 1 ms
             // Idle-Schlaf ist für Bulk-Meshing-Latenz irrelevant.
-            if (!highPriorityQueue_.try_pop(req)) {
+            const int priorityCenterX = chunkPriorityCenterX_.load(std::memory_order_relaxed);
+            const int priorityCenterZ = chunkPriorityCenterZ_.load(std::memory_order_relaxed);
+            auto distanceToPriorityCenter = [priorityCenterX, priorityCenterZ](const LoadRequest& item) {
+                if (!item.chunkRequest.has_value()) return std::numeric_limits<long long>::max();
+                const ChunkLoadRequest& chunk = *item.chunkRequest;
+                const long long dx = std::llabs(static_cast<long long>(chunk.chunkX) - priorityCenterX);
+                const long long dz = std::llabs(static_cast<long long>(chunk.chunkZ) - priorityCenterZ);
+                return std::max(dx, dz);
+            };
+            if (!highPriorityQueue_.try_pop_best(req, [&](const LoadRequest& a, const LoadRequest& b) {
+                    return distanceToPriorityCenter(a) < distanceToPriorityCenter(b);
+                })) {
                 if (!requestQueue_.try_pop(req)) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                     continue;
@@ -196,6 +218,8 @@ private:
     static inline std::atomic_bool cancel_ = false;
     static inline std::size_t maxRequestsInFlight_ = 512;
     static inline std::atomic<std::size_t> pendingRequestCount_ = 0;
+    static inline std::atomic<int> chunkPriorityCenterX_ = 0;
+    static inline std::atomic<int> chunkPriorityCenterZ_ = 0;
     static inline std::vector<std::thread> workers_;
     static inline ThreadSafeQueue<LoadRequest> highPriorityQueue_;
     static inline ThreadSafeQueue<LoadRequest> requestQueue_;

@@ -141,9 +141,8 @@ public:
     static void processUploads(size_t maxBytes, int camCX, int camCZ);
 
     // Update-Thread-lesbar: noch nicht auf der GPU gelandete Uploads (Queue +
-    // Budget-Überhang). Approximativ — ++ beim enqueue, exakter Abgleich am Ende
-    // von processUploads (heilt Drift durch Dedup-Drops). Gate für die
-    // Fern-Region-Freigabe in ChunkManager::updateFarRegions.
+    // Budget-Überhang). Dedup-Replacements und Uploads werden atomar abgezogen.
+    // Gate für die Fern-Region-Freigabe in ChunkManager::updateFarRegions.
     static size_t pendingUploadCount() { return pendingCount_.load(std::memory_order_relaxed); }
 
     // Render-Thread: Chunk/Region freigeben (LOD-Migration, Unload).

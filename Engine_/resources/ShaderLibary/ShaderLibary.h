@@ -21,7 +21,8 @@ enum class ShaderType {
     CHUNK_SHADER,
     CHUNK_REGION_SHADER,
     CHUNK_FARREGION_SHADER, // Fern-Region-Pool (MDI), Origin als Instanz-Attribut
-    SKYBOX_SHADER
+    SKYBOX_SHADER,
+    SKINNED_ENTITY_SHADER
 };
 
 struct ShaderResEntry {
@@ -39,28 +40,28 @@ static std::vector<ShaderResEntry> SHADER_PATH_TABLE{
         },
         {
             ShaderType::GLOWING_2D_SHADER,
-            "assets/shaders/vertex_shader_light.glsl",
-            "assets/shaders/outlineColor_fragmentShader.glsl"
+            "assets/alteShaders/vertex_shader_light.glsl",
+            "assets/alteShaders/outlineColor_fragmentShader.glsl"
         },
         {
             ShaderType::LINES_SHADER,
-            "assets/shaders/vertex_shaderLines.glsl",
-            "assets/shaders/fragment_shaderLines.glsl"
+            "assets/alteShaders/vertex_shaderLines.glsl",
+            "assets/alteShaders/fragment_shaderLines.glsl"
         },
         {
             ShaderType::ROPE_SHADER,
-            "assets/shaders/vertex_shader_rope.glsl",
-            "assets/shaders/fragment_shader_rope.glsl"
+            "assets/alteShaders/vertex_shader_rope.glsl",
+            "assets/alteShaders/fragment_shader_rope.glsl"
         },
         {
             ShaderType::LIGHT_SHADER,
-            "assets/shaders/vertex_shader_light.glsl",
-            "assets/shaders/fragment_shader_light.glsl"
+            "assets/alteShaders/vertex_shader_light.glsl",
+            "assets/alteShaders/fragment_shader_light.glsl"
         },
         {
             ShaderType::COLOUR_SHADER,
-            "assets/shaders/vertex_shader_light.glsl",
-            "assets/shaders/fragment_shader_light_colour.glsl"
+            "assets/alteShaders/vertex_shader_light.glsl",
+            "assets/alteShaders/fragment_shader_light_colour.glsl"
         },
         {
             ShaderType::CHUNK_SHADER,
@@ -81,6 +82,11 @@ static std::vector<ShaderResEntry> SHADER_PATH_TABLE{
             ShaderType::SKYBOX_SHADER,
             "assets/shaders/skybox_vert.glsl",
             "assets/shaders/skybox_frag.glsl"
+        },
+        {
+            ShaderType::SKINNED_ENTITY_SHADER,
+            "assets/shaders/skinned_entity_vertex.glsl",
+            "assets/shaders/fragment_shader.glsl"
         }
     }
 };

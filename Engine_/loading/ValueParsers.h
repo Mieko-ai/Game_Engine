@@ -36,6 +36,22 @@ private:
     StyleValueReader m_reader;
 };
 
+class ModelParser {
+public:
+    explicit ModelParser(StyleValueReader reader);
+    ModelHandle parse() const;
+private:
+    StyleValueReader m_reader;
+};
+
+class SkeletalAnimationParser {
+public:
+    explicit SkeletalAnimationParser(StyleValueReader reader);
+    ecs::SkeletalAnimationComponent parse() const;
+private:
+    StyleValueReader m_reader;
+};
+
 
 class ShaderParser {
 public:
@@ -103,16 +119,6 @@ private:
     ecs::AnimationClip buildClip   (const TempClipData& data) const;
     bool               isValidClip (const TempClipData& data) const;
 
-    StyleValueReader m_reader;
-};
-
-
-class BehaviorParser {
-public:
-    explicit BehaviorParser(StyleValueReader reader);
-    std::optional<ecs::BehaviorComponent> parse() const;
-private:
-    std::vector<glm::vec2> parseWaypoints() const;
     StyleValueReader m_reader;
 };
 

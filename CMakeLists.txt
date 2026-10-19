@@ -146,6 +146,8 @@ add_library(GameEngine
         Engine_/resources/ImGUIManager.cpp
         Engine_/resources/InputManager.cpp
         Engine_/resources/MeshLibary/MeshLibrary.cpp
+        Engine_/resources/MeshLibary/ModelLibrary.cpp
+        Engine_/resources/MeshLibary/GltfModelImporter.cpp
         Engine_/resources/ShaderLibary/ShaderLibary.cpp
         Engine_/resources/TexturLibary/TextureManager.cpp
 
@@ -205,6 +207,9 @@ add_library(GameEngine
         Engine_/resources/MeshLibary/ChunkMeshLibrary.cpp
         Engine_/resources/MeshLibary/ChunkMeshLibrary.h
         Engine_/resources/MeshLibary/GpuBufferUtils.h
+        Engine_/loading/LoadingScreen.cpp
+        Engine_/loading/LoadingScreen.h
+        Engine_/core/FrameLimiter.h
 )
 
 target_include_directories(GameEngine

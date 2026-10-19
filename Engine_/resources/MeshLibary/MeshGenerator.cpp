@@ -3,14 +3,6 @@
 
 #include "MeshGenerator.h"
 
-// TODO (Assimp-Integration): sobald loadMeshFromFile() implementiert wird,
-// hier einbinden:
-//   #include <assimp/Importer.hpp>
-//   #include <assimp/scene.h>
-//   #include <assimp/postprocess.h>
-// (vcpkg: "assimp" Paket)
-
-
 MeshData MeshGenerator::meshData2DQuad() {
     const std::vector<Vertex> vertices = {
         {glm::vec3(-0.5f, -0.5f, 0.0f), glm::vec2(0.0f, 0.0f), -1},
@@ -18,7 +10,7 @@ MeshData MeshGenerator::meshData2DQuad() {
         {glm::vec3( 0.5f,  0.5f, 0.0f), glm::vec2(1.0f, 1.0f), -1},
         {glm::vec3(-0.5f,  0.5f, 0.0f), glm::vec2(0.0f, 1.0f), -1},
     };
-    const std::vector<uint16_t> indices = {0, 1, 2, 0, 2, 3};
+    const std::vector<uint32_t> indices = {0, 1, 2, 0, 2, 3};
     MeshData mesh_data;
     mesh_data.vertices = vertices;
     mesh_data.indices = indices;
@@ -64,7 +56,7 @@ MeshData MeshGenerator::meshDataCube() {
         {glm::vec3(-0.5f, -0.5f,  0.5f), glm::vec2(0.0f, 1.0f), 5},
     };
 
-    const std::vector<uint16_t> indices = {
+    const std::vector<uint32_t> indices = {
          0,  1,  2,  0,  2,  3,   // Front
          4,  5,  6,  4,  6,  7,   // Back
          8,  9, 10,  8, 10, 11,   // Left
@@ -83,14 +75,8 @@ MeshData MeshGenerator::buildPresetMeshData(const std::string &presetName) {
     if (presetName == "quad") return meshData2DQuad();
     if (presetName == "cube") return meshDataCube();
     if (presetName.rfind("obj,", 0) == 0) {
-        // "obj,<pfad-zum-obj>"
-        const std::string objPath = presetName.substr(4);
-        // TODO (Assimp-Integration): objPath hier über loadMeshFromFile()
-        // (Assimp) laden, sobald implementiert - siehe TODO im Header.
-        // Aktuell Platzhalter, damit requestMesh()/getOrCreateID() nicht
-        // crasht, sondern (sichtbar) ein leeres Mesh liefert.
-        std::cerr << "[MeshGenerator] WARNUNG: Datei-Loading noch nicht implementiert (" << objPath << ")\n";
-        return {};
+        throw std::runtime_error(
+            "Datei-Meshes werden über das model-Component geladen; bitte einen .gltf-Pfad angeben.");
     }
     throw std::runtime_error("Mesh preset unbekannt: " + presetName);
 }

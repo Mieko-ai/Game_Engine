@@ -164,8 +164,22 @@ public:
     }
 
 
+    // Einmal pro Render-Frame aufrufen, BEVOR ein Pass zeichnet: konsumiert den
+    // Kamera-Snapshot genau einmal und friert ihn fuers ganze Frame ein.
+    // Vorher konsumierte jeder der fuenf Aufrufer (Skybox, Entities, Chunk-Pass
+    // zweimal, TerrainWorld) einzeln — publizierte der Update-Thread dazwischen
+    // waehrend die Kamera eine 1024-m-Grenze kreuzt, bekamen Entities und Terrain
+    // im selben Frame UNTERSCHIEDLICHE Rebase-Origins. Genau das verbietet
+    // RenderRebase.h ("All consumers in a frame must use the SAME origin").
+    void beginRenderFrame() {
+        latchedView_    = viewMatrixSnapshot.getSnapshot();
+        hasLatchedView_ = true;
+    }
+
     glm::mat4  GetViewMatrixFromSnapshot() {
-        return viewMatrixSnapshot.getSnapshot();
+        // Fallback, falls jemand ausserhalb eines Render-Frames fragt.
+        if (!hasLatchedView_) beginRenderFrame();
+        return latchedView_;
     }
 
     bool isMovable = true;
@@ -249,6 +263,10 @@ private:
     }
 
     SnapshotBuilder<glm::mat4> viewMatrixSnapshot;
+
+    // Pro Render-Frame gelatchte View-Matrix (s. beginRenderFrame()).
+    glm::mat4 latchedView_    = glm::mat4(1.0f);
+    bool      hasLatchedView_ = false;
 };
 
 

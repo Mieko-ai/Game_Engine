@@ -23,6 +23,9 @@ out vec3 vRelPos; // Fragmentposition relativ zur Kamera (Fog-Distanz)
 // --- Uniforms ---
 uniform mat4 uViewProj;
 uniform vec3 uCamPosRel; // Kameraposition im rebase-relativen Raum (für Fog)
+// Rebase-Origin (s. RenderRebase.h). inWorldPosition ist ABSOLUT; die Verschiebung
+// in den kamera-relativen Raum passiert hier statt vorher auf der CPU.
+uniform vec3 uRebaseOrigin;
 
 // Hilfsfunktion: Quaternion -> 3x3 Rotationsmatrix
 mat3 quatToMat3(vec4 q) {
@@ -47,7 +50,10 @@ void main()
     // Skalieren -> Rotieren -> Translieren
     vec3 scaledLocal = inLocalPosition * inScale;
     vec3 rotated     = quatToMat3(inRotationQuat) * scaledLocal;
-    vec3 worldPos    = rotated + inWorldPosition;
+    // Klammern bewusst: (inWorldPosition - uRebaseOrigin) ZUERST, damit die grosse
+    // absolute Koordinate sofort klein wird. (rotated + inWorldPosition) - uRebaseOrigin
+    // waere numerisch schlechter, weil die Zwischensumme gross bleibt.
+    vec3 worldPos    = rotated + (inWorldPosition - uRebaseOrigin);
 
     gl_Position = uViewProj * vec4(worldPos, 1.0);
 

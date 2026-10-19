@@ -29,8 +29,9 @@ struct GameConfig {
     // Obergrenzen der LOD-Bänder 0/1/3/4/5 (dahinter LOD 6) — desiredLodForDistance.
     std::array<int, 5> lodBands{2, 5, 9, 15, 21};
     // Abtastgitter für fillChunkFromDensity (Blöcke zwischen Dichte-Samples,
-    // trilinear interpoliert). Nur 1/2/4/8 — CHUNK_SIZE (16) und CHUNK_HEIGHT
-    // (128) müssen teilbar sein. 1 = exakt pro Voxel (32k Evals/Chunk, teuer),
+    // trilinear interpoliert). Nur 1/2/4/8 — X/Z sind Teiler von CHUNK_SIZE;
+    // am oberen Y-Rand wird ein kürzeres letztes Intervall unterstützt.
+    // 1 = exakt pro Voxel (32k Evals/Chunk, teuer),
     // 4 = Default (~1,1k Evals, glättet Formen leicht, Band-Limit ab step 4).
     int densityLattice = 4;
     // Blockierendes Start-Preload (WorldBase::waitForLoadedChunks): Radius in

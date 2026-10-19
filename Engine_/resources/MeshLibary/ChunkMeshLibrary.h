@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <unordered_map>
@@ -52,6 +53,10 @@ public:
     // bleibt bis zum nächsten Frame in der Pending-Liste.
     static void enqueueChunkMeshUpload(ChunkMeshUploadRequest req);
     static void handleChunkMeshUploads(size_t maxBytes = 0, int camCX = 0, int camCZ = 0);
+    // Update-thread-readable number of queued or budget-deferred chunk uploads.
+    static size_t pendingUploadCount() {
+        return pendingUploadCount_.load(std::memory_order_acquire);
+    }
     static ChunkGpuMesh *getChunkMesh(int cx, int cz);
     static void releaseChunkMesh(int cx, int cz);
     static const std::unordered_map<int64_t, ChunkGpuMesh> &getChunkMeshMap();
@@ -61,6 +66,7 @@ private:
     static std::unordered_map<int64_t, ChunkGpuMesh> chunkMeshes_;
     // Über das Frame-Budget hinaus wartende Uploads (render thread only).
     static std::vector<ChunkMeshUploadRequest> pendingChunkUploads_;
+    static std::atomic<size_t> pendingUploadCount_;
 
     static void deleteGpuBuffers(ChunkGpuMesh &mesh);
 

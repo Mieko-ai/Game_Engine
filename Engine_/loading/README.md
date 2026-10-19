@@ -17,6 +17,55 @@ liegt in diesem Ordner. Die Kette von oben nach unten:
 | ComponentApplicator | `EntityResources` — das Ladeergebnis als Liste von Applikatoren |
 | ResourceData | `SceneResources`, `EntityDescription`, `TextureResource` |
 
+## Skelettmodelle
+
+Ein Entity-JSON kann ein glTF-2.0-Modell und ein Animationsblatt angeben:
+
+```json
+{
+  "model": "../../models/character.gltf",
+  "animation": "assets/MiekoEngine/animation/entity/robot_skeletal.json"
+}
+```
+
+Das Animationsblatt verwendet `default` als Schlüssel in `skeletal_clips`. Das
+Feld `clip` darin muss exakt dem Animationsnamen im glTF entsprechen; `speed`
+und `loop` steuern die Wiedergabe.
+
+Der Modellpfad ist relativ zur Entity-Datei; Pfade unter `assets/` bleiben relativ
+zum Projektverzeichnis. Der Importer liest `.gltf`-JSON mit externen `.bin`- und
+Bilddateien. Unterstützt werden Triangle-Primitives, ein Satz aus vier
+Gelenkeinflusswerten (`JOINTS_0`/`WEIGHTS_0`), Base-Color-Materialien und
+LINEAR-/STEP-Animationskanäle für Translation, Rotation und Scale. GLB, eingebettete
+`data:`-Dateien, Sparse Accessors, Morph-Targets und CUBICSPLINE sind noch nicht
+implementiert.
+
+Bei Materialien werden glTF `alphaMode` (`OPAQUE`, `MASK`, `BLEND`), `alphaCutoff`
+und `doubleSided` berücksichtigt. Transparente `BLEND`-Teile werden einzeln und
+tiefensortiert nach den opaken Modellteilen gezeichnet. glTF definiert keine
+standardisierte Outline-Materialoption. Outline-Shells können mit
+`materials[i].extras.miekoEngine.outline: true` markiert werden; zusätzlich wird
+der Materialname `OH_Outline_Material` bzw. das Suffix `_Outline_Material`
+als Konvention erkannt. Solche Shell-Meshes werden vor den Farbflächen ohne
+Tiefenschreiben gezeichnet; die eigentlichen Materialflächen überdecken den
+inneren Shell-Bereich. `KHR_materials_unlit` braucht keinen separaten Schalter,
+weil der aktuelle Entity-Fragmentshader Base-Color-Texturen bereits ohne
+Beleuchtungsberechnung ausgibt.
+
+Die Lade-Worker importieren CPU-Daten. `ModelLibrary::handleModelLoadRequests()`
+lädt die Meshes mit OpenGL auf dem Renderthread. Das Update-System wertet Clipzeit
+und Pose aus und schreibt sowohl Skin-Matrixpalette als auch animierte
+Node-Matrizen in den `RenderSnapshot`; der `SKINNED_ENTITY_SHADER` führt die
+Transformationen auf der GPU aus. So bewegen sich auch ungeskinnte Meshes unter
+animierten Knoten, etwa Haarsträhnen oder Accessoires.
+
+glTF-Basisfarbtexturen werden ohne vertikales Spiegeln geladen und im sRGB-Format
+gespeichert. Die Filter- und Wrap-Modi aus den glTF-Samplern werden ebenfalls
+übernommen; Sprite-Sheets behalten dagegen ihre bisherige vertikale Spiegelung
+und Nearest/Clamp-Einstellungen. Matrix-Transforms von glTF-Knoten bleiben exakt
+erhalten, damit Scherungen in Rig-Hierarchien nicht durch eine TRS-Zerlegung
+verloren gehen.
+
 ## Ein neues Component hinzufügen
 
 Nur `ComponentBindings.cpp`, eine Zeile. Deklarativ:

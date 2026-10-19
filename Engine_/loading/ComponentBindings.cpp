@@ -69,6 +69,19 @@ void ComponentBindings::registerAll(flecs::world& world) {
             });
         });
 
+    // Importierter glTF-Charakter: CPU-Import im Lade-Worker, GPU-Upload im
+    // Renderthread. Die Animationseinstellungen selbst bleiben am ECS-Objekt.
+    ComponentRegistry::add<ecs::ModelComponent, ecs::SkeletalAnimationComponent>(world, "model",
+        [](const BindingContext& ctx, EntityResources& out) {
+            const ModelHandle model = ModelParser(ctx.reader).parse();
+            const ecs::SkeletalAnimationComponent animation =
+                SkeletalAnimationParser(ctx.reader).parse();
+            out.components.push_back([model, animation](flecs::entity e) {
+                e.set<ecs::ModelComponent>({model});
+                e.set<ecs::SkeletalAnimationComponent>(animation);
+            });
+        });
+
     // ── Gruppe / Name ────────────────────────────────────────────────────────
     // Leere Strings gelten als "nicht gesetzt" (siehe readInto), es entsteht
     // also kein Component für "group": "".
@@ -93,18 +106,6 @@ void ComponentBindings::registerAll(flecs::world& world) {
                 [set = std::move(anim.animationSet)](flecs::entity e) {
                     e.set<ecs::AnimationSet>(set);
                 });
-        });
-
-    // ── Behavior ─────────────────────────────────────────────────────────────
-    // Variantentyp (Patrol/Chase/Interactable/EventListener) mit eigenen
-    // Feldsätzen — klassischer Fall für einen freien Parser.
-    ComponentRegistry::add<ecs::BehaviorComponent>(world, "behavior",
-        [](const BindingContext& ctx, EntityResources& out) {
-            if (auto behavior = BehaviorParser(ctx.reader).parse())
-                out.components.push_back(
-                    [b = std::move(*behavior)](flecs::entity e) {
-                        e.set<ecs::BehaviorComponent>(b);
-                    });
         });
 
     // ── Rigidbody ────────────────────────────────────────────────────────────

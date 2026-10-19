@@ -29,28 +29,20 @@ struct Mesh {
 
     IndexType indexType = IndexType::U16; // Standard
     int indexCount = 0;
-    int instanceCount = 0; // wie viele Instanzen gerade befüllt sind (<= instanceVboSizeBytes/sizeof(Instance3D))
 };
 
 struct Vertex {
     glm::vec3 position;
     glm::vec2 uv;
     int textureSlot = -1;  // -1 = Fallback auf Instanz-Layer
+    glm::vec3 normal{0.0f, 1.0f, 0.0f};
+    glm::uvec4 boneIndices{0};
+    glm::vec4 boneWeights{0.0f};
 };
 
 struct MeshData {
     std::vector<Vertex> vertices;
-    std::vector<uint16_t> indices;
-};
-
-// TODO: Wird aktuell nirgends mehr benutzt (vermutlich Rest einer älteren
-// Instanced-Quad-Variante von vor Instance3D). Erst grep'en, dann löschen.
-struct QuadVertex {
-    float localPositionX; // -0.5 .. +0.5
-    float localPositionY;
-    float localPositionZ; // bei Quad bleibt 0
-    float localUVx; // 0..1
-    float localUVy;
+    std::vector<uint32_t> indices;
 };
 
 struct Instance3D {
@@ -70,6 +62,8 @@ struct Instance3D {
     float tintA;
     int textureLayer;
     int useTexture;
+    int bonePaletteOffset = 0;
+    int bonePaletteCount = 0;
 };
 
 
@@ -118,6 +112,16 @@ public:
         std::optional<MeshID> meshID = std::nullopt
     );
 
+    static MeshID createMesh(
+        const std::vector<Vertex> &vertices,
+        const std::vector<uint32_t> &indices,
+        bool isDynamic = false,
+        std::optional<MeshID> meshID = std::nullopt
+    );
+
+    // Lädt ein 32-Bit-indiziertes Mesh mit Instanzlayout direkt auf dem Renderthread.
+    static MeshID createInstancedMesh(const MeshData& data);
+
     // Aktualisiert VBO/EBO eines existierenden Mesh (z.B. prozedurale Geometrie).
     static void modifyMesh(
         MeshID meshID,
@@ -141,22 +145,6 @@ public:
     // Nur Render-Thread, kein eigenes Lock — für synchrone Iteration über alle
     // Meshes (z.B. Debug-Ansicht), nicht für Cross-Thread-Zugriff.
     static std::deque<Mesh> &getMeshes();
-
-    // Ändert die Kapazität des Instance-Buffers eines Mesh manuell (z.B. um
-    // vorab groß genug zu allozieren und spätere automatische Reallocs zu
-    // vermeiden). Bestehende Instanzdaten werden NICHT übernommen - werden
-    // beim nächsten updateMeshInstances() ohnehin überschrieben. Ist die neue
-    // Kapazität kleiner als die zuletzt gesetzte instanceCount, wird
-    // instanceCount auf 0 zurückgesetzt (sonst würde der Draw-Call über den
-    // Buffer hinauslesen, bis wieder aktualisiert wird).
-    static void setInstanceCapacity(MeshID meshID, size_t instanceCapacity);
-
-    // Aktualisiert die Instanzdaten eines Mesh für diesen Frame. Kapazität
-    // wächst automatisch (mit 25% Headroom), wenn instances nicht mehr in den
-    // aktuell allozierten Buffer passt - schrumpft aber nie von selbst.
-    // Danach steht die aktuelle Anzahl in mesh->instanceCount, die der
-    // Draw-Call (glDrawElementsInstanced o.ä.) als instancecount braucht.
-    static void updateMeshInstances(MeshID meshID, const std::vector<Instance3D> &instances);
 
     // ============================================================================
     // 2) ASYNC API — von JEDEM Thread aufrufbar (z.B. Update-/Loader-Thread beim

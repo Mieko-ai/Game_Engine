@@ -46,6 +46,7 @@ void WorldBase::setUpWorld() {
     addPlugin(std::make_unique<update::ecs_rendersnapshot>(renderSnapShot));
 
     // Skybox laden (GL-Thread). Quelle aktuell aus skybox.json; später code-generiert.
+    //aktuell noch in worldbase später in der welt todo
     JsonSkyboxSource skySrc("assets/MiekoEngine/skybox/skybox.json");
     skybox_.init(skySrc);
 #ifndef NDEBUG
@@ -134,11 +135,11 @@ void WorldBase::updateLoader() {
 }
 
 void WorldBase::onUpdate(float deltaTime) {
+    world.progress(deltaTime);
 
 }
 
 void WorldBase::onRender(double deltaTime) {
-
 }
 
 void WorldBase::reload() {
@@ -158,7 +159,7 @@ void WorldBase::manageUpdate(float deltaTime) {
     camera.update(deltaTime, inputManager);
 
     onUpdate(deltaTime);
-    world.progress(deltaTime);
+
     updateLoader();
 
     // Terrain-Hook: Streaming/LOD/Unload — NACH Kamera-Update (liest Position)
@@ -183,16 +184,23 @@ void WorldBase::manageRender(double deltaTime) {
     }
     xPrevRaw_ = xNow;
 
-    RenderSnapshot snap = renderSnapShot.getSnapshot();
+    // View-Matrix EINMAL fuers ganze Frame latchen, bevor ein Pass sie liest.
+    // Sonst konsumiert jeder Pass den Kamera-Triple-Buffer selbst und Entities
+    // und Terrain koennen im selben Frame verschiedene Rebase-Origins sehen.
+    camera.beginRenderFrame();
+
+    // Referenz, keine Kopie: die Zuweisung an ein Wert-Objekt hat pro Frame den
+    // kompletten Snapshot-Block neu alloziert und neunmal memcpy't.
+    const RenderSnapshot& snap = renderSnapShot.getSnapshot();
     const render::FogParams fog = currentFog(); // Terrain-Hook (Default: kein Nebel)
     // Skybox zuerst (Depth-Write aus) → Entities/Chunks zeichnen darüber.
     skybox_.draw(camera.GetViewMatrixFromSnapshot(), window.getProjektion());
     renderDrawEntitiesObjekt.draw(snap, camera, window, fog);
 
-    render::flushGpuUploads();
-    // Terrain-Hook: drawstats, GPU-Uploads, Chunk-Draw. (flushGpuUploads liegt
-    // damit hinter dem Entity-Draw — unkritisch: es lädt nur Chunk-Meshes, die
-    // erst im folgenden Chunk-Draw gebraucht werden.)
+    // Entity-Ressourcen müssen vor dem Terrain-Pass bereitstehen. Chunk-Meshes
+    // lädt der Terrain-Hook danach mit seinem Frame-Budget, damit ein großer
+    // Streaming-Backlog nicht vollständig in einem Renderframe hochgeladen wird.
+    render::flushNonChunkGpuUploads();
     renderTerrain();
 }
 

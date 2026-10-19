@@ -25,7 +25,7 @@ ThreadSafeQueue<loadMeshRequest> MeshLibrary::meshLoadRequestQueue;
 
 // ─── Vertex-/Instanz-Layout, Buffer-Update ─────────────────────────────────
 
-// Vertex-Layout für Basis-Vertices (location 0: pos, 1: uv, 7: textureSlot)
+// Vertex-Layout: Position/UV/Slot sowie Skinning-Eingaben an locations 8–9.
 void MeshLibrary::setupVertexLayout() {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE,
@@ -36,6 +36,12 @@ void MeshLibrary::setupVertexLayout() {
     glEnableVertexAttribArray(7);
     glVertexAttribIPointer(7, 1, GL_INT, sizeof(Vertex),
                            (void *) offsetof(Vertex, textureSlot));
+    glEnableVertexAttribArray(8);
+    glVertexAttribIPointer(8, 4, GL_UNSIGNED_INT, sizeof(Vertex),
+                           (void *) offsetof(Vertex, boneIndices));
+    glEnableVertexAttribArray(9);
+    glVertexAttribPointer(9, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                          (void *) offsetof(Vertex, boneWeights));
 }
 
 // Instanz-Layout (location 2–6)
@@ -64,6 +70,16 @@ void MeshLibrary::setupInstanceLayout() {
     glVertexAttribIPointer(6, 1, GL_INT, sizeof(Instance3D),
                            (void *) offsetof(Instance3D, textureLayer));
     glVertexAttribDivisor(6, 1);
+
+    glEnableVertexAttribArray(10);
+    glVertexAttribIPointer(10, 1, GL_INT, sizeof(Instance3D),
+                           (void *) offsetof(Instance3D, bonePaletteOffset));
+    glVertexAttribDivisor(10, 1);
+
+    glEnableVertexAttribArray(11);
+    glVertexAttribIPointer(11, 1, GL_INT, sizeof(Instance3D),
+                           (void *) offsetof(Instance3D, bonePaletteCount));
+    glVertexAttribDivisor(11, 1);
 }
 
 // Einheitliche Buffer-Update-Logik für VBO und EBO
@@ -90,6 +106,34 @@ MeshID MeshLibrary::createMesh(const std::vector<Vertex> &vertices,
     mesh.vboSizeBytes = vertices.size() * sizeof(Vertex);
     mesh.eboSizeBytes = indices.size() * sizeof(uint16_t);
 
+    mesh.vao = GpuBufferUtils::createVAO();
+    glBindVertexArray(mesh.vao);
+    mesh.vbo = GpuBufferUtils::createVBO(vertices.data(), mesh.vboSizeBytes, isDynamic);
+    mesh.ebo = GpuBufferUtils::createEBO(indices.data(), mesh.eboSizeBytes);
+    setupVertexLayout();
+    glBindVertexArray(0);
+
+    std::lock_guard<std::mutex> lock(meshMutex);
+    if (meshID.has_value()) {
+        MeshID id = meshID.value();
+        if (id >= meshes.size()) meshes.resize(id + 1);
+        meshes[id] = std::move(mesh);
+        return id;
+    }
+    MeshID id = static_cast<MeshID>(meshes.size());
+    meshes.emplace_back(std::move(mesh));
+    return id;
+}
+
+MeshID MeshLibrary::createMesh(const std::vector<Vertex> &vertices,
+                               const std::vector<uint32_t> &indices,
+                               bool isDynamic, std::optional<MeshID> meshID) {
+    Mesh mesh;
+    mesh.indexCount   = static_cast<int>(indices.size());
+    mesh.indexType    = IndexType::U32;
+    mesh.vboSizeBytes = vertices.size() * sizeof(Vertex);
+    mesh.eboSizeBytes = indices.size() * sizeof(uint32_t);
+
     // GL-Calls brauchen kein Lock (kein Zugriff auf meshes/names).
     mesh.vao = GpuBufferUtils::createVAO();
     glBindVertexArray(mesh.vao);
@@ -110,13 +154,21 @@ MeshID MeshLibrary::createMesh(const std::vector<Vertex> &vertices,
     return id;
 }
 
+MeshID MeshLibrary::createInstancedMesh(const MeshData& data) {
+    const MeshID id = createMesh(data.vertices, data.indices, false);
+    attachInstanceLayout(id);
+    return id;
+}
+
 void MeshLibrary::attachInstanceLayout(MeshID meshID) {
     Mesh *mesh = getMesh(meshID);
     if (!mesh) {
         std::cerr << "[MeshLibrary] ERROR: attachInstanceLayout - Mesh ID " << meshID << " nicht gefunden\n";
         return;
     }
-    constexpr size_t kInstanceCapacity = 100500; // TODO: konfigurierbar machen?
+    // TODO: Der Wert 100500 ist nur für Testzwecke. Durch eine bedarfsgerecht
+    // wachsende oder gemeinsame Instanzbuffer-Allokation ersetzen.
+    constexpr size_t kInstanceCapacity = 100500;
     glBindVertexArray(mesh->vao);
     mesh->vboInstances = GpuBufferUtils::createVBO(nullptr, kInstanceCapacity * sizeof(Instance3D), true);
     mesh->instanceVboSizeBytes = kInstanceCapacity * sizeof(Instance3D);
@@ -155,6 +207,7 @@ void MeshLibrary::modifyMesh(MeshID meshID,
                      indices->data(), newSize, mesh->eboSizeBytes);
         mesh->eboSizeBytes = newSize;
         mesh->indexCount = static_cast<int>(indices->size());
+        mesh->indexType = IndexType::U16;
     }
 
     glBindVertexArray(0);
@@ -195,49 +248,6 @@ Mesh *MeshLibrary::getMesh(const std::string &mesh_name) {
 std::deque<Mesh> &MeshLibrary::getMeshes() {
     return meshes;
 }
-
-void MeshLibrary::setInstanceCapacity(MeshID meshID, size_t instanceCapacity) {
-    Mesh *mesh = getMesh(meshID);
-    if (!mesh) {
-        std::cerr << "[MeshLibrary] ERROR: setInstanceCapacity - Mesh ID " << meshID << " nicht gefunden\n";
-        return;
-    }
-
-    size_t newSizeBytes = instanceCapacity * sizeof(Instance3D);
-    glBindBuffer(GL_ARRAY_BUFFER, mesh->vboInstances);
-    glBufferData(GL_ARRAY_BUFFER, newSizeBytes, nullptr, GL_STREAM_DRAW);
-    mesh->instanceVboSizeBytes = newSizeBytes;
-
-    if (static_cast<size_t>(mesh->instanceCount) > instanceCapacity) {
-        mesh->instanceCount = 0;
-    }
-}
-
-void MeshLibrary::updateMeshInstances(MeshID meshID, const std::vector<Instance3D> &instances) {
-    Mesh *mesh = getMesh(meshID);
-    if (!mesh) {
-        std::cerr << "[MeshLibrary] ERROR: updateMeshInstances - Mesh ID " << meshID << " nicht gefunden\n";
-        return;
-    }
-
-    size_t neededBytes = instances.size() * sizeof(Instance3D);
-    glBindBuffer(GL_ARRAY_BUFFER, mesh->vboInstances);
-
-    if (neededBytes > mesh->instanceVboSizeBytes) {
-        // Zu klein -> Kapazität mit 25% Headroom vergrößern, damit nicht bei
-        // jeder kleinen Schwankung der Instanzzahl neu alloziert wird.
-        size_t newCapacityBytes = neededBytes + neededBytes / 4;
-        glBufferData(GL_ARRAY_BUFFER, newCapacityBytes, instances.data(), GL_STREAM_DRAW);
-        mesh->instanceVboSizeBytes = newCapacityBytes;
-    } else {
-        // Passt noch rein -> orphan + SubData (kein Realloc, kein Sync-Stall)
-        glBufferData(GL_ARRAY_BUFFER, mesh->instanceVboSizeBytes, nullptr, GL_STREAM_DRAW);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, neededBytes, instances.data());
-    }
-
-    mesh->instanceCount = static_cast<int>(instances.size());
-}
-
 
 // ─── 2) Async API (jeder Thread requestet, Render-Thread baut) ────────────
 

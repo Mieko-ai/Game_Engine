@@ -36,6 +36,7 @@ public:
     // ImGui) wieder her. AUS ⇒ exakt der bisherige Direkt-in-Default-FB-Pfad.
     void beginScene();
     void endScene();
+    bool hasSrgbDefaultFramebuffer() const { return srgbDefaultFramebuffer_; }
 
     // Far plane (Render Distance). Wird z.B. von WorldBase aus der Chunk-
     // Render-Distance gesetzt, damit entfernte Chunks nicht weggeclippt werden.
@@ -53,6 +54,7 @@ public:
 
 private:
     GLFWwindow* window {nullptr};
+    bool srgbDefaultFramebuffer_ = false;
     int width  {0};
     int height {0};
     std::string title;
