@@ -79,6 +79,15 @@ void TerrainWorld::setUpWorld() {
     // LOD-Cross-Fade (Nahband): Fensterlänge aus game.json, an/aus per Toggle.
     render::RegionMeshStore::setLodCrossFade(kUseLodCrossFade);
     render::RegionMeshStore::setLodFadeSeconds(config_.lodFadeSeconds);
+    // Alpha-Einblenden neuer Chunks (0 = aus). Gilt für BEIDE Render-Pfade —
+    // der Legacy-Pfad liest denselben Wert.
+    render::RegionMeshStore::setAppearFadeSeconds(config_.chunkAppearFadeSeconds);
+    // Muss VOR dem ersten Chunk-Request stehen — die Worker lesen den Wert nur.
+    ChunkMesher::setVolumeMaxLod(config_.blockVolumeMaxLod);
+    ChunkManager::setDrawDistanceFactor(config_.renderDistanceDrawPct);
+    ChunkManager::setTextureFadePct(config_.textureFadePct);
+    ChunkManager::setFarChunkBand(config_.farChunkBandChunks);
+    render::RegionMeshStore::setUploadMsBudget(config_.gpuUploadBudgetMs);
 }
 
 void TerrainWorld::reload() {
@@ -138,7 +147,56 @@ void TerrainWorld::waitForLoadedChunks(int radiusChunks) {
     }
     // Alles VOR Frame 1 auf die GPU (Budget 0 = unbudgetiert, drainen komplett).
     render::flushGpuUploads(0, camCX, camCZ);
-    std::cout << "[preload] fertig - Startbereich steht." << std::endl;
+
+    // Statt einer blinden Erfolgsmeldung: den echten Zustand melden. Wenn hier
+    // etwas fehlt, hat der Startbereich ein Loch — das soll man sehen.
+    const ChunkManager::LoadStatus st = chunkManager_.loadStatus(camCX, camCZ, radius);
+    if (st.complete())
+        std::cout << "[preload] fertig - alle " << st.expected
+                  << " Chunks im Umkreis r=" << radius << " geladen." << std::endl;
+    else
+        std::cout << "[preload] UNVOLLSTAENDIG - " << st.ready << "/" << st.expected
+                  << " Chunks geladen (fehlt " << st.missing
+                  << ", Worker " << st.inFlight
+                  << ", dirty " << st.dirty
+                  << ", LOD " << st.wrongLod
+                  << ", Upload " << st.pendingUploads << ")" << std::endl;
+}
+
+ChunkManager::LoadStatus TerrainWorld::chunkLoadStatus() const {
+    // Derselbe Radius, den updateTerrain streamt — alles darüber hinaus ist
+    // Fernband (Heightmap-Tiles), also keine „Chunks im Umkreis“.
+    const int fullR = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
+    const int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
+    const int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
+    return chunkManager_.loadStatus(camCX, camCZ, fullR);
+}
+
+bool TerrainWorld::allChunksLoaded() const {
+    return chunkLoadStatus().complete();
+}
+
+void TerrainWorld::reportChunkLoadState(int camCX, int camCZ, int radius) {
+    const ChunkManager::LoadStatus st = chunkManager_.loadStatus(camCX, camCZ, radius);
+    const bool done = st.complete();
+    // Nur bei echter Änderung ausgeben: im Ruhezustand bleibt die Konsole still.
+    if (done == loadReportDone_ && st.ready == loadReportReady_) return;
+    loadReportDone_  = done;
+    loadReportReady_ = st.ready;
+
+    if (done) {
+        std::cout << "[chunks] fertig geladen - alle " << st.expected
+                  << " Chunks im Umkreis r=" << radius << std::endl;
+    } else {
+   /*     std::cout << "[chunks] laedt " << st.ready << "/" << st.expected
+                  << " (fehlt " << st.missing
+                  << ", Worker " << st.inFlight
+                  << ", dirty " << st.dirty
+                  << ", LOD " << st.wrongLod
+                  << ", Upload " << st.pendingUploads
+                  << ", fern " << st.farTilesInFlight << "+" << st.farRegionsInFlight
+                  << ")" << std::endl;*/
+    }
 }
 
 void TerrainWorld::setTerrain(TerrainColumnFn fn) {
@@ -190,30 +248,41 @@ void TerrainWorld::handleBlockEditInput() {
     if (mouseFree_.load(std::memory_order_relaxed)) return;
 
     // Blocktyp per Zifferntaste 1..9 (IDs der BlockLib; 0 ist Luft).
-    for (int i = 0; i < 9; ++i) {
-        if (!inputManager.isKeyPressed(GLFW_KEY_1 + i)) continue;
-        const int id = i + 1;
-        if (id < blockLib_.blockCount()) {
-            selectedBlock_ = static_cast<BlockId>(id);
-            std::cout << "[build] Blocktyp " << id << std::endl;
+    for (int blockSlot = 0; blockSlot < 9; ++blockSlot) {
+        if (!inputManager.isKeyPressed(GLFW_KEY_1 + blockSlot)) continue;
+        const int selectedBlockId = blockSlot + 1;
+        if (selectedBlockId < blockLib_.blockCount()) {
+            selectedBlock_ = static_cast<BlockId>(selectedBlockId);
+            std::cout << "[build] Blocktyp " << selectedBlockId << std::endl;
         }
     }
 
-    const bool doBreak = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
-    const bool doPlace = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT);
-    if (!doBreak && !doPlace) return;
+    const bool breakButtonPressed = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
+    const bool placeButtonPressed = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT);
+    if (!breakButtonPressed && !placeButtonPressed) return;
 
-    int hx, hy, hz, nx, ny, nz;
+    int hitBlockX, hitBlockY, hitBlockZ;
+    int hitNormalX, hitNormalY, hitNormalZ;
     if (!chunkManager_.raycastBlock(camera.Position, camera.Front, kEditReach,
-                                    hx, hy, hz, nx, ny, nz))
+                                    hitBlockX, hitBlockY, hitBlockZ,
+                                    hitNormalX, hitNormalY, hitNormalZ))
         return;
 
-    if (doBreak) {
-        chunkManager_.setBlock(hx, hy, hz, 0);
-    } else if (nx || ny || nz) {
+    if (breakButtonPressed) {
+        chunkManager_.setBlock(hitBlockX, hitBlockY, hitBlockZ, Air);
+    } else if (hitNormalX != 0 || hitNormalY != 0 || hitNormalZ != 0) {
         // Ohne Trefferfläche (Kamera steckt im Block) gäbe es keine sinnvolle
         // Platzierungsposition — dann lieber nichts tun.
-        chunkManager_.setBlock(hx + nx, hy + ny, hz + nz, selectedBlock_);
+        const int placementX = hitBlockX + hitNormalX;
+        const int placementY = hitBlockY + hitNormalY;
+        const int placementZ = hitBlockZ + hitNormalZ;
+
+        // Untere Hälfte eines 2×2×2-Blocks. Bitweise ODER-Verknüpfung setzt
+        // die vier unteren Teilwürfel; logisches || würde nur 0 oder 1 liefern.
+        constexpr uint8_t lowerHalfSlabVolume =
+            U_LinksVorne | U_RechtsVorne | U_LinksHinten | U_RechtsHinten;
+        chunkManager_.setBlock(placementX, placementY, placementZ,
+                               selectedBlock_, lowerHalfSlabVolume);
     }
 }
 
@@ -270,13 +339,17 @@ void TerrainWorld::updateTerrain(float deltaTime) {
             const float fwdZ = fl > 0.3f ? camera.Front.z / fl : 0.f;
             // Worker-Generierung: Fill läuft auf den Loader-Threads (high-prio,
             // überholt Fern-Region-Builds) — hier nur noch Ring-Scan + Requests.
-            chunkManager_.streamAroundGenerate(scx, scz, fullR,
-                                               streamBudgetPerTick_, config_.densityLattice,
-                                               fwdX, fwdZ);
+            nearStreamCreated_ = chunkManager_.streamAroundGenerate(
+                scx, scz, fullR, streamBudgetPerTick_, config_.densityLattice,
+                fwdX, fwdZ);
         } else if (chunkGen_)
-            chunkManager_.streamAround(scx, scz, fullR,
-                                       streamBudgetPerTick_, chunkGen_);
+            nearStreamCreated_ = chunkManager_.streamAround(scx, scz, fullR,
+                                                            streamBudgetPerTick_, chunkGen_);
     }
+    // Ladezustand melden (~2x/s bei 120 Hz). Tick 7 mod 60: liegt weder auf dem
+    // Streaming-Tick (%2==0) noch auf dem LOD-Vollscan (%3==0).
+    if (updateTick_ % 120 == 7) reportChunkLoadState(camCX, camCZ, fullR);
+
     if (updateTick_ % 3 == 2)
         chunkManager_.unloadDistantChunks(
             camCX, camCZ,
@@ -289,11 +362,23 @@ void TerrainWorld::updateTerrain(float deltaTime) {
                                ChunkManager::farChunkRadius(fullR) < renderDistanceChunks_;
         chunkManager_.setRegionFarActive(regionFar);
 
-        chunkManager_.streamFarAround(camCX, camCZ, fullR, renderDistanceChunks_,
-                                      farStreamBudgetPerTick_);
-        if (regionFar)
-            chunkManager_.streamFarRegionsAround(camCX, camCZ, fullR,
-                                                 renderDistanceChunks_, 24);
+        // Stufe 1 vor Stufe 2: solange das Nahband noch Löcher anfordert, ruht
+        // das Fernband (s. nearStreamCreated_ in TerrainWorld.h). Der
+        // Verhungerungs-Schutz lässt es nach kFarStarveLimit Ticks trotzdem
+        // einmal laufen, damit der Horizont im Dauerflug nicht ausdünnt.
+        const bool nearBusy = nearStreamCreated_ > 0;
+        if (nearBusy && farStarveTicks_ < kFarStarveLimit) {
+            ++farStarveTicks_;
+        } else {
+            farStarveTicks_ = 0;
+            const int farCreated = chunkManager_.streamFarAround(
+                camCX, camCZ, fullR, renderDistanceChunks_, farStreamBudgetPerTick_);
+            // Stufe 3: Fern-Regionen sind die entferntesten Tiles überhaupt —
+            // erst wenn auch der Chunk-Tile-Ring nichts Neues mehr braucht.
+            if (regionFar && farCreated == 0)
+                chunkManager_.streamFarRegionsAround(camCX, camCZ, fullR,
+                                                     renderDistanceChunks_, 24);
+        }
 
         ++farTick_;
         if (farTick_ % 4 == 0)
@@ -306,11 +391,37 @@ void TerrainWorld::updateTerrain(float deltaTime) {
 void TerrainWorld::renderTerrain() {
     // Draw-Call-Statistik: Vorher/Nachher-Messung fürs Region-Batching (Phase 1).
     drawstats::beginFrame();
+
+    // Frame-Zeit mitschreiben (Render-Thread). Ein Stutter ist ein EINZELNER
+    // langer Frame — der Mittelwert zeigt ihn nicht, deshalb worst + Spike-Zähler.
+    static double lastFrameTime = 0.0;
+    const double nowSec = glfwGetTime();
+    if (lastFrameTime > 0.0)
+        drawstats::addFrameTime((nowSec - lastFrameTime) * 1000.0);
+    lastFrameTime = nowSec;
+
     static unsigned statsFrame = 0;
     if (++statsFrame % 300 == 0) {
+        const double meanMs = drawstats::frameCount > 0
+            ? drawstats::frameMsSum / drawstats::frameCount : 0.0;
+        const double meanDrawMs = drawstats::frameCount > 0
+            ? drawstats::drawMsSum / drawstats::frameCount : 0.0;
         std::ostringstream line;
+        line << "[frametime] mean=" << meanMs
+             << "ms draw=" << meanDrawMs
+             << "ms worstDraw=" << drawstats::worstDrawMs
+             << "ms worst=" << drawstats::frameMsWorst
+             << "ms spikes>2x=" << drawstats::frameSpikes2
+             << " spikes>4x=" << drawstats::frameSpikes4
+             << " worstUploadKB=" << (drawstats::worstUploadBytes / 1024)
+             << " worstUploadMs=" << drawstats::worstUploadMs
+             << " growths=" << drawstats::windowGrowths
+             << " compactions=" << drawstats::windowCompactions
+             << "\n";
+        drawstats::resetFrameWindow();
         line << "[drawstats] drawCalls=" << drawstats::lastDrawCalls
              << " subDraws=" << drawstats::lastSubDraws
+             << " (fern=" << drawstats::lastSubDrawsFar << ")"
              << " occlQueries=" << drawstats::lastOcclQueries
              << " regions=" << render::RegionMeshStore::regions().size()
              << " regionGpuMB=" << (render::RegionMeshStore::gpuBytes() / (1024.0 * 1024.0))
@@ -341,7 +452,14 @@ void TerrainWorld::renderTerrain() {
     if (lNow && !lPrevRaw_) {
         bool on = !render::RegionMeshStore::lodCrossFade();
         render::RegionMeshStore::setLodCrossFade(on);
-        std::cout << "[lod-crossfade] " << (on ? "an" : "aus") << std::endl;
+        // Einblenden neuer Chunks mitschalten: so hebelt EIN Tastendruck den
+        // kompletten Fade-Pfad aus (Pass A2 + Cross-Fade-Vorgänger). Damit lässt
+        // sich am laufenden Bild A/B messen, ob der Fade Frame-Zeit kostet —
+        // die [frametime]-Zeile in drawstats.log ist die Gegenprobe.
+        render::RegionMeshStore::setAppearFadeSeconds(
+            on ? config_.chunkAppearFadeSeconds : 0.f);
+        std::cout << "[lod-crossfade] " << (on ? "an" : "aus")
+                  << " (inkl. Chunk-Einblenden)" << std::endl;
     }
     lPrevRaw_ = lNow;
 
@@ -383,8 +501,12 @@ void TerrainWorld::renderTerrain() {
     // -1 = Occlusion aus (O-Toggle).
     const int occlR = occlusionEnabled_.load(std::memory_order_relaxed)
                           ? std::min(fullVoxelRadiusChunks_, 32) : -1;
+    // CPU-Zeit des Draw-Submits getrennt mitschreiben (s. drawstats::frameDrawMs):
+    // sie sagt, ob die Frame-Zeit an der Sub-Draw-ANZAHL hängt oder an der GPU.
+    const double tDraw = glfwGetTime();
     chunkManager_.drawChunks(camera, window, blockLib_, renderDistanceChunks_, occlR,
                              currentFog());
+    drawstats::frameDrawMs += (glfwGetTime() - tDraw) * 1000.0;
 
 
 }

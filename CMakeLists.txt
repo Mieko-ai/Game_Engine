@@ -207,6 +207,8 @@ add_library(GameEngine
         Engine_/resources/MeshLibary/ChunkMeshLibrary.cpp
         Engine_/resources/MeshLibary/ChunkMeshLibrary.h
         Engine_/resources/MeshLibary/GpuBufferUtils.h
+        Engine_/world/Block_Data.cpp
+        Engine_/world/Block_Data.h
         Engine_/render/LoadingScreen.cpp
         Engine_/render/LoadingScreen.h
         Engine_/core/FrameLimiter.h

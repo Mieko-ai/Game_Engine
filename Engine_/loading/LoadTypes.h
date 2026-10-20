@@ -73,6 +73,9 @@ struct ChunkLoadRequest {
     // koordinaten. Das Fernband baut aus der Dichte und kennt keine Voxel — ohne
     // diese Liste blieben gebaute Strukturen in der Ferne unsichtbar.
     std::vector<AreaEdit> areaEdits;
+    // Snapshot of per-block state. Appended so existing aggregate initializers
+    // keep their field positions; the mesher needs blockVolume on the worker.
+    std::vector<Block_Data> blockDataCopy;
 };
 
 struct ChunkMeshResult {
@@ -86,6 +89,7 @@ struct ChunkMeshResult {
     // Worker-generierte Blöcke (generate-Request): nicht-leer ⇔ der Commit muss
     // sie in den Chunk übernehmen (auch Luft-Chunks liefern volle 32k Nullen).
     std::vector<BlockId> genBlocks;
+    std::vector<Block_Data> genBlockData;
 };
 
 struct LoadRequest {

@@ -36,6 +36,12 @@ public:
     // gehört dem Main-Thread). radiusChunks <= 0 = aus.
     void waitForLoadedChunks(int radiusChunks);
 
+    // Update-Thread: sind alle Chunks im aktuellen Nahband-Umkreis der Kamera
+    // fertig geladen? Dünner Wrapper über ChunkManager::loadStatus mit dem
+    // Radius, den updateTerrain auch zum Streamen benutzt. NUR vom Update-Thread
+    // aufrufen (liest chunks_ und die Kameraposition ohne Lock).
+    bool allChunksLoaded() const;
+    ChunkManager::LoadStatus chunkLoadStatus() const;
     // Nicht blockierende Abfrage für das laufende Streaming. Auf dem Update-Thread
     // aufrufen; true bedeutet, dass alle aktuell angeforderten Chunks fertig
     // generiert/gemesht und ihre GPU-Uploads abgeschlossen sind.
@@ -186,8 +192,29 @@ protected:
     void handleBlockEditInput();
     BlockId selectedBlock_ = 1;               // aktiver Bau-Block (0 wäre Luft)
     static constexpr float kEditReach = 6.0f; // Reichweite in Blöcken
+    // ── Einheitliche Distanz-Reihenfolge Nah-/Fernband ──────────────────────
+    // Nah- und Fernband liefen als zwei unabhängige Ring-Scans nebeneinander:
+    // ein Fern-Tile in 90 Chunks Entfernung konnte angefordert (und, weil es nur
+    // eine Heightmap ist, auch fertig) sein, während 20 Chunks vor der Kamera
+    // noch Voxel-Chunks fehlten. Jetzt kaskadiert es strikt nach Distanz:
+    // Nahband → Fern-Tiles → Fern-Regionen. Jede Stufe kommt erst dran, wenn die
+    // davor in diesem Tick nichts Neues mehr anzufordern hatte.
+    int  nearStreamCreated_ = 0; // Rückgabe des letzten Nahband-Ringscans
+    int  farStarveTicks_    = 0; // Ticks, die das Fernband deswegen ausgesetzt hat
+    // Verhungerungs-Schutz: bei Dauerflug findet das Nahband an der Vorderkante
+    // IMMER neue Zellen, das Fernband käme sonst nie dran und der Horizont
+    // bliebe leer. Nach so vielen ausgesetzten Ticks darf es einmal durch.
+    static constexpr int kFarStarveLimit = 8;
+
     unsigned farTick_ = 0;    // updateFarTiles-Kadenz (jeder 4. Update-Tick)
     unsigned updateTick_ = 0; // Tick-Slicing der Nahband-Vollscans (updateTerrain)
+
+    // ── Konsolen-Report des Ladezustands (Update-Thread) ─────────────────────
+    // Gibt den Wechsel „lädt“ ⇄ „fertig“ aus und dazwischen den Fortschritt,
+    // aber nur wenn sich etwas geändert hat — sonst flutet es bei 120 Hz.
+    void reportChunkLoadState(int camCX, int camCZ, int radius);
+    int  loadReportReady_ = -1;    // zuletzt gemeldete ready-Zahl (-1 = nie gemeldet)
+    bool loadReportDone_  = false; // zuletzt gemeldeter complete()-Zustand
 };
 
 

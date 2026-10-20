@@ -6,9 +6,11 @@
 #include <unordered_set>
 #include <cstdint>
 #include <climits>
+#include <cstddef>
 #include <vector>
 #include <algorithm>
 #include <cstdlib>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 #include "Chunk.h"
@@ -81,6 +83,24 @@ public:
     // aus game.json setzen; chunkSampler() liest ihn bei der (lazy) Erzeugung.
     static void setChunkTextureLodBias(float bias);
 
+    // ── Textur → Flat-Farbe überblenden (Anti-Pop an der LOD-Bandgrenze) ───
+    // Ab lodBands[2] wechselt ein Chunk vom texturierten in den flat-gefärbten
+    // Mesh-Bucket (buildGreedy → buildMerged, uRenderMode 0 → 1). Das war ein
+    // harter Schnitt MITTEN im ungenebelten Bild: Textur weg, Farbe springt,
+    // Umriss wird 2×2-grob — alles in einem Frame, als sichtbarer Ring um die
+    // Kamera. Der Shader mischt jetzt schon davor auf exakt die Palette-Farbe des
+    // Flat-Pfads, sodass an der Grenze selbst nichts mehr springt.
+    // pct = Startpunkt des Fensters als Anteil der Bandgrenze (0..1); >= 1
+    // schaltet die Überblendung ab (altes Verhalten).
+    static void setTextureFadePct(float pct);
+
+    // Anteil der Renderdistanz, der tatsächlich GEZEICHNET wird (0..1]. Geladen,
+    // gemesht und auf der GPU gehalten wird weiterhin der volle Radius — nur das
+    // äußerste Stück bleibt ungezeichnet. Dadurch ist der Ring, der beim
+    // Vorwärtsfliegen sichtbar wird, längst fertig, statt genau an der Sichtgrenze
+    // aufzutauchen. 1.0 = altes Verhalten (zeichnen bis zur Ladegrenze).
+    static void setDrawDistanceFactor(float f);
+
     // ── Fernband (Phase 2) — Heightmap-Tiles ohne Chunk-Objekt ──────────────
     // Update-Thread: fehlende Fern-Tiles im Band (fullRadius, farRadius] anfordern.
     // Läuft Ring-PERIMETER mit persistentem Cursor ab (kein Boxfilter — der wäre
@@ -101,7 +121,13 @@ public:
     // (Basis-LOD, region-aligned gecappt); Regionen mit dR >= farRegionInnerRadius:
     // Region-Tiles. Grenzregionen bleiben chunk-granular — deren lod-7-Chunk-Tiles sind
     // pixel-identisch zu Region-Tile-Zellen (gleiches 16er-Raster, gleiche Höhen).
-    static int farChunkRadius(int fullRadius)       { return fullRadius + 24; }
+    // Breite des chunk-granularen Fernband-Rings. JEDES Tile darin ist ein
+    // eigener Sub-Draw; dahinter zeichnet EIN glMultiDrawElementsIndirect die
+    // ganzen Region-Tiles. Schmaler = deutlich weniger Draw-Calls (die Ringfläche
+    // wächst mit dem Radius), aber die gröberen 16-Block-Zellen der Region-Tiles
+    // beginnen früher. Der innerR-Beweis unten gilt für jede Breite.
+    static void setFarChunkBand(int chunks) { s_farChunkBand_ = std::max(0, chunks); }
+    static int farChunkRadius(int fullRadius)       { return fullRadius + s_farChunkBand_; }
     // Beweis innerR: nächster Chunk einer dR-Region ist >= dR*8-7; bei dR = innerR ist
     // das > farChunkRadius für JEDE Kameraposition innerhalb ihrer Region.
     static int farRegionInnerRadius(int fullRadius) { return (farChunkRadius(fullRadius) + 7) / 8 + 1; }
@@ -138,10 +164,44 @@ public:
     // chunks whose Chebyshev distance to (camCX, camCZ) exceeds renderDistance.
     void unloadDistantChunks(int camCX, int camCZ, int renderDistance);
 
+    // ── Ladezustand des Nahbands (Update-Thread) ────────────────────────────
+    // Momentaufnahme: wie viele der Chunks, die im Umkreis geladen sein SOLLEN,
+    // sind es auch wirklich. Jede Zelle im Chebyshev-Quadrat [camC±radius] wird
+    // genau einem Zähler zugeordnet (expected == ready+missing+inFlight+dirty+wrongLod).
+    struct LoadStatus {
+        int radius   = 0;
+        int expected = 0; // (2*radius+1)² — alle Zellen, die geladen sein sollen
+        int ready    = 0; // fertig: Blöcke da, Mesh committed, LOD passt, nicht dirty
+        int missing  = 0; // kein Chunk-Objekt ODER angelegt, aber nie gemesht
+        int inFlight = 0; // Request liegt beim Loader-Worker
+        int dirty    = 0; // wartet auf Re-Mesh (Edit / Nachbar-Cull)
+        int wrongLod = 0; // gemesht, aber LOD-Band passt nicht → Rebuild steht an
+        // Fertige Meshes, die noch auf die GPU warten. GLOBAL, also inklusive
+        // Fernband-Tiles — solange etwas hochlädt, steht das Bild noch nicht.
+        std::size_t pendingUploads = 0;
+        // Rein informativ: das Fernband besteht aus Heightmap-Tiles, nicht aus
+        // Voxel-Chunks, und geht deshalb NICHT in complete() ein.
+        int farTilesInFlight   = 0;
+        int farRegionsInFlight = 0;
+
+        // "Alles im Umkreis geladen" — kein Chunk fehlt, keiner ist in Arbeit,
+        // und nichts hängt mehr in der Upload-Warteschlange.
+        bool complete() const { return ready == expected && pendingUploads == 0; }
+    };
+
+    // Update-Thread only (liest chunks_/inFlight_/farState_). radius = Nahband-
+    // Radius (in Chunks), üblicherweise min(fullVoxelRadius, renderDistance).
+    LoadStatus loadStatus(int camCX, int camCZ, int radius) const;
+
+    // Kurzform von loadStatus(...).complete() für Aufrufer ohne Zählerbedarf.
+    bool allChunksLoaded(int camCX, int camCZ, int radius) const {
+        return loadStatus(camCX, camCZ, radius).complete();
+    }
+
     // Modify a block in world coordinates. Der Edit wird IMMER im EditStore
     // festgehalten (überlebt Unload/Neugenerierung und gilt auch außerhalb des
     // Nahbands); ein geladener Chunk wird zusätzlich sofort re-gemesht.
-    void setBlock(int wx, int wy, int wz, int blockId);
+    void setBlock(int wx, int wy, int wz, int blockId, uint8_t blockVolume = 0xFF);
 
     // Update-Thread: Zugriff auf die Spieler-Deltas (Persistenz-Layer, Fern-Builds).
     EditStore&       editStore()       { return editStore_; }
@@ -225,8 +285,16 @@ private:
 
     bool regionFarActive_ = false; // s. setRegionFarActive
 
+    // uTexFade-Uniform: x = Startdistanz in Blöcken, y = 1/(Ende-Start). Ende ist
+    // die LOD3→LOD4-Bandgrenze (lodBands_[2]), ab der der Flat-Bucket übernimmt.
+    glm::vec2 texFadeParams() const;
+
     // LOD-Band-Obergrenzen (Distanz-Chebyshev) für LOD 0/1/3/4/5; dahinter LOD 6.
     std::array<int, 5> lodBands_{2, 5, 9, 15, 21};
+
+    // s. setFarChunkBand — static, weil farChunkRadius/farRegionInnerRadius
+    // static sind (TerrainWorld ruft sie ohne Instanz).
+    static inline int s_farChunkBand_ = 24;
 };
 
 template<typename FillFn>
@@ -248,6 +316,8 @@ void ChunkManager::requestChunkLoad(int cx, int cz, int lod, FillFn fillFn) {
         cx, cz, lod, false,
         chunk.blocks
     };
+    if (lod <= ChunkMesher::volumeMaxLod()) // s. requestMeshRebuild
+        req.chunkRequest->blockDataCopy = chunk.blockData;
     req.chunkRequest->neighbors = gatherNeighborMasks(cx, cz);
     if (Loaderloop::enqueue_request(req)) {
         inFlight_.insert(k);

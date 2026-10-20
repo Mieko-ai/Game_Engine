@@ -2,13 +2,18 @@
 #include <cstdlib>
 #include <utility>
 #include <glad/glad.h>
+#define GLFW_INCLUDE_NONE   // nur glfwGetTime für die Einblend-Uhr
+#include <GLFW/glfw3.h>
 
 #include "ChunkMeshLibrary.h"
 #include "GpuBufferUtils.h"
+#include "render/RegionMeshStore.h"
+#include "render/DrawStats.h"
 
 ThreadSafeQueue<ChunkMeshUploadRequest>   ChunkMeshLibrary::chunkUploadQueue_;
 std::unordered_map<int64_t, ChunkGpuMesh> ChunkMeshLibrary::chunkMeshes_;
 std::vector<ChunkMeshUploadRequest>       ChunkMeshLibrary::pendingChunkUploads_;
+std::atomic<size_t>                      ChunkMeshLibrary::pendingCount_{0};
 std::atomic<size_t>                        ChunkMeshLibrary::pendingUploadCount_{0};
 
 void ChunkMeshLibrary::deleteGpuBuffers(ChunkGpuMesh &mesh) {
@@ -20,6 +25,7 @@ void ChunkMeshLibrary::deleteGpuBuffers(ChunkGpuMesh &mesh) {
 void ChunkMeshLibrary::enqueueChunkMeshUpload(ChunkMeshUploadRequest req) {
     pendingUploadCount_.fetch_add(1, std::memory_order_release);
     chunkUploadQueue_.push(std::move(req));
+    pendingCount_.fetch_add(1, std::memory_order_relaxed);
 }
 
 void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int camCZ) {
@@ -43,7 +49,10 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
             if (!replaced) pendingChunkUploads_.push_back(std::move(req));
         }
     }
-    if (pendingChunkUploads_.empty()) return;
+    if (pendingChunkUploads_.empty()) {
+        pendingCount_.store(0, std::memory_order_relaxed);
+        return;
+    }
 
     // Nah vor fern: bei knappem Budget zuerst die Chunks um die Kamera
     // (priorisiert damit automatisch auch Edits in Spielernähe).
@@ -57,10 +66,18 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
 
     // Byte-Budget pro Frame gegen Upload-Spikes. Immer mindestens 1 Upload,
     // damit ein einzelnes Mesh über dem Budget nicht dauerhaft verhungert.
+    // Zeitbudget wie im Region-Pfad (s. RegionMeshStore::setUploadMsBudget):
+    // der GL-Upload läuft zwangsläufig auf dem Render-Thread und synchronisiert
+    // gegen laufende Draws — Bytes schätzen diese Kosten schlecht.
+    const double tUploadStart = glfwGetTime();
+    const double msBudget = static_cast<double>(render::RegionMeshStore::uploadMsBudget());
+
     size_t bytesUploaded = 0;
     size_t done = 0;
     for (; done < pendingChunkUploads_.size(); ++done) {
         if (maxBytes > 0 && done > 0 && bytesUploaded >= maxBytes) break;
+        if (msBudget > 0.0 && done > 0 &&
+            (glfwGetTime() - tUploadStart) * 1000.0 >= msBudget) break;
         auto& req = pendingChunkUploads_[done];
         if (req.vertices.empty()) continue;
         bytesUploaded += (req.vertices.size() + req.indices.size()) * sizeof(uint32_t);
@@ -69,11 +86,15 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
 
         // Delete old GPU buffers if this chunk already has a mesh
         auto it = chunkMeshes_.find(k);
-        if (it != chunkMeshes_.end() && it->second.valid) {
+        const bool wasVisible = it != chunkMeshes_.end() && it->second.valid;
+        if (wasVisible) {
             deleteGpuBuffers(it->second);
         }
 
         ChunkGpuMesh mesh;
+        // Nur beim ersten Erscheinen einblenden — ein Re-Mesh (Edit/LOD) soll
+        // nicht jedes Mal erneut aus dem Nebel auftauchen.
+        mesh.appearStart = wasVisible ? 0.0 : glfwGetTime();
         mesh.chunkX      = req.chunkX;
         mesh.chunkZ      = req.chunkZ;
         mesh.lodLevel    = req.lodLevel;
@@ -105,6 +126,7 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
     // Hochgeladene Einträge entfernen; der Rest wartet aufs nächste Frame.
     pendingChunkUploads_.erase(pendingChunkUploads_.begin(),
                                pendingChunkUploads_.begin() + static_cast<std::ptrdiff_t>(done));
+    pendingCount_.store(pendingChunkUploads_.size(), std::memory_order_relaxed);
     if (done > 0)
         pendingUploadCount_.fetch_sub(done, std::memory_order_acq_rel);
 }

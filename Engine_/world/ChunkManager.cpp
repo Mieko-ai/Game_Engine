@@ -73,6 +73,25 @@ bool aabbInFrustum(const Frustum& f, const glm::vec3& mn, const glm::vec3& mx) {
     return true;
 }
 
+// True, wenn die AABB KOMPLETT im Frustum liegt (inkl. derselben Marge). Dann
+// liegt auch jede Teil-AABB darin — der Per-Slot-Test einer Region kann komplett
+// entfallen. Genau EIN Test pro Region ersetzt so bis zu 64 Tests pro Bucket;
+// bei ein paar hundert sichtbaren Regionen sind das ~100k Ebenen-Tests weniger
+// pro Frame, und der Normalfall (Region mitten im Bild) trifft immer zu.
+bool aabbFullyInFrustum(const Frustum& f, const glm::vec3& mn, const glm::vec3& mx) {
+    constexpr float kFrustumMarginBlocks = 16.0f;
+    for (const glm::vec4& p : f.planes) {
+        // Negative vertex: die AABB-Ecke am weitesten GEGEN die Ebenennormale.
+        // Liegt die noch drin, liegt die ganze Box drin.
+        glm::vec3 nv(p.x >= 0 ? mn.x : mx.x,
+                     p.y >= 0 ? mn.y : mx.y,
+                     p.z >= 0 ? mn.z : mx.z);
+        if (glm::dot(glm::vec3(p), nv) + p.w < -kFrustumMarginBlocks)
+            return false;
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Hardware occlusion culling (render thread only).
 //
@@ -159,6 +178,11 @@ OcclusionGL& occlusionGL() {
 // auf den Sampler angewandt (drawChunksRegions) → live wirksam + world-switch-fest,
 // ohne GL-Aufruf aus dem Setup-Thread. Nur-Wert-Setter (setChunkTextureLodBias).
 static float s_chunkLodBias = 1.0f;
+// Anteil der Renderdistanz, der gezeichnet wird (s. setDrawDistanceFactor).
+static float s_drawDistanceFactor = 0.95f;
+// Startpunkt der Textur→Flat-Überblendung als Anteil der LOD3→LOD4-Bandgrenze
+// (s. setTextureFadePct). >= 1 = aus.
+static float s_texFadePct = 0.55f;
 
 // Dedicated sampler for the chunk passes: trilinear mipmaps + LINEAR + anisotropy +
 // REPEAT (per-block tiling). Fixes distant texture shimmer; isolated via a sampler
@@ -200,7 +224,9 @@ GLuint blockPaletteTex(const BlockLib& blockLib) {
     for (int id = 1; id < count; ++id) {
         const BlockDef& def = blockLib.getBlockDef(id);
         for (int f = 0; f < 6; ++f) {
-            const int idx = ((def.renderLayer & 0xF) << 6) | (def.textureID[f] & 0x3F);
+            // Layer-Maske MUSS zu safeTexId/packVertex passen (2-bit Layer-Feld),
+            // sonst liest der Shader eine andere Palette-Bank als hier geschrieben wird.
+            const int idx = ((def.renderLayer & 0x3) << 6) | (def.textureID[f] & 0x3F);
             px[static_cast<size_t>(idx) * 4 + 0] = static_cast<uint8_t>(def.color[0] * 255.0f);
             px[static_cast<size_t>(idx) * 4 + 1] = static_cast<uint8_t>(def.color[1] * 255.0f);
             px[static_cast<size_t>(idx) * 4 + 2] = static_cast<uint8_t>(def.color[2] * 255.0f);
@@ -225,6 +251,23 @@ GLuint blockPaletteTex(const BlockLib& blockLib) {
 Chunk* ChunkManager::getChunk(int cx, int cz) {
     auto it = chunks_.find(key(cx, cz));
     return it != chunks_.end() ? it->second.get() : nullptr;
+}
+
+void ChunkManager::setDrawDistanceFactor(float f) {
+    s_drawDistanceFactor = std::clamp(f, 0.1f, 1.0f);
+}
+
+void ChunkManager::setTextureFadePct(float pct) {
+    s_texFadePct = std::clamp(pct, 0.0f, 1.0f);
+}
+
+glm::vec2 ChunkManager::texFadeParams() const {
+    // Ende = Bandgrenze LOD3→LOD4 in Blöcken: genau dort wandert der Chunk in den
+    // Flat-Bucket, also muss die Überblendung dort FERTIG sein.
+    const float end = static_cast<float>(lodBands_[2] * CHUNK_SIZE);
+    if (s_texFadePct >= 1.0f || end <= 0.0f) return glm::vec2(0.0f); // y = 0 ⇒ Gewicht 0
+    const float start = end * s_texFadePct;
+    return glm::vec2(start, 1.0f / std::max(1.0f, end - start));
 }
 
 void ChunkManager::setChunkTextureLodBias(float bias) {
@@ -322,6 +365,11 @@ bool ChunkManager::requestMeshRebuild(int cx, int cz, int lod, bool highPriority
         cx, cz, lod, highPriority,
         chunk->blocks
     };
+    // 96 KB pro Chunk (32768 × 3 B) — nur mitschicken, wenn dieses LOD den
+    // Sub-Block-Mesher überhaupt benutzt. Für alle gröberen LODs war das ein
+    // reiner Kopier- und Allokations-Aufwand ohne Wirkung.
+    if (lod <= ChunkMesher::volumeMaxLod())
+        req.chunkRequest->blockDataCopy = chunk->blockData;
     req.chunkRequest->neighbors = gatherNeighborMasks(cx, cz);
     if (Loaderloop::enqueue_request(req)) {
         inFlight_.insert(k);
@@ -392,11 +440,13 @@ int ChunkManager::streamAroundGenerate(int camCX, int camCZ, int radius,
     constexpr float kCosCone = 0.42f;
     constexpr int   kAlwaysR = 4;
 
-    struct Cell { int cx, cz, r; };
-    std::vector<Cell> deferred; // Rücken-Zellen (nur fehlende — im Regelfall wenige)
+    struct Cell { int cx, cz; };
+    std::vector<Cell> deferred; // Rücken-Zellen DIESES Rings (meist wenige)
 
     int created = 0;
     for (int r = 0; r <= radius && created < maxNewPerCall; ++r) {
+        const int lod = desiredLodForDistance(r);
+        deferred.clear();
         for (int dz = -r; dz <= r && created < maxNewPerCall; ++dz) {
             for (int dx = -r; dx <= r && created < maxNewPerCall; ++dx) {
                 if (std::max(std::abs(dx), std::abs(dz)) != r) continue; // nur Ring r
@@ -406,21 +456,26 @@ int ChunkManager::streamAroundGenerate(int camCX, int camCZ, int radius,
                     const float len = std::sqrt(static_cast<float>(dx * dx + dz * dz));
                     if (static_cast<float>(dx) * fwdX + static_cast<float>(dz) * fwdZ
                             < kCosCone * len) {
-                        deferred.push_back({cx, cz, r});
+                        deferred.push_back({cx, cz});
                         continue;
                     }
                 }
-                if (!requestChunkGenerate(cx, cz, desiredLodForDistance(r), lattice))
+                if (!requestChunkGenerate(cx, cz, lod, lattice))
                     return created;
                 ++created;
             }
         }
-    }
-    for (const Cell& c : deferred) {
-        if (created >= maxNewPerCall) break;
-        if (!requestChunkGenerate(c.cx, c.cz, desiredLodForDistance(c.r), lattice))
-            return created;
-        ++created;
+        // Rücken-Zellen NOCH IN DIESEM RING nachholen, bevor Ring r+1 beginnt.
+        // Früher liefen sie erst nach ALLEN Ringen — dann entstanden Chunks weit
+        // vorne, während direkt neben der Kamera noch Löcher waren, was von innen
+        // wie zufällige Spawns aussieht. Die Blickrichtung priorisiert jetzt nur
+        // noch INNERHALB eines Rings, die Distanz-Reihenfolge bleibt strikt.
+        for (const Cell& c : deferred) {
+            if (created >= maxNewPerCall) return created;
+            if (!requestChunkGenerate(c.cx, c.cz, lod, lattice))
+                return created;
+            ++created;
+        }
     }
     return created;
 }
@@ -461,10 +516,13 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results) {
                 // erst JETZT re-cullen — bis hierhin war der Chunk Luft, ein
                 // früheres markNeighborsDirty hätte gegen Luft geculled.
                 chunk->blocks = std::move(res.genBlocks);
+                chunk->blockData = std::move(res.genBlockData);
+                chunk->inventories.clear();
                 // Edits nachtragen, die zwischen Enqueue-Snapshot und Commit
                 // eingetroffen sind — genBlocks kennt sie nicht. Der Store ist die
                 // Wahrheit, damit konvergiert der Chunk immer auf den Bauzustand.
-                editStore_.applyToChunk(chunk->blocks, res.chunkX, res.chunkZ);
+                editStore_.applyToChunk(chunk->blocks, chunk->blockData,
+                                        res.chunkX, res.chunkZ);
                 chunk->invalidateBoundaryPlanes(); // Blöcke ersetzt (umgeht setBlock)
                 markNeighborsDirty(res.chunkX, res.chunkZ);
             }
@@ -477,17 +535,24 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results) {
         // der Legacy-Pfad kann sie nicht darstellen → dort weiterhin skippen.
         if (res.meshData.empty() && !render::RegionMeshStore::enabled()) continue;
 
+        // MOVE, nicht kopieren: res.meshData gehört diesem Ergebnis und wird
+        // danach nicht mehr gelesen. Vorher lag hier pro fertigem Chunk eine
+        // komplette Heap-Allokation + memcpy des Meshes auf dem Update-Thread —
+        // beim Startladen zehntausendfach. Das trifft den globalen Allocator, den
+        // sich Update- und Render-Thread teilen, also stottert der Render-Thread
+        // mit, obwohl das Meshing längst auf den Workern lief.
         ChunkMeshUploadRequest upload{
             res.chunkX, res.chunkZ, res.lodLevel,
             res.meshData.minY, res.meshData.maxY,
-            res.meshData.vertices,
-            res.meshData.indices
+            std::move(res.meshData.vertices),
+            std::move(res.meshData.indices)
         };
-        upload.verticesT  = res.meshData.verticesT; // Transparent-Strom (Pass T)
-        upload.indicesT   = res.meshData.indicesT;
+        upload.verticesT  = std::move(res.meshData.verticesT); // Transparent (Pass T)
+        upload.indicesT   = std::move(res.meshData.indicesT);
         upload.minYT      = res.meshData.minYT;
         upload.maxYT      = res.meshData.maxYT;
         upload.regionTile = res.regionTile;
+        upload.farTile    = res.farTile; // Fernband-Übernahme überblenden (s. SlotAlloc)
         if (render::RegionMeshStore::enabled())
             render::RegionMeshStore::enqueue(std::move(upload));
         else
@@ -916,6 +981,7 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
     shader.setFloat("uFogEnd", fog.end);
     shader.setVec3("uFogHaze", glm::vec3(fog.hazeStart,
                                          1.f / (fog.hazeEnd - fog.hazeStart), fog.hazeMax));
+    shader.setVec2("uTexFade", texFadeParams()); // s. setTextureFadePct
 
     // Texture-Array (Unit 0) + Block-Palette als Textur (Unit 1, 16×64 RGBA).
     int count = blockLib.blockCount();
@@ -969,7 +1035,8 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
         // Render distance (Chebyshev, in chunks): too far → release its GPU mesh.
         int dist = std::max(std::abs(gpuMesh.chunkX - camCX),
                             std::abs(gpuMesh.chunkZ - camCZ));
-        if (dist > renderDistance) {
+        if (dist > std::max(1, static_cast<int>(
+                static_cast<float>(renderDistance) * s_drawDistanceFactor))) {
             toRelease.emplace_back(gpuMesh.chunkX, gpuMesh.chunkZ);
             continue;
         }
@@ -1032,6 +1099,12 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
     glCullFace(GL_FRONT);
 
     int lastRenderMode = -1; // set uRenderMode only when it actually changes
+    // Einblenden neu erschienener Chunks (Pendant zum Region-Pfad). Fadende
+    // Chunks überspringt der Hauptdurchgang und zeichnet sie danach geblendet.
+    const double nowT      = glfwGetTime();
+    const double appearDur = std::max(0.0001,
+                                      static_cast<double>(render::RegionMeshStore::appearFadeSeconds()));
+    std::vector<const DrawItem*> fadingItems;
     for (const DrawItem& it : items) {
         OcclState& st = occl[it.k];
         if (it.camInside) st.visible = true; // never cull the chunk we're standing in
@@ -1044,6 +1117,10 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
             shader.setInt("uRenderMode", renderMode);
             lastRenderMode = renderMode;
         }
+        // Points-LOD bleibt außen vor: kein Index-Buffer, glDrawElements zöge
+        // nichts — und im Fernband erledigt der Fog das Auftauchen ohnehin.
+        if (gm.lodLevel < CHUNK_POINT_LOD && gm.appearStart > 0.0 &&
+            (nowT - gm.appearStart) < appearDur) { fadingItems.push_back(&it); continue; }
 
         glBindVertexArray(gm.vao);
         if (gm.lodLevel >= CHUNK_POINT_LOD) {
@@ -1054,6 +1131,34 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
         }
         ++drawstats::drawCalls;
         ++drawstats::subDraws;
+    }
+    // Einblendende Chunks danach mit echtem Alpha darüber (wie Pass A2 im
+    // Region-Pfad): Blending an, Depth-Write aus, Depth-Test bleibt.
+    if (!fadingItems.empty()) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        for (const DrawItem* fi : fadingItems) {
+            const ChunkGpuMesh& gm = *fi->mesh;
+            const float fade = 1.0f - static_cast<float>(
+                std::clamp((nowT - gm.appearStart) / appearDur, 0.0, 1.0));
+            shader.setVec3("uChunkOrigin", fi->origin - rebase);
+            shader.setFloat("uFadeScalar", fade);
+            const int renderMode = gm.lodLevel <= CHUNK_TEXTURE_MAX_LOD ? 0 : 1;
+            if (renderMode != lastRenderMode) {
+                shader.setInt("uRenderMode", renderMode);
+                lastRenderMode = renderMode;
+            }
+            glBindVertexArray(gm.vao);
+            glDrawElements(GL_TRIANGLES, gm.indexCount, GL_UNSIGNED_INT, nullptr);
+            ++drawstats::drawCalls;
+            ++drawstats::subDraws;
+        }
+        // Noch mit gebundenem Chunk-Programm zurücksetzen (glUniform1f trifft
+        // immer das AKTUELLE Programm; Pass B bindet gleich das Occlusion-Programm).
+        shader.setFloat("uFadeScalar", 0.0f);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
     }
 
     // --- Pass B: re-test every candidate's bounding box for next frame. Depth test
@@ -1132,6 +1237,10 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     const double fadeNow = glfwGetTime();
     const double fadeDur = std::max(0.0001, static_cast<double>(RegionMeshStore::lodFadeSeconds()));
     const bool   doFade  = RegionMeshStore::lodCrossFade();
+    // Einblenden neuer Chunks aus der Nebelfarbe — eigene Dauer, unabhängig vom
+    // LOD-Cross-Fade (der ist ein Screen-Door-Dither, das hier ein Farb-Mix).
+    const double appearDur = std::max(0.0001,
+                                      static_cast<double>(RegionMeshStore::appearFadeSeconds()));
     RegionMeshStore::advanceFades(fadeNow);
 
     Shader& shader = ShaderLibrary::get(ShaderType::CHUNK_REGION_SHADER);
@@ -1162,6 +1271,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     shader.setFloat("uFogEnd", fog.end);
     shader.setVec3("uFogHaze", glm::vec3(fog.hazeStart,
                                          1.f / (fog.hazeEnd - fog.hazeStart), fog.hazeMax));
+    shader.setVec2("uTexFade", texFadeParams()); // s. setTextureFadePct
     // GLSL-Uniforms defaulten auf 0 — ohne explizites Set kollabiert alle Geometrie auf x=z=0.
     shader.setFloat("uCoordScaleXZ", 1.0f);
 
@@ -1205,16 +1315,25 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     constexpr int   RS = render::REGION_SIZE_CHUNKS;                 // 8 Chunks
     constexpr float RW = static_cast<float>(RS * CHUNK_SIZE);        // 128 Blöcke
 
+    // Gezeichnet wird etwas näher als geladen (s. setDrawDistanceFactor).
+    const int drawDistance = std::max(1, static_cast<int>(
+        static_cast<float>(renderDistance) * s_drawDistanceFactor));
+
     struct DrawItem {
         Region*   region;
         glm::vec3 mn, mx;
         int       dist;
         bool      camInside;
         bool      noQuery;   // keine Occlusion-Query: Fernband oder O-Toggle aus
+        bool      allIn;     // Region komplett im Frustum ⇒ Per-Slot-Test entfällt
     };
-    std::vector<DrawItem> items;
+    // Render-Thread-only Scratch (wie frameCounter/prevFwd): static, damit der
+    // Heap nicht jeden Frame ~20 KB neu holt und wieder freigibt.
+    static std::vector<DrawItem> items;
+    static std::vector<int64_t>  toRelease;
+    items.clear();
+    toRelease.clear();
     items.reserve(regionMap.size());
-    std::vector<int64_t> toRelease;
 
     for (auto& [rk, region] : regionMap) {
         // Leergeräumte Regionen (alle Slots released) aufräumen.
@@ -1228,7 +1347,12 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
         int nearCX = std::clamp(camCX, region.regionX * RS, region.regionX * RS + RS - 1);
         int nearCZ = std::clamp(camCZ, region.regionZ * RS, region.regionZ * RS + RS - 1);
         int dist = std::max(std::abs(nearCX - camCX), std::abs(nearCZ - camCZ));
-        if (dist > renderDistance) {
+        // Zeichen-Radius < Lade-Radius (s. setDrawDistanceFactor): der äußerste
+        // geladene Ring bleibt auf der GPU, wird aber noch nicht gezeichnet. Beim
+        // Vorwärtsfliegen ist er dadurch schon fertig, wenn er sichtbar wird —
+        // statt genau an der Sichtgrenze aufzutauchen. GELÖST wird weiterhin erst
+        // ab dem vollen Lade-Radius, sonst würde der Ring dauernd neu hochgeladen.
+        if (dist > drawDistance) {
             // Release-Marge +2: ausgerichtet auf die farState_-Erase-Marge, sonst
             // reißen beim Zurückfliegen Loch-Ringe (Tile-State weg, Slot auch weg,
             // aber kein Re-Stream, weil der Cursor schon drüber hinaus ist).
@@ -1240,6 +1364,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
         glm::vec3 mn(region.regionX * RW, static_cast<float>(region.minY), region.regionZ * RW);
         glm::vec3 mx(mn.x + RW, static_cast<float>(region.maxY) + 1.0f, mn.z + RW);
         if (!aabbInFrustum(frustum, mn, mx)) continue;
+        const bool allIn = aabbFullyInFrustum(frustum, mn, mx);
 
         bool camInside = camPos.x >= mn.x - 1.0f && camPos.x <= mx.x + 1.0f &&
                          camPos.y >= mn.y - 1.0f && camPos.y <= mx.y + 1.0f &&
@@ -1251,7 +1376,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
         // hohen) LOD-Meshes davor erzeugen dauerhafte Silhouetten-Löcher.
         const bool noQuery = occlusionRadius < 0 || dist > occlusionRadius;
 
-        items.push_back({&region, mn, mx, dist, camInside, noQuery});
+        items.push_back({&region, mn, mx, dist, camInside, noQuery, allIn});
     }
 
     // Front-to-back: nähere Regionen füllen den Depth-Buffer zuerst.
@@ -1291,18 +1416,70 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     glEnable(GL_CULL_FACE);
     glCullFace(GL_FRONT); // Mesher windet CW von außen gesehen (s. drawChunks)
 
-    // Gerade LOD-wechselnde Slots werden aus dem Batch genommen und danach einzeln
-    // mit eigenem uLodFade gezeichnet (Screen-Door-Cross-Fade, Fade-Sub-Pass unten).
-    struct FadeDraw {
-        GLuint      vao;
-        int         mode;       // uRenderMode (0 textured, 1 flat)
-        glm::vec3   originRel;  // uRegionOrigin - rebase
-        GLsizei     count;      // usedIdx
-        const void* idxOff;
-        GLint       baseVert;
-        float       lodFade;    // uLodFade (>0 Fade-IN, <0 Fade-OUT)
+    // ── Ein-/Ausblenden per echtem Alpha ────────────────────────────────────
+    // fadeOf() liefert den AUSBLEND-Anteil eines Slots: 0 = voll sichtbar,
+    // 1 = komplett weg. Zwei Quellen, beide über dasselbe Uniform:
+    //   appearStart  → neu erschienener Chunk blendet EIN (1 → 0)
+    //   fadeDir > 0  → neuer LOD blendet EIN, während der alte (fadeDir < 0)
+    //                  noch VOLL DECKEND im Batch steht und darunter liegt.
+    // Der alte LOD wird also nicht selbst transparent gezogen: er bleibt opak,
+    // bis der neue ihn zugedeckt hat. Ergebnis ist exakt t·neu + (1-t)·alt —
+    // ein sauberer Cross-Fade OHNE durchscheinenden Hintergrund. (Zöge man beide
+    // gleichzeitig auf Alpha, bliebe bei t=0.5 ein Viertel Hintergrund stehen.)
+    auto fadeOf = [&](const render::SlotAlloc& sa) {
+        float f = 0.f;
+        if (sa.appearStart > 0.0)
+            f = 1.0f - static_cast<float>(
+                std::clamp((fadeNow - sa.appearStart) / appearDur, 0.0, 1.0));
+        if (doFade && sa.fadeDir > 0)
+            f = std::max(f, 1.0f - static_cast<float>(
+                std::clamp((fadeNow - sa.fadeStart) / fadeDur, 0.0, 1.0)));
+        return f;
     };
-    std::vector<FadeDraw> fadeDraws;
+    // Billiger Vorab-Test: zwei Feld-Vergleiche statt der clamp-Rechnerei in
+    // fadeOf. Läuft pro Slot und Frame (~135k mal bei 529 Regionen), deshalb
+    // muss der Normalfall "fadet nicht" ohne Arithmetik durchkommen.
+    auto maybeFading = [&](const render::SlotAlloc& sa) {
+        return sa.appearStart > 0.0 || (doFade && sa.fadeDir > 0);
+    };
+    // Fadende Slots brauchen anderen GL-STATE (Blending, Depth-Write aus), aber
+    // keinen eigenen Draw-Call: der Alpha-Wert kommt pro Slot aus einem 64er-
+    // Uniform-Array, der MultiDraw-Batch bleibt also ganz.
+    std::array<float, render::REGION_SLOT_COUNT> fadeArr{};
+    // Spiegelt den Uniform-Zustand des Programms: ein Null-Array muss nur
+    // hochgeladen werden, wenn vorher ein Nicht-Null-Array drin stand. MUSS
+    // static sein (Render-Thread-only wie frameCounter/prevFwd unten) — der
+    // Uniform-Zustand überlebt den Frame, eine frame-lokale Variable hielte ihn
+    // beim nächsten Frame fälschlich für null und überschriebe ein
+    // stehengebliebenes Array nie.
+    static bool fadeArrSet = false;
+    // Hotpath (Pass A/T ohne fadende Slots): O(1), kein Uniform-Upload, keine
+    // Schleife — nur wenn zuletzt ein Nicht-Null-Array drinstand, wird einmal
+    // genullt. Das hier lief vorher als 64er-Schleife vor JEDEM Bucket-Draw.
+    auto clearFadeUniform = [&]() {
+        if (!fadeArrSet) return;
+        fadeArr.fill(0.f);
+        shader.setFloatArray("uSlotFade", render::REGION_SLOT_COUNT, fadeArr.data());
+        fadeArrSet = false;
+    };
+    auto uploadFadeArr = [&](const RegionBucket& b) {
+        bool any = false;
+        for (int s = 0; s < render::REGION_SLOT_COUNT; ++s) {
+            const float f = b.slots[s].live ? fadeOf(b.slots[s]) : 0.f;
+            fadeArr[s] = f;
+            any = any || f > 0.f;
+        }
+        if (!any) { clearFadeUniform(); return; }
+        shader.setFloatArray("uSlotFade", render::REGION_SLOT_COUNT, fadeArr.data());
+        fadeArrSet = true;
+    };
+
+    // Buckets mit fadenden Slots, in Pass A eingesammelt — Pass A2 läuft NUR
+    // über diese. Sonst wäre er ein zweiter Vollscan über alle Regionen und
+    // Slots und würde die Frame-Zeit im Leerlauf glatt verdoppeln.
+    struct FadeBucket { Region* region; int bi; bool allIn; };
+    static std::vector<FadeBucket> fadeBuckets;
+    fadeBuckets.clear();
 
     int lastRenderMode = -1;
     for (const DrawItem& it : items) {
@@ -1323,31 +1500,34 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
 
             // Per-Slot-Frustum-Trim: 64 billige AABB-Tests sparen Sub-Draws an den
             // Sichtkegel-Rändern (eine Region ist 128 m breit).
+            bool bucketFades = false; // fadende Slots → dieser Bucket kommt in Pass A2
             b.counts.clear(); b.idxOffsets.clear(); b.baseVerts.clear(); b.firsts.clear();
             for (int s = 0; s < render::REGION_SLOT_COUNT; ++s) {
                 const render::SlotAlloc& sa = b.slots[s];
                 if (!sa.live || sa.usedVerts == 0) continue;
-                glm::vec3 cmn(regionOrigin.x + (s & 7) * static_cast<float>(CHUNK_SIZE),
-                              static_cast<float>(sa.minY),
-                              regionOrigin.z + (s >> 3) * static_cast<float>(CHUNK_SIZE));
-                glm::vec3 cmx(cmn.x + CHUNK_SIZE, static_cast<float>(sa.maxY) + 1.0f,
-                              cmn.z + CHUNK_SIZE);
-                if (!aabbInFrustum(frustum, cmn, cmx)) continue;
+                if (!it.allIn) { // Region komplett im Bild ⇒ Slot-Test überflüssig
+                    glm::vec3 cmn(regionOrigin.x + (s & 7) * static_cast<float>(CHUNK_SIZE),
+                                  static_cast<float>(sa.minY),
+                                  regionOrigin.z + (s >> 3) * static_cast<float>(CHUNK_SIZE));
+                    glm::vec3 cmx(cmn.x + CHUNK_SIZE, static_cast<float>(sa.maxY) + 1.0f,
+                                  cmn.z + CHUNK_SIZE);
+                    if (!aabbInFrustum(frustum, cmn, cmx)) continue;
+                }
 
-                // Cross-Fade: fadende Slots raus aus dem Batch, separat sammeln.
-                if (doFade && !isPoints && sa.fadeDir != 0) {
-                    float f = static_cast<float>(
-                        std::clamp((fadeNow - sa.fadeStart) / fadeDur, 0.0, 1.0));
-                    float lf = sa.fadeDir > 0 ? std::max(f, 0.001f)
-                                              : std::min(f - 1.0f, -0.001f);
-                    fadeDraws.push_back({b.vao, bucketMode, regionOrigin - rebase,
-                        static_cast<GLsizei>(sa.usedIdx),
-                        reinterpret_cast<const void*>(
-                            static_cast<intptr_t>(sa.idx.first) * static_cast<intptr_t>(sizeof(uint32_t))),
-                        static_cast<GLint>(sa.verts.first), lf});
+                // Einblendende Slots übernimmt Pass A2 (Blending, kein Depth-
+                // Write). AUSblendende (fadeDir < 0) bleiben bewusst hier: sie
+                // zeichnen voll deckend weiter und liefern den Untergrund, über
+                // den der neue LOD blendet. Points bleiben außen vor — reines
+                // Fernband, dort erledigt der Fog das Auftauchen.
+                if (!isPoints && maybeFading(sa) && fadeOf(sa) > 0.f) {
+                    if (!bucketFades) {
+                        bucketFades = true;
+                        fadeBuckets.push_back({&r, bi, it.allIn});
+                    }
                     continue;
                 }
 
+                if (sa.farTile) ++drawstats::subDrawsFar; // Diagnose, s. DrawStats.h
                 if (isPoints) {
                     b.firsts.push_back(sa.verts.first);
                     b.counts.push_back(sa.usedVerts);
@@ -1358,12 +1538,34 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                     b.baseVerts.push_back(sa.verts.first);
                 }
             }
+
+            // Cross-Fade-Vorgänger desselben Buckets (Same-Bucket-LOD-Wechsel,
+            // Fernband-Übernahme): voll deckend mitzeichnen — sie sind der
+            // Untergrund, über den Pass A2 den neuen Mesh blendet. Ihr Slot-Index
+            // im Slot-VBO ist unverändert gültig, und das Fade-Array ist in Pass A
+            // null, also kommen sie mit Alpha 1 heraus.
+            for (const render::OutgoingSlot& os : b.outgoing) {
+                if (isPoints || os.usedIdx == 0) continue;
+                if (!it.allIn) {
+                    glm::vec3 omn(regionOrigin.x + (os.slot & 7) * static_cast<float>(CHUNK_SIZE),
+                                  static_cast<float>(os.minY),
+                                  regionOrigin.z + (os.slot >> 3) * static_cast<float>(CHUNK_SIZE));
+                    glm::vec3 omx(omn.x + CHUNK_SIZE, static_cast<float>(os.maxY) + 1.0f,
+                                  omn.z + CHUNK_SIZE);
+                    if (!aabbInFrustum(frustum, omn, omx)) continue;
+                }
+                b.counts.push_back(os.usedIdx);
+                b.idxOffsets.push_back(reinterpret_cast<const void*>(
+                    static_cast<intptr_t>(os.idx.first) * static_cast<intptr_t>(sizeof(uint32_t))));
+                b.baseVerts.push_back(os.verts.first);
+            }
             if (b.counts.empty()) continue;
 
             if (bucketMode != lastRenderMode) {
                 shader.setInt("uRenderMode", bucketMode);
                 lastRenderMode = bucketMode;
             }
+            clearFadeUniform(); // Batch-Hotpath ist immer voll deckend (O(1))
 
             glBindVertexArray(b.vao);
             if (isPoints) {
@@ -1381,23 +1583,61 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
         }
     }
 
-    // --- Fade-Sub-Pass: die wenigen gerade LOD-wechselnden Slots einzeln, je mit
-    // eigenem uLodFade (alter LOD dithert raus, neuer rein — komplementäres Screen-
-    // Door-Muster). Der Batched-Hotpath oben bleibt unberührt; Hysterese staffelt
-    // die Band-Kreuzer, also sind das nur wenige Einzel-Draws. Depth-/Cull-State
-    // von Pass A gilt weiter (opake Geometrie).
-    if (!fadeDraws.empty()) {
-        int fadeMode = -1;
-        for (const FadeDraw& fd : fadeDraws) {
-            shader.setVec3("uRegionOrigin", fd.originRel);
-            if (fd.mode != fadeMode) { shader.setInt("uRenderMode", fd.mode); fadeMode = fd.mode; }
-            shader.setFloat("uLodFade", fd.lodFade);
-            glBindVertexArray(fd.vao);
-            glDrawElementsBaseVertex(GL_TRIANGLES, fd.count, GL_UNSIGNED_INT, fd.idxOff, fd.baseVert);
+    // --- Pass A2: einblendende Slots mit echtem Alpha über Pass A legen.
+    // Depth-Write AUS (sonst z-fightet der neue LOD mit dem noch deckend
+    // gezeichneten alten), Depth-TEST an — verdeckte Chunks bleiben verdeckt.
+    // Struktur spiegelt Pass A, nur mit umgekehrtem Slot-Filter, damit auch hier
+    // ein MultiDraw pro Region-Bucket rausfällt statt eines Draws pro Chunk.
+    if (!fadeBuckets.empty()) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+
+        for (const FadeBucket& fb : fadeBuckets) {
+            Region& r = *fb.region;
+            RegionBucket& b = r.buckets[fb.bi];
+            if (b.liveCount == 0 || !b.vao) continue;
+            const int bucketMode = fb.bi == static_cast<int>(BucketKind::TexturedTri) ? 0 : 1;
+            glm::vec3 regionOrigin(r.regionX * RW, 0.0f, r.regionZ * RW);
+
+            b.counts.clear(); b.idxOffsets.clear(); b.baseVerts.clear();
+            for (int s = 0; s < render::REGION_SLOT_COUNT; ++s) {
+                const render::SlotAlloc& sa = b.slots[s];
+                if (!sa.live || sa.usedVerts == 0) continue;
+                if (!maybeFading(sa) || fadeOf(sa) <= 0.f) continue; // in Pass A gezeichnet
+                if (!fb.allIn) {
+                    glm::vec3 cmn(regionOrigin.x + (s & 7) * static_cast<float>(CHUNK_SIZE),
+                                  static_cast<float>(sa.minY),
+                                  regionOrigin.z + (s >> 3) * static_cast<float>(CHUNK_SIZE));
+                    glm::vec3 cmx(cmn.x + CHUNK_SIZE, static_cast<float>(sa.maxY) + 1.0f,
+                                  cmn.z + CHUNK_SIZE);
+                    if (!aabbInFrustum(frustum, cmn, cmx)) continue;
+                }
+                b.counts.push_back(sa.usedIdx);
+                b.idxOffsets.push_back(reinterpret_cast<const void*>(
+                    static_cast<intptr_t>(sa.idx.first) * static_cast<intptr_t>(sizeof(uint32_t))));
+                b.baseVerts.push_back(sa.verts.first);
+            }
+            if (b.counts.empty()) continue;
+
+            shader.setVec3("uRegionOrigin", regionOrigin - rebase);
+            if (bucketMode != lastRenderMode) {
+                shader.setInt("uRenderMode", bucketMode);
+                lastRenderMode = bucketMode;
+            }
+            uploadFadeArr(b);
+
+            glBindVertexArray(b.vao);
+            glMultiDrawElementsBaseVertex(GL_TRIANGLES, b.counts.data(), GL_UNSIGNED_INT,
+                                          b.idxOffsets.data(),
+                                          static_cast<GLsizei>(b.counts.size()),
+                                          b.baseVerts.data());
             ++drawstats::drawCalls;
-            ++drawstats::subDraws;
+            drawstats::subDraws += static_cast<int>(b.counts.size());
         }
-        shader.setFloat("uLodFade", 0.0f); // zurück auf "kein Fade" (Pass T nutzt denselben Shader)
+
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
     }
 
     // --- Fern-Region-Pool: EIN glMultiDrawElementsIndirect für ALLE sichtbaren
@@ -1577,22 +1817,29 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                 glm::vec3 regionOrigin(r.regionX * RW, 0.0f, r.regionZ * RW);
                 shader.setVec3("uRegionOrigin", regionOrigin - rebase);
 
+                bool bucketFadesT = false;
                 b.counts.clear(); b.idxOffsets.clear(); b.baseVerts.clear();
                 for (int s = 0; s < render::REGION_SLOT_COUNT; ++s) {
                     const render::SlotAlloc& sa = b.slots[s];
                     if (!sa.live || sa.usedVerts == 0) continue;
-                    glm::vec3 cmn(regionOrigin.x + (s & 7) * static_cast<float>(CHUNK_SIZE),
-                                  static_cast<float>(sa.minY),
-                                  regionOrigin.z + (s >> 3) * static_cast<float>(CHUNK_SIZE));
-                    glm::vec3 cmx(cmn.x + CHUNK_SIZE, static_cast<float>(sa.maxY) + 1.0f,
-                                  cmn.z + CHUNK_SIZE);
-                    if (!aabbInFrustum(frustum, cmn, cmx)) continue;
+                    if (!rit->allIn) {
+                        glm::vec3 cmn(regionOrigin.x + (s & 7) * static_cast<float>(CHUNK_SIZE),
+                                      static_cast<float>(sa.minY),
+                                      regionOrigin.z + (s >> 3) * static_cast<float>(CHUNK_SIZE));
+                        glm::vec3 cmx(cmn.x + CHUNK_SIZE, static_cast<float>(sa.maxY) + 1.0f,
+                                      cmn.z + CHUNK_SIZE);
+                        if (!aabbInFrustum(frustum, cmn, cmx)) continue;
+                    }
+                    bucketFadesT = bucketFadesT || maybeFading(sa);
                     b.counts.push_back(sa.usedIdx);
                     b.idxOffsets.push_back(reinterpret_cast<const void*>(
                         static_cast<intptr_t>(sa.idx.first) * static_cast<intptr_t>(sizeof(uint32_t))));
                     b.baseVerts.push_back(sa.verts.first);
                 }
                 if (b.counts.empty()) continue;
+                // Wasser blendet mit seinem Chunk ein (Pass T blendet ohnehin
+                // schon). Die 64er-Schleife nur, wenn hier wirklich etwas fadet.
+                if (bucketFadesT) uploadFadeArr(b); else clearFadeUniform();
 
                 glBindVertexArray(b.vao);
                 glMultiDrawElementsBaseVertex(GL_TRIANGLES, b.counts.data(), GL_UNSIGNED_INT,
@@ -1618,7 +1865,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     glDisable(GL_CULL_FACE);
 }
 
-void ChunkManager::setBlock(int wx, int wy, int wz, int blockId) {
+void ChunkManager::setBlock(int wx, int wy, int wz, int blockId, uint8_t blockVolume) {
     if (wy < 0 || wy >= CHUNK_HEIGHT) return;
     const int cx = wx >> 4;
     const int cz = wz >> 4;
@@ -1628,7 +1875,7 @@ void ChunkManager::setBlock(int wx, int wy, int wz, int blockId) {
     // 1) Delta IMMER festhalten — unabhängig davon, ob hier gerade ein Chunk lebt.
     //    Damit überlebt der Edit Unload/Neugenerierung UND funktioniert außerhalb
     //    des Nahbands, wo es überhaupt kein Chunk-Objekt gibt.
-    editStore_.set(wx, wy, wz, static_cast<BlockId>(blockId));
+    editStore_.set(wx, wy, wz, static_cast<BlockId>(blockId), blockVolume);
 
     // 1b) Fernband invalidieren, damit der Bau auch auf Distanz erscheint. Gleiches
     //     Muster wie rebuildAll(): lod = -1 bzw. dirty setzen, updateFarTiles/
@@ -1645,9 +1892,16 @@ void ChunkManager::setBlock(int wx, int wy, int wz, int blockId) {
     //    genBlocks würden den Edit überschreiben — commitChunkResults trägt ihn
     //    stattdessen aus dem Store nach.
     Chunk* chunk = getChunk(cx, cz);
-    if (!chunk || chunk->uploadedLod < 0) return;
+    if (!chunk) return;
+    if (chunk->uploadedLod < 0) {
+        // Der laufende Worker hat nur einen Store-Snapshot. Der Commit zieht den
+        // neuesten Edit nach; dieses Dirty-Flag sorgt danach für ein Mesh damit.
+        chunk->markDirty();
+        return;
+    }
 
     chunk->setBlock(lx, wy, lz, blockId);
+    chunk->setBlockVolume(lx, wy, lz, blockVolume);
     chunk->markDirty();
 
     // Boundary block changed → the adjacent neighbour must re-cull as well.
@@ -1679,6 +1933,48 @@ void ChunkManager::clearAll() {
     farRegionState_.clear();
     farRegionScanCamRX_ = INT_MIN;
     farRegionScanCamRZ_ = INT_MIN;
+}
+
+ChunkManager::LoadStatus ChunkManager::loadStatus(int camCX, int camCZ, int radius) const {
+    LoadStatus s;
+    s.radius = radius;
+    for (int dz = -radius; dz <= radius; ++dz) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+            ++s.expected;
+            const int64_t k = key(camCX + dx, camCZ + dz);
+            const auto it = chunks_.find(k);
+            if (it == chunks_.end()) { ++s.missing; continue; }  // noch nicht angefordert
+            if (inFlight_.count(k))  { ++s.inFlight; continue; } // Worker baut gerade
+
+            const Chunk& c = *it->second;
+            // uploadedLod < 0 ohne laufenden Request: Chunk-Objekt existiert, aber
+            // es kam nie ein Mesh-Ergebnis (z.B. Enqueue am Loader-Cap gescheitert).
+            if (c.uploadedLod < 0) { ++s.missing; continue; }
+            if (c.isDirty())       { ++s.dirty;   continue; }
+
+            // LOD-Prüfung MUSS die Hysterese von updateChunkLods spiegeln: ein
+            // Chunk, den der Streamer bewusst im alten Band stehen lässt, darf
+            // hier nicht dauerhaft als unfertig gelten.
+            const int dist = std::max(std::abs(dx), std::abs(dz));
+            const int want = desiredLodForDistance(dist);
+            const bool lodSettled = want == c.uploadedLod ||
+                (c.lodAnchorDist >= 0 && std::abs(dist - c.lodAnchorDist) < 2);
+            if (!lodSettled) { ++s.wrongLod; continue; }
+
+            ++s.ready;
+        }
+    }
+
+    s.pendingUploads = render::RegionMeshStore::enabled()
+        ? render::RegionMeshStore::pendingUploadCount()
+        : ChunkMeshLibrary::pendingUploadCount();
+
+    for (const auto& [k, tile] : farState_)
+        if (tile.inFlight) ++s.farTilesInFlight;
+    for (const auto& [k, tile] : farRegionState_)
+        if (tile.inFlight) ++s.farRegionsInFlight;
+
+    return s;
 }
 
 void ChunkManager::unloadDistantChunks(int camCX, int camCZ, int renderDistance) {
