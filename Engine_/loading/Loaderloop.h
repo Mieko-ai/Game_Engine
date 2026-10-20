@@ -114,6 +114,7 @@ private:
 
                 ChunkMeshData meshData;
                 std::vector<BlockId> genBlocks;
+                std::vector<Block_Data> genBlockData;
                 // Fern-Builds: Bereichs-Edits nach Weltspalte indizieren, damit der
                 // Mesher gebaute Strukturen über die Dichte-Spans legen kann.
                 ColumnEditIndex editIndex;
@@ -130,8 +131,9 @@ private:
                                       cr.genLattice);
                     // Spieler-Edits über das prozedurale Terrain legen (autoritativ),
                     // BEVOR gemesht wird — sonst zeigte der Chunk kurz die Rohwelt.
-                    EditStore::apply(genBlocks, cr.edits);
-                    meshData = ChunkMesher::build(genBlocks, lib, cr.lodLevel, cr.neighbors);
+                    EditStore::apply(genBlocks, genBlockData, cr.edits);
+                    meshData = ChunkMesher::build(genBlocks, lib, cr.lodLevel, cr.neighbors,
+                                                  &genBlockData);
                 } else if (cr.regionTile && density) {
                     // Fern-Region (Phase 3): ein Mesh für die ganze 8×8-Region;
                     // chunkX/chunkZ sind der Region-Eck-Chunk → >>3 ergibt die Region.
@@ -158,7 +160,7 @@ private:
                 LoadResult result;
                 result.chunkResult = ChunkMeshResult{
                     cr.chunkX, cr.chunkZ, cr.lodLevel, std::move(meshData), true, cr.farTile,
-                    cr.regionTile, std::move(genBlocks)
+                    cr.regionTile, std::move(genBlocks), std::move(genBlockData)
                 };
                 readyCpuQueue_.push(std::move(result));
 

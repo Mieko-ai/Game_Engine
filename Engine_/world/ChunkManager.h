@@ -196,7 +196,7 @@ public:
     // Modify a block in world coordinates. Der Edit wird IMMER im EditStore
     // festgehalten (überlebt Unload/Neugenerierung und gilt auch außerhalb des
     // Nahbands); ein geladener Chunk wird zusätzlich sofort re-gemesht.
-    void setBlock(int wx, int wy, int wz, int blockId);
+    void setBlock(int wx, int wy, int wz, int blockId, uint8_t blockVolume = 0xFF);
 
     // Update-Thread: Zugriff auf die Spieler-Deltas (Persistenz-Layer, Fern-Builds).
     EditStore&       editStore()       { return editStore_; }

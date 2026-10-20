@@ -31,8 +31,9 @@
 // Eine Blockänderung innerhalb eines Chunks. localIdx == Chunk::index(x,y,z)
 // (y*CS² + z*CS + x) und passt in 16 Bit (16·16·128 = 32768). block 0 = abgebaut.
 struct BlockEdit {
-    uint16_t localIdx = 0;
-    BlockId  block    = 0;
+    uint16_t localIdx   = 0;
+    BlockId  block      = 0;
+    uint8_t  blockVolume = 0xFF;
 };
 
 // Edit in WELTkoordinaten — für Fern-Builds, die ganze Bereiche (Tile/Region)
@@ -41,6 +42,11 @@ struct AreaEdit {
     int32_t  wx = 0, wz = 0;
     uint16_t y     = 0;
     BlockId  block = 0;
+};
+
+struct StoredBlockEdit {
+    BlockId block = 0;
+    uint8_t blockVolume = 0xFF;
 };
 
 class EditStore {
@@ -69,7 +75,7 @@ public:
 
     // Edit in Weltkoordinaten eintragen; ein früherer Edit derselben Zelle wird ersetzt.
     // y außerhalb [0, CHUNK_HEIGHT) wird ignoriert.
-    void set(int wx, int wy, int wz, BlockId block);
+    void set(int wx, int wy, int wz, BlockId block, uint8_t blockVolume = 0xFF);
 
     bool hasEdits(int cx, int cz);
 
@@ -82,11 +88,13 @@ public:
 
     // Edits auf ein rohes Block-Array legen (Layout wie Chunk::index). Rein statisch,
     // damit die Worker sie ohne Store-Zugriff auf ihren Snapshot anwenden können.
-    static void apply(std::vector<BlockId>& blocks, const std::vector<BlockEdit>& edits);
+    static void apply(std::vector<BlockId>& blocks, std::vector<Block_Data>& blockData,
+                      const std::vector<BlockEdit>& edits);
 
     // Wie apply(), aber direkt aus dem Store und ohne Snapshot-Allokation — für den
     // Commit-Pfad (trägt zwischen Enqueue und Commit eingetroffene Edits nach).
-    void applyToChunk(std::vector<BlockId>& blocks, int cx, int cz);
+    void applyToChunk(std::vector<BlockId>& blocks, std::vector<Block_Data>& blockData,
+                      int cx, int cz);
 
     // Update-Thread: geänderte Regionen serialisieren und an den Save-Thread geben.
     // Günstig genug für einen Autosave-Takt (nur Dirty-Regionen, dünn besetzt).
@@ -113,7 +121,7 @@ private:
     std::vector<uint8_t> serializeRegion(int rx, int rz) const;
     void saveLoop();
 
-    std::unordered_map<int64_t, std::unordered_map<uint16_t, BlockId>> edits_;
+    std::unordered_map<int64_t, std::unordered_map<uint16_t, StoredBlockEdit>> edits_;
     std::unordered_set<int64_t> loadedRegions_;
     std::unordered_set<int64_t> dirtyRegions_;
 

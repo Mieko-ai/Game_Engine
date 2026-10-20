@@ -25,6 +25,7 @@ public:
     BlockId getBlock(int x, int y, int z) const;
 
     void setBlock(int x, int y, int z, int blockId);
+    void setBlockVolume(int x, int y, int z, uint8_t blockVolume);
 
     bool hasBlockData(int x, int y, int z) const;
 

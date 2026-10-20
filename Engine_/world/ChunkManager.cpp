@@ -510,12 +510,13 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results) {
                 // erst JETZT re-cullen — bis hierhin war der Chunk Luft, ein
                 // früheres markNeighborsDirty hätte gegen Luft geculled.
                 chunk->blocks = std::move(res.genBlocks);
-                chunk->blockData.clear(); // = überall Default, s. Chunk.h
+                chunk->blockData = std::move(res.genBlockData);
                 chunk->inventories.clear();
                 // Edits nachtragen, die zwischen Enqueue-Snapshot und Commit
                 // eingetroffen sind — genBlocks kennt sie nicht. Der Store ist die
                 // Wahrheit, damit konvergiert der Chunk immer auf den Bauzustand.
-                editStore_.applyToChunk(chunk->blocks, res.chunkX, res.chunkZ);
+                editStore_.applyToChunk(chunk->blocks, chunk->blockData,
+                                        res.chunkX, res.chunkZ);
                 chunk->invalidateBoundaryPlanes(); // Blöcke ersetzt (umgeht setBlock)
                 markNeighborsDirty(res.chunkX, res.chunkZ);
             }
@@ -1836,7 +1837,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     glDisable(GL_CULL_FACE);
 }
 
-void ChunkManager::setBlock(int wx, int wy, int wz, int blockId) {
+void ChunkManager::setBlock(int wx, int wy, int wz, int blockId, uint8_t blockVolume) {
     if (wy < 0 || wy >= CHUNK_HEIGHT) return;
     const int cx = wx >> 4;
     const int cz = wz >> 4;
@@ -1846,7 +1847,7 @@ void ChunkManager::setBlock(int wx, int wy, int wz, int blockId) {
     // 1) Delta IMMER festhalten — unabhängig davon, ob hier gerade ein Chunk lebt.
     //    Damit überlebt der Edit Unload/Neugenerierung UND funktioniert außerhalb
     //    des Nahbands, wo es überhaupt kein Chunk-Objekt gibt.
-    editStore_.set(wx, wy, wz, static_cast<BlockId>(blockId));
+    editStore_.set(wx, wy, wz, static_cast<BlockId>(blockId), blockVolume);
 
     // 1b) Fernband invalidieren, damit der Bau auch auf Distanz erscheint. Gleiches
     //     Muster wie rebuildAll(): lod = -1 bzw. dirty setzen, updateFarTiles/
@@ -1863,9 +1864,16 @@ void ChunkManager::setBlock(int wx, int wy, int wz, int blockId) {
     //    genBlocks würden den Edit überschreiben — commitChunkResults trägt ihn
     //    stattdessen aus dem Store nach.
     Chunk* chunk = getChunk(cx, cz);
-    if (!chunk || chunk->uploadedLod < 0) return;
+    if (!chunk) return;
+    if (chunk->uploadedLod < 0) {
+        // Der laufende Worker hat nur einen Store-Snapshot. Der Commit zieht den
+        // neuesten Edit nach; dieses Dirty-Flag sorgt danach für ein Mesh damit.
+        chunk->markDirty();
+        return;
+    }
 
     chunk->setBlock(lx, wy, lz, blockId);
+    chunk->setBlockVolume(lx, wy, lz, blockVolume);
     chunk->markDirty();
 
     // Boundary block changed → the adjacent neighbour must re-cull as well.

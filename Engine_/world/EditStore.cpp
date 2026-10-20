@@ -6,10 +6,11 @@
 #include <iostream>
 
 namespace {
-// Dateiformat: "MEDT" + Version + Regionskoords + je Chunk {cx, cz, count, [(idx, block)…]}.
-// Version im Header, damit spätere Formatänderungen alte Welten nicht zerstören.
+// Dateiformat: "MEDT" + Version + Regionskoords + je Chunk {cx, cz, count,
+// [(idx, block, blockVolume)…]}. Version 1 speichert nur idx und block.
+// Version im Header, damit ältere Welten weiterhin gelesen werden können.
 constexpr char     kMagic[4]  = {'M', 'E', 'D', 'T'};
-constexpr uint32_t kVersion   = 1;
+constexpr uint32_t kVersion   = 2;
 
 template <typename T>
 void writePod(std::vector<uint8_t>& out, const T& v) {
@@ -62,7 +63,7 @@ std::string EditStore::regionPath(int rx, int rz) const {
     return saveDir_ + "/r." + std::to_string(rx) + "." + std::to_string(rz) + ".edits";
 }
 
-void EditStore::set(int wx, int wy, int wz, BlockId block) {
+void EditStore::set(int wx, int wy, int wz, BlockId block, uint8_t blockVolume) {
     if (wy < 0 || wy >= CHUNK_HEIGHT) return; // außerhalb der Weltsäule
     // Chunk-/Lokalzerlegung wie ChunkManager::setBlock (CHUNK_SIZE == 16).
     const int cx = wx >> 4;
@@ -71,7 +72,7 @@ void EditStore::set(int wx, int wy, int wz, BlockId block) {
     const int lz = wz & 0xF;
     // ERST laden, dann schreiben — sonst überschriebe ein späteres Laden den Edit.
     ensureRegionLoadedForChunk(cx, cz);
-    edits_[chunkKey(cx, cz)][localIndex(lx, wy, lz)] = block;
+    edits_[chunkKey(cx, cz)][localIndex(lx, wy, lz)] = {block, blockVolume};
     dirtyRegions_.insert(regionKey(regionOf(cx), regionOf(cz)));
 }
 
@@ -87,8 +88,8 @@ std::vector<BlockEdit> EditStore::snapshotChunk(int cx, int cz) {
     auto it = edits_.find(chunkKey(cx, cz));
     if (it == edits_.end()) return out;
     out.reserve(it->second.size());
-    for (const auto& [idx, block] : it->second)
-        out.push_back(BlockEdit{idx, block});
+    for (const auto& [idx, edit] : it->second)
+        out.push_back(BlockEdit{idx, edit.block, edit.blockVolume});
     return out;
 }
 
@@ -101,33 +102,57 @@ std::vector<AreaEdit> EditStore::snapshotArea(int cx0, int cz0, int cx1, int cz1
             if (it == edits_.end()) continue;
             const int baseX = cx * CHUNK_SIZE;
             const int baseZ = cz * CHUNK_SIZE;
-            for (const auto& [idx, block] : it->second) {
+            for (const auto& [idx, edit] : it->second) {
                 // localIdx = y*CS² + lz*CS + lx  (Layout wie Chunk::index)
                 const int y   = idx / (CHUNK_SIZE * CHUNK_SIZE);
                 const int rem = idx % (CHUNK_SIZE * CHUNK_SIZE);
                 const int lz  = rem / CHUNK_SIZE;
                 const int lx  = rem % CHUNK_SIZE;
                 out.push_back(AreaEdit{baseX + lx, baseZ + lz,
-                                       static_cast<uint16_t>(y), block});
+                                       static_cast<uint16_t>(y), edit.block});
             }
         }
     }
     return out;
 }
 
-void EditStore::apply(std::vector<BlockId>& blocks, const std::vector<BlockEdit>& edits) {
-    for (const BlockEdit& e : edits)
-        if (e.localIdx < blocks.size())
-            blocks[e.localIdx] = e.block;
+void EditStore::apply(std::vector<BlockId>& blocks, std::vector<Block_Data>& blockData,
+                      const std::vector<BlockEdit>& edits) {
+    bool needsBlockData = false;
+    for (const BlockEdit& edit : edits) {
+        if (edit.localIdx >= blocks.size()) continue;
+        blocks[edit.localIdx] = edit.block;
+        needsBlockData |= edit.block != Air && edit.blockVolume != 0xFF;
+    }
+
+    if (blockData.empty() && needsBlockData)
+        blockData.assign(blocks.size(), Block_Data{});
+    if (blockData.empty()) return;
+
+    for (const BlockEdit& edit : edits)
+        if (edit.localIdx < blockData.size())
+            blockData[edit.localIdx].blockVolume = edit.blockVolume;
 }
 
-void EditStore::applyToChunk(std::vector<BlockId>& blocks, int cx, int cz) {
+void EditStore::applyToChunk(std::vector<BlockId>& blocks, std::vector<Block_Data>& blockData,
+                             int cx, int cz) {
     ensureRegionLoadedForChunk(cx, cz);
     auto it = edits_.find(chunkKey(cx, cz));
     if (it == edits_.end()) return;
-    for (const auto& [idx, block] : it->second)
-        if (idx < blocks.size())
-            blocks[idx] = block;
+    bool needsBlockData = false;
+    for (const auto& [idx, edit] : it->second) {
+        if (idx >= blocks.size()) continue;
+        blocks[idx] = edit.block;
+        needsBlockData |= edit.block != Air && edit.blockVolume != 0xFF;
+    }
+
+    if (blockData.empty() && needsBlockData)
+        blockData.assign(blocks.size(), Block_Data{});
+    if (blockData.empty()) return;
+
+    for (const auto& [idx, edit] : it->second)
+        if (idx < blockData.size())
+            blockData[idx].blockVolume = edit.blockVolume;
 }
 
 void EditStore::ensureRegionLoaded(int rx, int rz) {
@@ -151,9 +176,10 @@ void EditStore::ensureRegionLoaded(int rx, int rz) {
         return;
     }
     cur += sizeof(magic);
-    if (!readPod(buf, cur, version) || version != kVersion) {
+    if (!readPod(buf, cur, version) || version < 1 || version > kVersion) {
         std::cerr << "[EditStore] " << regionPath(rx, rz) << ": Version " << version
-                  << " nicht unterstützt (erwartet " << kVersion << ") — übersprungen." << std::endl;
+                  << " nicht unterstützt (unterstützt 1 bis " << kVersion
+                  << ") — übersprungen." << std::endl;
         return;
     }
     if (!readPod(buf, cur, fileRx) || !readPod(buf, cur, fileRz) ||
@@ -168,7 +194,9 @@ void EditStore::ensureRegionLoaded(int rx, int rz) {
             uint16_t idx = 0;
             uint8_t  blk = 0;
             if (!readPod(buf, cur, idx) || !readPod(buf, cur, blk)) return;
-            chunkEdits[idx] = static_cast<BlockId>(blk);
+            uint8_t volume = 0xFF;
+            if (version >= 2 && !readPod(buf, cur, volume)) return;
+            chunkEdits[idx] = {static_cast<BlockId>(blk), volume};
         }
     }
 }
@@ -181,7 +209,8 @@ std::vector<uint8_t> EditStore::serializeRegion(int rx, int rz) const {
     writePod(out, static_cast<int32_t>(rz));
 
     // Chunks dieser Region einsammeln (edits_ ist global gekeyt).
-    std::vector<const std::pair<const int64_t, std::unordered_map<uint16_t, BlockId>>*> mine;
+    std::vector<const std::pair<const int64_t,
+        std::unordered_map<uint16_t, StoredBlockEdit>>*> mine;
     for (const auto& entry : edits_) {
         const int cx = static_cast<int>(entry.first >> 32);
         const int cz = static_cast<int>(static_cast<int32_t>(entry.first & 0xFFFFFFFF));
@@ -196,9 +225,10 @@ std::vector<uint8_t> EditStore::serializeRegion(int rx, int rz) const {
         writePod(out, static_cast<int32_t>(cx));
         writePod(out, static_cast<int32_t>(cz));
         writePod(out, static_cast<uint32_t>(entry->second.size()));
-        for (const auto& [idx, block] : entry->second) {
+        for (const auto& [idx, edit] : entry->second) {
             writePod(out, idx);
-            writePod(out, static_cast<uint8_t>(block));
+            writePod(out, static_cast<uint8_t>(edit.block));
+            writePod(out, edit.blockVolume);
         }
     }
     return out;

@@ -175,6 +175,7 @@ struct ChunkMeshResult {
     // Worker-generierte Blöcke (generate-Request): nicht-leer ⇔ der Commit muss
     // sie in den Chunk übernehmen (auch Luft-Chunks liefern volle 32k Nullen).
     std::vector<BlockId> genBlocks;
+    std::vector<Block_Data> genBlockData;
 };
 
 struct LoadRequest {

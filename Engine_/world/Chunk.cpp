@@ -26,6 +26,14 @@ void Chunk::setBlock(int x, int y, int z, int blockId) {
     planesValid_ = false; // Randfläche kann sich geändert haben → lazy neu aufbauen
 }
 
+void Chunk::setBlockVolume(int x, int y, int z, uint8_t blockVolume) {
+    const int blockIndex = index(x, y, z);
+    if (blockData.empty() && blockVolume == Block_Data{}.blockVolume) return;
+    ensureBlockData();
+    blockData[static_cast<std::size_t>(blockIndex)].blockVolume = blockVolume;
+    planesValid_ = false;
+}
+
 void Chunk::ensureBlockData() {
     if (blockData.empty()) blockData.assign(blocks.size(), Block_Data{});
 }

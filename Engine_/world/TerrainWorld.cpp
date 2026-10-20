@@ -243,30 +243,41 @@ void TerrainWorld::handleBlockEditInput() {
     if (mouseFree_.load(std::memory_order_relaxed)) return;
 
     // Blocktyp per Zifferntaste 1..9 (IDs der BlockLib; 0 ist Luft).
-    for (int i = 0; i < 9; ++i) {
-        if (!inputManager.isKeyPressed(GLFW_KEY_1 + i)) continue;
-        const int id = i + 1;
-        if (id < blockLib_.blockCount()) {
-            selectedBlock_ = static_cast<BlockId>(id);
-            std::cout << "[build] Blocktyp " << id << std::endl;
+    for (int blockSlot = 0; blockSlot < 9; ++blockSlot) {
+        if (!inputManager.isKeyPressed(GLFW_KEY_1 + blockSlot)) continue;
+        const int selectedBlockId = blockSlot + 1;
+        if (selectedBlockId < blockLib_.blockCount()) {
+            selectedBlock_ = static_cast<BlockId>(selectedBlockId);
+            std::cout << "[build] Blocktyp " << selectedBlockId << std::endl;
         }
     }
 
-    const bool doBreak = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
-    const bool doPlace = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT);
-    if (!doBreak && !doPlace) return;
+    const bool breakButtonPressed = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
+    const bool placeButtonPressed = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT);
+    if (!breakButtonPressed && !placeButtonPressed) return;
 
-    int hx, hy, hz, nx, ny, nz;
+    int hitBlockX, hitBlockY, hitBlockZ;
+    int hitNormalX, hitNormalY, hitNormalZ;
     if (!chunkManager_.raycastBlock(camera.Position, camera.Front, kEditReach,
-                                    hx, hy, hz, nx, ny, nz))
+                                    hitBlockX, hitBlockY, hitBlockZ,
+                                    hitNormalX, hitNormalY, hitNormalZ))
         return;
 
-    if (doBreak) {
-        chunkManager_.setBlock(hx, hy, hz, 0);
-    } else if (nx || ny || nz) {
+    if (breakButtonPressed) {
+        chunkManager_.setBlock(hitBlockX, hitBlockY, hitBlockZ, Air);
+    } else if (hitNormalX != 0 || hitNormalY != 0 || hitNormalZ != 0) {
         // Ohne Trefferfläche (Kamera steckt im Block) gäbe es keine sinnvolle
         // Platzierungsposition — dann lieber nichts tun.
-        chunkManager_.setBlock(hx + nx, hy + ny, hz + nz, selectedBlock_);
+        const int placementX = hitBlockX + hitNormalX;
+        const int placementY = hitBlockY + hitNormalY;
+        const int placementZ = hitBlockZ + hitNormalZ;
+
+        // Untere Hälfte eines 2×2×2-Blocks. Bitweise ODER-Verknüpfung setzt
+        // die vier unteren Teilwürfel; logisches || würde nur 0 oder 1 liefern.
+        constexpr uint8_t lowerHalfSlabVolume =
+            U_LinksVorne | U_RechtsVorne | U_LinksHinten | U_RechtsHinten;
+        chunkManager_.setBlock(placementX, placementY, placementZ,
+                               selectedBlock_, lowerHalfSlabVolume);
     }
 }
 
