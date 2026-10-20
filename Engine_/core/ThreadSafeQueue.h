@@ -5,8 +5,9 @@
 #ifndef GAME_ENVIROMENT_THREADSAFEQUEUE_H
 #define GAME_ENVIROMENT_THREADSAFEQUEUE_H
 #include <condition_variable>
+#include <deque>
+#include <iterator>
 #include <mutex>
-#include <queue>
 #include <atomic>
 #include <vector>
 
@@ -19,7 +20,7 @@ public:
     void push(T value) {
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            queue_.push(std::move(value));
+            queue_.push_back(std::move(value));
         }
         cv_.notify_one();
     }
@@ -34,7 +35,7 @@ public:
         // Bevorzugt Items entnehmen, auch wenn Abbruch angefordert wurde
         if (!queue_.empty()) {
             out = std::move(queue_.front());
-            queue_.pop();
+            queue_.pop_front();
             return true;
         }
 
@@ -57,7 +58,7 @@ public:
         out.clear();
         while (!queue_.empty()) {
             out.push_back(std::move(queue_.front()));
-            queue_.pop();
+            queue_.pop_front();
         }
     }
 
@@ -72,7 +73,21 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         if (queue_.empty()) return false;
         out = std::move(queue_.front());
-        queue_.pop();
+        queue_.pop_front();
+        return true;
+    }
+
+    // Entfernt das aktuell beste Element. Der Vergleich läuft unter demselben
+    // Lock wie das Entfernen, damit mehrere Worker die Queue sicher teilen.
+    template <typename Compare>
+    bool try_pop_best(T& out, Compare compare) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (queue_.empty()) return false;
+        auto best = queue_.begin();
+        for (auto it = std::next(best); it != queue_.end(); ++it)
+            if (compare(*it, *best)) best = it;
+        out = std::move(*best);
+        queue_.erase(best);
         return true;
     }
 
@@ -84,7 +99,7 @@ public:
 private:
     mutable std::mutex mutex_;
     std::condition_variable cv_;
-    std::queue<T> queue_;
+    std::deque<T> queue_;
 };
 
 #endif // GAME_ENVIROMENT_THREADSAFEQUEUE_H

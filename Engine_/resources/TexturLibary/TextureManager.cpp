@@ -57,7 +57,13 @@ TextureHandle TextureManager::enqueueLoadRequest(const std::string& path,
                                                  int frameWidth,
                                                  int frameHeight,
                                                  int frameCount,
-                                                 int meshID)
+                                                 int meshID,
+                                                 bool flipVertically,
+                                                 bool srgb,
+                                                 GLint minFilter,
+                                                 GLint magFilter,
+                                                 GLint wrapS,
+                                                 GLint wrapT)
 {
     assert(s_initialized);
 
@@ -65,7 +71,13 @@ TextureHandle TextureManager::enqueueLoadRequest(const std::string& path,
         path,
         frameWidth,
         frameHeight,
-        frameCount
+        frameCount,
+        flipVertically,
+        srgb,
+        minFilter,
+        magFilter,
+        wrapS,
+        wrapT
     };
 
     TextureHandle handleToReturn = -1;
@@ -126,7 +138,7 @@ TextureHandle TextureManager::enqueueLoadRequest(const std::string& path,
     int sheetPixelWidth  = 0;
     int sheetPixelHeight = 0;
     std::vector<unsigned char> decodedPixelsRGBA =
-        loadImageRGBA8(path, sheetPixelWidth, sheetPixelHeight);
+        loadImageRGBA8(path, sheetPixelWidth, sheetPixelHeight, flipVertically);
 
     if (decodedPixelsRGBA.empty()) {
         std::scoped_lock<std::mutex> lock(s_mutex);
@@ -151,10 +163,34 @@ TextureHandle TextureManager::enqueueLoadRequest(const std::string& path,
     uploadJob.sheetWidth        = sheetPixelWidth;
     uploadJob.sheetHeight       = sheetPixelHeight;
     uploadJob.meshID            = meshID;
+    uploadJob.flipVertically    = flipVertically;
+    uploadJob.srgb              = srgb;
+    uploadJob.minFilter         = minFilter;
+    uploadJob.magFilter         = magFilter;
+    uploadJob.wrapS             = wrapS;
+    uploadJob.wrapT             = wrapT;
 
     s_pendingUploads.push(std::move(uploadJob));
 
     return handleToReturn;
+}
+
+TextureHandle TextureManager::enqueueImageLoadRequest(const std::string& path,
+                                                       bool flipVertically,
+                                                       bool srgb,
+                                                       GLint minFilter,
+                                                       GLint magFilter,
+                                                       GLint wrapS,
+                                                       GLint wrapT) {
+    int width = 0;
+    int height = 0;
+    int components = 0;
+    if (!stbi_info(path.c_str(), &width, &height, &components) || width <= 0 || height <= 0) {
+        std::cerr << "[TextureManager] Bildheader nicht lesbar: " << path << '\n';
+        return -1;
+    }
+    return enqueueLoadRequest(path, width, height, 1, -1, flipVertically, srgb,
+                              minFilter, magFilter, wrapS, wrapT);
 }
 
 // -------------------------------------------------
@@ -163,9 +199,9 @@ TextureHandle TextureManager::enqueueLoadRequest(const std::string& path,
 std::vector<unsigned char> TextureManager::loadImageRGBA8(
         const std::string& path,
         int& outWidth,
-        int& outHeight)
+        int& outHeight,
+        bool flipVertically)
 {
-    stbi_set_flip_vertically_on_load(true);
     int comp = 0;
     unsigned char* data = stbi_load(path.c_str(), &outWidth, &outHeight, &comp, STBI_rgb_alpha);
     if (!data) {
@@ -177,7 +213,16 @@ std::vector<unsigned char> TextureManager::loadImageRGBA8(
 
     size_t pixelBytes = (size_t)outWidth * (size_t)outHeight * 4;
     std::vector<unsigned char> pixels(pixelBytes);
-    std::memcpy(pixels.data(), data, pixelBytes);
+    const size_t rowBytes = static_cast<size_t>(outWidth) * 4;
+    if (!flipVertically) {
+        std::memcpy(pixels.data(), data, pixelBytes);
+    } else {
+        for (int y = 0; y < outHeight; ++y) {
+            const size_t sourceRow = static_cast<size_t>(outHeight - 1 - y) * rowBytes;
+            const size_t targetRow = static_cast<size_t>(y) * rowBytes;
+            std::memcpy(pixels.data() + targetRow, data + sourceRow, rowBytes);
+        }
+    }
 
     stbi_image_free(data);
     return pixels;
@@ -201,7 +246,12 @@ std::optional<int> TextureManager::findExistingTextureID(const TextureRequestKey
 // -------------------------------------------------
 int TextureManager::findOrCreateArray(int frameWidth,
                                       int frameHeight,
-                                      int framesNeeded)
+                                      int framesNeeded,
+                                      bool srgb,
+                                      GLint minFilter,
+                                      GLint magFilter,
+                                      GLint wrapS,
+                                      GLint wrapT)
 {
     assert(s_initialized && "TextureManager::init() muss vorher laufen");
 
@@ -220,7 +270,12 @@ int TextureManager::findOrCreateArray(int frameWidth,
     for (int i = 0; i < (int)s_arrays.size(); i++) {
         TextureArrayGPU &arr = s_arrays[i];
         if (arr.pixelWidth  == frameWidth &&
-            arr.pixelHeight == frameHeight) {
+            arr.pixelHeight == frameHeight &&
+            arr.srgb == srgb &&
+            arr.minFilter == minFilter &&
+            arr.magFilter == magFilter &&
+            arr.wrapS == wrapS &&
+            arr.wrapT == wrapT) {
 
             int freieLayer = arr.maxLayers - arr.usedLayers;
             if (freieLayer >= framesNeeded) {
@@ -235,6 +290,11 @@ int TextureManager::findOrCreateArray(int frameWidth,
 
     newArr.pixelWidth  = frameWidth;
     newArr.pixelHeight = frameHeight;
+    newArr.srgb = srgb;
+    newArr.minFilter = minFilter;
+    newArr.magFilter = magFilter;
+    newArr.wrapS = wrapS;
+    newArr.wrapT = wrapT;
 
     // Cap reservation based on frame memory to avoid GPU OOM for large textures.
     // A 4096x4096 frame at 256 layers = ~17GB; use exact allocation for frames > 1MB.
@@ -248,7 +308,7 @@ int TextureManager::findOrCreateArray(int frameWidth,
     glTexImage3D(
         GL_TEXTURE_2D_ARRAY,
         0,
-        GL_RGBA8,
+        srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8,
         frameWidth,
         frameHeight,
         reserveLayers,
@@ -258,13 +318,10 @@ int TextureManager::findOrCreateArray(int frameWidth,
         nullptr
     );
 
-    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    // Entities: NEAREST (scharfer Pixel-Art-Look, kein Alpha-Bleeding an Kanten).
-    // Mipmaps werden in uploadFramesToArray trotzdem erzeugt — der Chunk-Pass bindet ein
-    // eigenes Sampler-Objekt (LINEAR_MIPMAP_LINEAR), das diesen Array-Filter überschreibt.
-    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, wrapS);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, wrapT);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, minFilter);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, magFilter);
 
     s_arrays.push_back(newArr);
     return (int)s_arrays.size() - 1;
@@ -388,7 +445,8 @@ TextureHandle TextureManager::registerTexture(const std::string& path,
 {
     assert(s_initialized && "TextureManager::init() wurde nicht aufgerufen");
 
-    TextureRequestKey reqKey{path, frameWidth, frameHeight, frameCount};
+    TextureRequestKey reqKey{path, frameWidth, frameHeight, frameCount, true, false,
+                             GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE};
     {
         std::scoped_lock<std::mutex> lock(s_mutex);
         if (auto existing = findExistingTextureID(reqKey)) {
@@ -398,7 +456,7 @@ TextureHandle TextureManager::registerTexture(const std::string& path,
 
     int sheetW = 0;
     int sheetH = 0;
-    std::vector<unsigned char> pixels = loadImageRGBA8(path, sheetW, sheetH);
+    std::vector<unsigned char> pixels = loadImageRGBA8(path, sheetW, sheetH, true);
     if (pixels.empty()) {
         return -1;
     }
@@ -438,7 +496,9 @@ TextureHandle TextureManager::registerTexture(const std::string& path,
         return *existing;
     }
 
-    int arrayIdx = findOrCreateArray(frameWidth, frameHeight, frameCount);
+    int arrayIdx = findOrCreateArray(frameWidth, frameHeight, frameCount, false,
+                                     GL_NEAREST, GL_NEAREST,
+                                     GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
     if (arrayIdx < 0) {
         std::cerr << "[TextureManager] Konnte kein TextureArray bekommen";
         return -1;
@@ -491,9 +551,16 @@ int TextureManager::finalizeTextureOnGPU(const std::string& path,
                                          const std::vector<unsigned char>& fullSheetPixels,
                                          int sheetWidth,
                                          int sheetHeight,
-                                         int meshID)
+                                         int meshID,
+                                         bool flipVertically,
+                                         bool srgb,
+                                         GLint minFilter,
+                                         GLint magFilter,
+                                         GLint wrapS,
+                                         GLint wrapT)
 {
-    TextureRequestKey reqKey{path, frameWidth, frameHeight, frameCount};
+    TextureRequestKey reqKey{path, frameWidth, frameHeight, frameCount,
+                             flipVertically, srgb, minFilter, magFilter, wrapS, wrapT};
     if (auto existing = findExistingTextureID(reqKey)) {
         if (meshID >= 0) {
             setMeshForTextureUnlocked(*existing, meshID);
@@ -501,7 +568,8 @@ int TextureManager::finalizeTextureOnGPU(const std::string& path,
         return *existing;
     }
 
-    int arrayIdx = findOrCreateArray(frameWidth, frameHeight, frameCount);
+    int arrayIdx = findOrCreateArray(frameWidth, frameHeight, frameCount, srgb,
+                                     minFilter, magFilter, wrapS, wrapT);
     if (arrayIdx < 0) {
         std::cerr << "[TextureManager] finalizeTextureOnGPU: kein gültiges Array\n";
         return -1;
@@ -564,7 +632,13 @@ std::vector<int> TextureManager::processPendingUploads() {
             job.fullSheetPixels,
             job.sheetWidth,
             job.sheetHeight,
-            job.meshID
+            job.meshID,
+            job.flipVertically,
+            job.srgb,
+            job.minFilter,
+            job.magFilter,
+            job.wrapS,
+            job.wrapT
         );
 
         if (texID >= 0) {
@@ -580,7 +654,13 @@ std::vector<int> TextureManager::processPendingUploads() {
                 job.sourcePath,
                 job.frameWidth,
                 job.frameHeight,
-                job.frameCount
+                job.frameCount,
+                job.flipVertically,
+                job.srgb,
+                job.minFilter,
+                job.magFilter,
+                job.wrapS,
+                job.wrapT
             };
 
             s_finalHandles[finishedKey] = job.handle;

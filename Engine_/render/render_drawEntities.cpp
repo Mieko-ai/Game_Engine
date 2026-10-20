@@ -3,72 +3,145 @@
 //
 
 #include "render_drawEntities.h"
-#include <optional>
+#include <algorithm>
 #include <iostream>
 #include "../resources/MeshLibary/MeshLibrary.h"
 #include "../resources/ShaderLibary/ShaderLibary.h"
 #include "../resources/TexturLibary/TextureManager.h"
 #include "render/RenderRebase.h"
+#include "render/ReverseZ.h"
 #include "render/DrawStats.h"
 
 namespace render {
 
+render_drawEntities::~render_drawEntities() {
+    if (bonePaletteBuffer_)
+        glDeleteBuffers(1, &bonePaletteBuffer_);
+}
+
+void render_drawEntities::uploadBoneMatrices(const RenderSnapshot& snap) {
+    const GLsizeiptr bytes = static_cast<GLsizeiptr>(snap.boneMatrixCount()) *
+                             sizeof(RenderSnapshot::BoneMatrix);
+    if (bytes <= 0) return;
+
+    if (!bonePaletteBuffer_)
+        glGenBuffers(1, &bonePaletteBuffer_);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, bonePaletteBuffer_);
+    if (static_cast<size_t>(bytes) > bonePaletteBufferBytes_) {
+        bonePaletteBufferBytes_ = static_cast<size_t>(bytes) + static_cast<size_t>(bytes) / 2;
+        glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(bonePaletteBufferBytes_),
+                     nullptr, GL_STREAM_DRAW);
+    } else {
+        glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(bonePaletteBufferBytes_),
+                     nullptr, GL_STREAM_DRAW);
+    }
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, bytes, snap.boneMatrices());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, bonePaletteBuffer_);
+}
 
 void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const Window& window,
                                const FogParams& fog)
 {
+    uploadBoneMatrices(snap);
+    const GLboolean oldFramebufferSrgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
+    // Only glTF's physically encoded color textures use sRGB decoding/encoding.
+    // Legacy world and sprite batches preserve their existing byte-space output.
+    const bool srgbTarget = render::reverseZ() || window.hasSrgbDefaultFramebuffer();
     // Camera-relative "floating origin" (see RenderRebase.h): fold +rebase into the view
-    // matrix and subtract rebase from each instance's world position below, so distant
-    // entities keep float32 precision and stay aligned with the terrain (drawn in the
-    // same relative space). Derived from the same snapshot view → same origin as chunks.
+    // matrix; das Gegenstueck (-rebase auf die Instanz-Weltposition) macht der
+    // Vertex-Shader per uRebaseOrigin. So behalten weit entfernte Entities
+    // float32-Praezision und bleiben deckungsgleich mit dem Terrain, das im selben
+    // relativen Raum zeichnet. Gleicher Snapshot-View → gleicher Origin wie Chunks.
     const glm::mat4 view     = camera.GetViewMatrixFromSnapshot();
     const glm::vec3 camPos   = glm::vec3(glm::inverse(view)[3]);
     const glm::vec3 rebase   = renderRebase::originFor(camPos);
     const glm::mat4 viewProj = window.getProjektion() * glm::translate(view, rebase);
 
-    ShaderType           activeShader = ShaderType::NONE;
-    std::optional<Shader> shader;
-    const Mesh*          activeMesh   = nullptr;
+    GLboolean oldBlend = glIsEnabled(GL_BLEND);
+    GLboolean oldCull = glIsEnabled(GL_CULL_FACE);
+    GLboolean oldDepthMask = GL_TRUE;
+    GLint oldCullFace = GL_BACK;
+    GLint oldBlendSrcRgb = GL_ONE, oldBlendDstRgb = GL_ZERO;
+    GLint oldBlendSrcAlpha = GL_ONE, oldBlendDstAlpha = GL_ZERO;
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &oldDepthMask);
+    glGetIntegerv(GL_CULL_FACE_MODE, &oldCullFace);
+    glGetIntegerv(GL_BLEND_SRC_RGB, &oldBlendSrcRgb);
+    glGetIntegerv(GL_BLEND_DST_RGB, &oldBlendDstRgb);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &oldBlendSrcAlpha);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &oldBlendDstAlpha);
 
-    for (int i = 0, n = snap.batchCount(); i < n; ++i) {
+    ShaderType   activeShader      = ShaderType::NONE;
+    bool         activeShaderValid = false;
+    Shader*      shader            = nullptr;
+    const Mesh*  activeMesh        = nullptr;
+
+    const auto drawBatch = [&](int i) {
         const ShaderType shaderId = snap.batchShaders()[i];
-        if (shaderId == ShaderType::NONE) continue;
+        if (shaderId == ShaderType::NONE) return;
+
+        const bool isGltfModel = shaderId == ShaderType::SKINNED_ENTITY_SHADER;
+        if (isGltfModel && srgbTarget)
+            glEnable(GL_FRAMEBUFFER_SRGB);
+        else
+            glDisable(GL_FRAMEBUFFER_SRGB);
 
         if (shaderId != activeShader) {
-            shader.emplace(ShaderLibrary::get(shaderId));
-            shader->use();
+            // Zeiger statt Kopie: eine Kopie des Shader-Objekts warf bei JEDEM
+            // Wechsel dessen Uniform-Location-Cache weg -> der Cache war hier wirkungslos.
+            shader            = &ShaderLibrary::get(shaderId);
+            activeShader      = shaderId;
+            activeShaderValid = shader->valid();
+            activeMesh        = nullptr;
 
-            if (shaderId == lightShader_.targetType ||
-                shaderId == ShaderType::GLOWING_2D_SHADER ||
-                shaderId == lightShader_.targetType2) {
-                lightShader_.setLights(*shader);
+            if (activeShaderValid) {
+                shader->use();
+                if (shaderId == ShaderType::SKINNED_ENTITY_SHADER)
+                    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, bonePaletteBuffer_);
+
+                if (shaderId == lightShader_.targetType ||
+                    shaderId == ShaderType::GLOWING_2D_SHADER ||
+                    shaderId == lightShader_.targetType2) {
+                    lightShader_.setLights(*shader);
+                }
+
+                shader->setInt("uTexArray", 0);
+                shader->setBool("uManualSrgbOutput", isGltfModel && !srgbTarget);
+                shader->setMat4("uViewProj", viewProj);
+                shader->setVec3("outlineColorIN", {1.0f, 1.0f, 1.0f});
+
+                // Rebase-Origin: die Instanz-Weltpositionen liegen ABSOLUT im Buffer,
+                // der Vertex-Shader zieht das hier ab. Fehlt die Uniform, waere der
+                // Setter ein stilles No-Op und die Entities landen bei doppelter
+                // Weltposition -> einmal pro Shader-Typ warnen.
+                shader->setVec3("uRebaseOrigin", rebase);
+                const uint32_t bit = 1u << static_cast<int>(shaderId);
+                if (!(warnedNoRebaseMask_ & bit) && !shader->hasUniform("uRebaseOrigin")) {
+                    warnedNoRebaseMask_ |= bit;
+                    std::cout << "[render_drawEntities] WARNUNG: Shader "
+                              << static_cast<int>(shaderId)
+                              << " hat kein uRebaseOrigin -> Entities zeichnen falsch.\n";
+                }
+
+                shader->setVec3("uCamPosRel", camPos - rebase);
+                shader->setVec3("uFogColor", fog.color);
+                shader->setFloat("uFogStart", fog.start);
+                shader->setFloat("uFogEnd", fog.end);
+                shader->setVec3("uFogHaze", glm::vec3(fog.hazeStart,
+                                            1.f / (fog.hazeEnd - fog.hazeStart), fog.hazeMax));
             }
-
-            glUniform1i(glGetUniformLocation(shader->ID, "uTexArray"), 0);
-            shader->setMat4("uViewProj", viewProj);
-            shader->setVec3("outlineColorIN", {1.0f, 1.0f, 1.0f});
-
-            // Fog wie im Chunk-Pass (rebase-relative Kameraposition); Shader ohne
-            // diese Uniforms ignorieren die Setter (Location -1).
-            shader->setVec3("uCamPosRel", camPos - rebase);
-            shader->setVec3("uFogColor", fog.color);
-            shader->setFloat("uFogStart", fog.start);
-            shader->setFloat("uFogEnd", fog.end);
-            shader->setVec3("uFogHaze", glm::vec3(fog.hazeStart,
-                                        1.f / (fog.hazeEnd - fog.hazeStart), fog.hazeMax));
-
-            activeShader = shaderId;
-            activeMesh   = nullptr;
         }
 
+        if (!activeShaderValid) return;
+
         const Mesh* mesh = MeshLibrary::getMesh(snap.batchMeshIDs()[i]);
-        if (!mesh) continue;
+        if (!mesh) return;
 
         if (mesh != activeMesh) {
             glBindVertexArray(mesh->vao);
             activeMesh = mesh;
         }
 
+        const RenderBatchState& state = snap.batchStates()[i];
         const TextureHandle tex = snap.batchTextures()[i];
         const bool textureReady = tex >= 0 && TextureManager::isTextureReady(tex);
         shader->setBool("uUseTexture", textureReady);
@@ -76,28 +149,102 @@ void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const
             TextureManager::bindFromHandle(tex, 0);
 
         if (snap.batchLayerMapCounts()[i] > 0) {
-            GLint loc = glGetUniformLocation(shader->ID, "uLayerMap");
-            glUniform1iv(loc, snap.batchLayerMapCounts()[i], &snap.batchLayerMaps()[i * 32]);
+            shader->setIntArray("uLayerMap", snap.batchLayerMapCounts()[i],
+                                &snap.batchLayerMaps()[i * 32]);
         }
 
-        // Rebase instance world positions to the camera-relative origin so they match
-        // the terrain and don't jitter far from the world origin. Copy the batch into a
-        // reused scratch buffer (snapshot data is const) and shift worldPos by -rebase.
-        const int          cnt = snap.batchCounts()[i];
-        const Instance3D*  src = snap.instances() + snap.batchOffsets()[i];
-        rebaseScratch_.assign(src, src + cnt);
-        for (Instance3D& inst : rebaseScratch_) {
-            inst.worldPosX -= rebase.x;
-            inst.worldPosY -= rebase.y;
-            inst.worldPosZ -= rebase.z;
+        int alphaMode = -1;
+        switch (state.alphaMode) {
+            case RenderAlphaMode::Opaque: alphaMode = 0; break;
+            case RenderAlphaMode::Mask: alphaMode = 1; break;
+            case RenderAlphaMode::Blend: alphaMode = 2; break;
+            case RenderAlphaMode::Legacy: break;
         }
+        shader->setInt("uMaterialAlphaMode", alphaMode);
+        shader->setFloat("uAlphaCutoff", state.alphaCutoff);
 
         uploadAndDraw(
             mesh->vboInstances,
-            rebaseScratch_.data(),
-            cnt,
-            mesh->indexCount);
+            snap.instances() + snap.batchOffsets()[i],
+            snap.batchCounts()[i],
+            mesh->indexCount,
+            mesh->indexType);
+    };
+
+    const auto setCullForMaterial = [](const RenderBatchState& state) {
+        if (state.doubleSided) {
+            glDisable(GL_CULL_FACE);
+        } else {
+            glEnable(GL_CULL_FACE);
+            glCullFace(GL_BACK);
+        }
+    };
+
+    // Legacy sprite/mesh batches keep the old global blend and depth-write behavior.
+    for (int i = 0; i < snap.batchCount(); ++i)
+        if (snap.batchStates()[i].alphaMode == RenderAlphaMode::Legacy)
+            drawBatch(i);
+
+    // Outline is not a glTF material feature. For assets that ship expanded black
+    // outline shells, draw them first as a color underlay without touching depth.
+    // The actual opaque/masked material meshes are drawn afterwards and cover the
+    // shell over the whole model surface, leaving only the expanded silhouette.
+    // Drawing shells after the material pass can paint large black patches when
+    // the exporter uses a different winding convention for its shell geometry.
+    glDisable(GL_BLEND);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    for (int i = 0; i < snap.batchCount(); ++i)
+        if (snap.batchStates()[i].outline)
+            drawBatch(i);
+
+    // Standard glTF OPAQUE and MASK materials write depth and do not blend.
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+    for (int i = 0; i < snap.batchCount(); ++i) {
+        const RenderBatchState& state = snap.batchStates()[i];
+        if (state.alphaMode != RenderAlphaMode::Opaque && state.alphaMode != RenderAlphaMode::Mask)
+            continue;
+        if (state.outline) continue;
+        setCullForMaterial(state);
+        drawBatch(i);
     }
+
+    // BLEND materials are emitted as one-instance batches by the update snapshot,
+    // which allows transparent geometry from different models to sort together.
+    blendBatchOrder_.clear();
+    for (int i = 0; i < snap.batchCount(); ++i) {
+        if (snap.batchStates()[i].alphaMode == RenderAlphaMode::Blend &&
+            !snap.batchStates()[i].outline) {
+            const Instance3D& instance = snap.instances()[snap.batchOffsets()[i]];
+            const glm::vec4 viewPos = view * glm::vec4(instance.worldPosX,
+                instance.worldPosY, instance.worldPosZ, 1.0f);
+            blendBatchOrder_.push_back({i, -viewPos.z});
+        }
+    }
+
+    std::stable_sort(blendBatchOrder_.begin(), blendBatchOrder_.end(),
+        [](const BlendBatchOrder& a, const BlendBatchOrder& b) {
+            return a.viewDepth > b.viewDepth;
+        });
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    for (const BlendBatchOrder& batch : blendBatchOrder_) {
+        setCullForMaterial(snap.batchStates()[batch.batch]);
+        drawBatch(batch.batch);
+    }
+
+    if (oldBlend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
+    glBlendFuncSeparate(static_cast<GLenum>(oldBlendSrcRgb), static_cast<GLenum>(oldBlendDstRgb),
+                        static_cast<GLenum>(oldBlendSrcAlpha), static_cast<GLenum>(oldBlendDstAlpha));
+    glDepthMask(oldDepthMask);
+    if (oldCull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
+    glCullFace(static_cast<GLenum>(oldCullFace));
+    if (oldFramebufferSrgb) glEnable(GL_FRAMEBUFFER_SRGB);
+    else glDisable(GL_FRAMEBUFFER_SRGB);
 }
 
 void render_drawEntities::uploadInstances(GLuint vbo, const Instance3D* data, int count)
@@ -114,18 +261,20 @@ void render_drawEntities::uploadInstances(GLuint vbo, const Instance3D* data, in
         glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, data);
 }
 
-void render_drawEntities::uploadAndDraw(GLuint vboInstances, const Instance3D* data, int count, int indexCount)
+void render_drawEntities::uploadAndDraw(GLuint vboInstances, const Instance3D* data, int count,
+                                        int indexCount, IndexType indexType)
 {
+    const GLenum glIndexType = indexType == IndexType::U32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
     ++drawstats::drawCalls;
     if (count == 0) {
-        glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_SHORT, nullptr);
+        glDrawElements(GL_TRIANGLES, indexCount, glIndexType, nullptr);
         return;
     }
     uploadInstances(vboInstances, data, count);
     if (count == 1)
-        glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_SHORT, nullptr);
+        glDrawElements(GL_TRIANGLES, indexCount, glIndexType, nullptr);
     else
-        glDrawElementsInstanced(GL_TRIANGLES, indexCount, GL_UNSIGNED_SHORT, nullptr, count);
+        glDrawElementsInstanced(GL_TRIANGLES, indexCount, glIndexType, nullptr, count);
 }
 
 } // render

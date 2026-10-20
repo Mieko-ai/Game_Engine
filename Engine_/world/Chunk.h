@@ -11,7 +11,7 @@ static const int CHUNK_SIZE = 16;
 // Vertical extent of a chunk column. Kept well within the packed-vertex 9-bit Y
 // range (0..511). Lowered from 511 → 128: terrain only uses the lower slices, so the
 // old value wasted ~75% of every chunk's block memory.
-static const int CHUNK_HEIGHT = 128;
+static const int CHUNK_HEIGHT = 255;
 
 // Block IDs fit in a byte (0 = air). Storing the chunk volume as uint8_t instead of
 // int cuts block memory 4× — critical for large render distances / many chunks.

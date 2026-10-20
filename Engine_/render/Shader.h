@@ -10,9 +10,19 @@
 class Shader
 {
 public:
-    unsigned int ID;
+    // 0 = kein brauchbares Programm. Der Ctor bricht bei fehlender Datei frueh ab
+    // und laesst ID dann auf 0 stehen; bei Link-Fehlern wird es zurueckgesetzt.
+    // Ohne diesen Initialisierer lief glUseProgram() auf undefinierten IDs.
+    unsigned int ID = 0;
 
     Shader(const char* vertexPath, const char* fragmentPath);
+
+    // false = Datei fehlte oder das Programm hat nicht gelinkt -> nicht benutzen.
+    [[nodiscard]] bool valid() const noexcept { return ID != 0; }
+
+    // Existiert die Uniform im gelinkten Programm? Die Setter sind bei fehlender
+    // Uniform ein stilles No-Op (Location -1), was Fehler gut versteckt.
+    [[nodiscard]] bool hasUniform(const std::string &name) const { return loc(name) >= 0; }
 
     void use() const;
 
@@ -20,6 +30,10 @@ public:
     void setBool(const std::string &name, bool value) const;
     void setInt(const std::string &name, int value) const;
     void setFloat(const std::string &name, float value) const;
+
+    // Int-Array in einem Aufruf. Geht ueber den Location-Cache, im Gegensatz zu
+    // einem rohen glGetUniformLocation pro Batch.
+    void setIntArray(const std::string &name, int count, const int *values) const;
 
     void setVec2(const std::string &name, const glm::vec2 &value) const;
     void setVec2(const std::string &name, float x, float y) const;

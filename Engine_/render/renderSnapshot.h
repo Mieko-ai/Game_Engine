@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -14,20 +15,36 @@
 #include "../resources/ShaderLibary/ShaderLibary.h"
 #include "../resources/TexturLibary/TextureManager.h"
 
+enum class RenderAlphaMode : uint8_t { Legacy, Opaque, Mask, Blend };
+
+struct RenderBatchState {
+    RenderAlphaMode alphaMode = RenderAlphaMode::Legacy;
+    float alphaCutoff = 0.5f;
+    bool doubleSided = true;
+    bool outline = false;
+};
+
 struct RenderSnapshot
 {
+    struct BoneMatrix
+    {
+        float values[16]{}; // column-major, wie glm::mat4 / GLSL mat4
+    };
+
     static_assert(std::is_trivially_copyable_v<ShaderType>);
     static_assert(std::is_trivially_copyable_v<MeshID>);
     static_assert(std::is_trivially_copyable_v<TextureHandle>);
     static_assert(std::is_trivially_copyable_v<Instance3D>);
+    static_assert(std::is_trivially_copyable_v<BoneMatrix>);
+    static_assert(std::is_trivially_copyable_v<RenderBatchState>);
 
 public:
 
     RenderSnapshot() = default;
 
-    RenderSnapshot(int maxBatches, int maxInstances)
+    RenderSnapshot(int maxBatches, int maxInstances, int maxBoneMatrices = 0)
     {
-        reserve(maxBatches, maxInstances);
+        reserve(maxBatches, maxInstances, maxBoneMatrices);
     }
 
     ~RenderSnapshot()
@@ -73,30 +90,36 @@ public:
     {
         batchCount_    = 0;
         instanceCount_ = 0;
+        boneMatrixCount_ = 0;
     }
 
     [[nodiscard]] int batchCount()    const noexcept { return batchCount_;    }
     [[nodiscard]] int instanceCount() const noexcept { return instanceCount_; }
     [[nodiscard]] int maxBatches()    const noexcept { return maxBatches_;    }
     [[nodiscard]] int maxInstances()  const noexcept { return maxInstances_;  }
+    [[nodiscard]] int boneMatrixCount() const noexcept { return boneMatrixCount_; }
+    [[nodiscard]] int maxBoneMatrices() const noexcept { return maxBoneMatrices_; }
 
     [[nodiscard]]
     bool canFitAdditional(
         int additionalBatches,
-        int additionalInstances) const noexcept
+        int additionalInstances,
+        int additionalBoneMatrices = 0) const noexcept
     {
         return
             batchCount_    + additionalBatches   <= maxBatches_ &&
-            instanceCount_ + additionalInstances <= maxInstances_;
+            instanceCount_ + additionalInstances <= maxInstances_ &&
+            boneMatrixCount_ + additionalBoneMatrices <= maxBoneMatrices_;
     }
 
-    void reserve(int requiredBatches, int requiredInstances)
+    void reserve(int requiredBatches, int requiredInstances, int requiredBoneMatrices = 0)
     {
-        if (requiredBatches < 0 || requiredInstances < 0)
+        if (requiredBatches < 0 || requiredInstances < 0 || requiredBoneMatrices < 0)
             throw std::invalid_argument("negative capacity");
 
         if (requiredBatches  <= maxBatches_ &&
-            requiredInstances <= maxInstances_)
+            requiredInstances <= maxInstances_ &&
+            requiredBoneMatrices <= maxBoneMatrices_)
         {
             return;
         }
@@ -112,6 +135,11 @@ public:
                 ? requiredInstances
                 : std::max(requiredInstances, maxInstances_ * 2);
 
+        const int newMaxBoneMatrices =
+            maxBoneMatrices_ == 0
+                ? requiredBoneMatrices
+                : std::max(requiredBoneMatrices, maxBoneMatrices_ * 2);
+
         // Compute the full layout once — avoids the duplicate segmentSize
         // calculations that the old allocateBlock / setupPointers pair had.
         Layout newLayout;
@@ -119,6 +147,7 @@ public:
             allocateAndLayout(
                 newMaxBatches,
                 newMaxInstances,
+                newMaxBoneMatrices,
                 newLayout);
 
         if (block_)
@@ -128,26 +157,27 @@ public:
             std::memcpy(newLayout.batchTextures,        batchTextures_,       batchCount_    * sizeof(TextureHandle));
             std::memcpy(newLayout.batchOffsets,         batchOffsets_,        batchCount_    * sizeof(int));
             std::memcpy(newLayout.batchCounts,          batchCounts_,         batchCount_    * sizeof(int));
-            std::memcpy(newLayout.sortKeys,             sortKeys_,            batchCount_    * sizeof(uint64_t));
             std::memcpy(newLayout.instances,            instances_,           instanceCount_ * sizeof(Instance3D));
             std::memcpy(newLayout.batchLayerMapCounts,  batchLayerMapCounts_, batchCount_    * sizeof(int));
             std::memcpy(newLayout.batchLayerMaps,       batchLayerMaps_,      batchCount_    * 32 * sizeof(int));
+            std::memcpy(newLayout.batchStates,          batchStates_,         batchCount_    * sizeof(RenderBatchState));
+            std::memcpy(newLayout.boneMatrices,         boneMatrices_,        boneMatrixCount_ * sizeof(BoneMatrix));
 
             ::operator delete(block_, std::align_val_t{ALIGNMENT});
         }
 
-        applyLayout(newBlock, newLayout, newMaxBatches, newMaxInstances);
+        applyLayout(newBlock, newLayout, newMaxBatches, newMaxInstances, newMaxBoneMatrices);
     }
 
     int addBatch(
         ShaderType    shader,
         MeshID        mesh,
         TextureHandle texture,
-        uint64_t      sortKey,
         int           offset,
         int           count,
         const int*    layerMap      = nullptr,
-        int           layerMapCount = 0)
+        int           layerMapCount = 0,
+        RenderBatchState state = {})
     {
         if (!canFitAdditional(1, 0))
             reserve(batchCount_ + 1, instanceCount_);
@@ -159,8 +189,8 @@ public:
         batchTextures_[idx]         = texture;
         batchOffsets_[idx]          = offset;
         batchCounts_[idx]           = count;
-        sortKeys_[idx]              = sortKey;
         batchLayerMapCounts_[idx]   = layerMapCount;
+        batchStates_[idx]           = state;
         if (layerMap && layerMapCount > 0)
             std::memcpy(&batchLayerMaps_[idx * 32], layerMap, layerMapCount * sizeof(int));
         else
@@ -177,16 +207,29 @@ public:
         return instances_[instanceCount_++];
     }
 
+    int addBoneMatrix(const glm::mat4& matrix)
+    {
+        if (!canFitAdditional(0, 0, 1))
+            reserve(batchCount_, instanceCount_, boneMatrixCount_ + 1);
+
+        BoneMatrix& dst = boneMatrices_[boneMatrixCount_];
+        for (int column = 0; column < 4; ++column)
+            for (int row = 0; row < 4; ++row)
+                dst.values[column * 4 + row] = matrix[column][row];
+        return boneMatrixCount_++;
+    }
+
     [[nodiscard]] const ShaderType*    batchShaders()         const noexcept { return batchShaders_;         }
     [[nodiscard]] const MeshID*        batchMeshIDs()         const noexcept { return batchMeshIDs_;         }
     [[nodiscard]] const TextureHandle* batchTextures()        const noexcept { return batchTextures_;        }
-    [[nodiscard]] const uint64_t*      sortKeys()             const noexcept { return sortKeys_;             }
     [[nodiscard]] const int*           batchOffsets()         const noexcept { return batchOffsets_;         }
     [[nodiscard]] const int*           batchCounts()          const noexcept { return batchCounts_;          }
     [[nodiscard]] const Instance3D*    instances()            const noexcept { return instances_;            }
     [[nodiscard]] const int*           batchLayerMapCounts()  const noexcept { return batchLayerMapCounts_;  }
     // stride = 32 ints; batch i → &batchLayerMaps()[i * 32]
     [[nodiscard]] const int*           batchLayerMaps()       const noexcept { return batchLayerMaps_;       }
+    [[nodiscard]] const RenderBatchState* batchStates()       const noexcept { return batchStates_;          }
+    [[nodiscard]] const BoneMatrix*    boneMatrices()         const noexcept { return boneMatrices_;         }
 
     void swap(RenderSnapshot& other) noexcept
     {
@@ -198,15 +241,18 @@ public:
         swap(batchTextures_,        other.batchTextures_);
         swap(batchOffsets_,         other.batchOffsets_);
         swap(batchCounts_,          other.batchCounts_);
-        swap(sortKeys_,             other.sortKeys_);
         swap(instances_,            other.instances_);
         swap(batchLayerMapCounts_,  other.batchLayerMapCounts_);
         swap(batchLayerMaps_,       other.batchLayerMaps_);
+        swap(batchStates_,          other.batchStates_);
+        swap(boneMatrices_,         other.boneMatrices_);
 
         swap(batchCount_,    other.batchCount_);
         swap(instanceCount_, other.instanceCount_);
+        swap(boneMatrixCount_, other.boneMatrixCount_);
         swap(maxBatches_,    other.maxBatches_);
         swap(maxInstances_,  other.maxInstances_);
+        swap(maxBoneMatrices_, other.maxBoneMatrices_);
     }
 
 private:
@@ -220,10 +266,11 @@ private:
         TextureHandle* batchTextures{};
         int*           batchOffsets{};
         int*           batchCounts{};
-        uint64_t*      sortKeys{};
         Instance3D*    instances{};
         int*           batchLayerMapCounts{};
         int*           batchLayerMaps{};
+        RenderBatchState* batchStates{};
+        BoneMatrix*    boneMatrices{};
     };
 
 private:
@@ -235,15 +282,18 @@ private:
     TextureHandle* batchTextures_        = nullptr;
     int*           batchOffsets_         = nullptr;
     int*           batchCounts_          = nullptr;
-    uint64_t*      sortKeys_             = nullptr;
     Instance3D*    instances_            = nullptr;
     int*           batchLayerMapCounts_  = nullptr;
     int*           batchLayerMaps_       = nullptr;
+    RenderBatchState* batchStates_       = nullptr;
+    BoneMatrix*    boneMatrices_         = nullptr;
 
     int batchCount_    = 0;
     int instanceCount_ = 0;
+    int boneMatrixCount_ = 0;
     int maxBatches_    = 0;
     int maxInstances_  = 0;
+    int maxBoneMatrices_ = 0;
 
 private:
 
@@ -272,6 +322,7 @@ private:
     static void* allocateAndLayout(
         int     maxBatches,
         int     maxInstances,
+        int     maxBoneMatrices,
         Layout& layout)
     {
         const size_t sShaders          = segmentSize(checkedMul(maxBatches,        sizeof(ShaderType)));
@@ -279,15 +330,16 @@ private:
         const size_t sTextures         = segmentSize(checkedMul(maxBatches,        sizeof(TextureHandle)));
         const size_t sOffsets          = segmentSize(checkedMul(maxBatches,        sizeof(int)));
         const size_t sCounts           = segmentSize(checkedMul(maxBatches,        sizeof(int)));
-        const size_t sSortKeys         = segmentSize(checkedMul(maxBatches,        sizeof(uint64_t)));
         const size_t sInstances        = segmentSize(checkedMul(maxInstances,      sizeof(Instance3D)));
         const size_t sLayerMapCounts   = segmentSize(checkedMul(maxBatches,        sizeof(int)));
         const size_t sLayerMaps        = segmentSize(checkedMul(maxBatches * 32,   sizeof(int)));
+        const size_t sBatchStates      = segmentSize(checkedMul(maxBatches,        sizeof(RenderBatchState)));
+        const size_t sBoneMatrices     = segmentSize(checkedMul(maxBoneMatrices,   sizeof(BoneMatrix)));
 
         const size_t total =
             sShaders + sMeshes + sTextures +
-            sOffsets + sCounts + sSortKeys +
-            sInstances + sLayerMapCounts + sLayerMaps;
+            sOffsets + sCounts +
+            sInstances + sLayerMapCounts + sLayerMaps + sBatchStates + sBoneMatrices;
 
         void* block =
             ::operator new(total, std::align_val_t{ALIGNMENT});
@@ -299,10 +351,11 @@ private:
         layout.batchTextures        = reinterpret_cast<TextureHandle*> (ptr); ptr += sTextures;
         layout.batchOffsets         = reinterpret_cast<int*>           (ptr); ptr += sOffsets;
         layout.batchCounts          = reinterpret_cast<int*>           (ptr); ptr += sCounts;
-        layout.sortKeys             = reinterpret_cast<uint64_t*>      (ptr); ptr += sSortKeys;
         layout.instances            = reinterpret_cast<Instance3D*>    (ptr); ptr += sInstances;
         layout.batchLayerMapCounts  = reinterpret_cast<int*>           (ptr); ptr += sLayerMapCounts;
-        layout.batchLayerMaps       = reinterpret_cast<int*>           (ptr);
+        layout.batchLayerMaps       = reinterpret_cast<int*>           (ptr); ptr += sLayerMaps;
+        layout.batchStates          = reinterpret_cast<RenderBatchState*>(ptr); ptr += sBatchStates;
+        layout.boneMatrices         = reinterpret_cast<BoneMatrix*>    (ptr);
 
         return block;
     }
@@ -311,7 +364,8 @@ private:
         void*         block,
         const Layout& layout,
         int           maxBatches,
-        int           maxInstances)
+        int           maxInstances,
+        int           maxBoneMatrices)
     {
         block_                = block;
         batchShaders_         = layout.batchShaders;
@@ -319,12 +373,14 @@ private:
         batchTextures_        = layout.batchTextures;
         batchOffsets_         = layout.batchOffsets;
         batchCounts_          = layout.batchCounts;
-        sortKeys_             = layout.sortKeys;
         instances_            = layout.instances;
         batchLayerMapCounts_  = layout.batchLayerMapCounts;
         batchLayerMaps_       = layout.batchLayerMaps;
+        batchStates_          = layout.batchStates;
+        boneMatrices_         = layout.boneMatrices;
         maxBatches_           = maxBatches;
         maxInstances_         = maxInstances;
+        maxBoneMatrices_      = maxBoneMatrices;
     }
 
     void release() noexcept
@@ -338,15 +394,18 @@ private:
         batchTextures_        = nullptr;
         batchOffsets_         = nullptr;
         batchCounts_          = nullptr;
-        sortKeys_             = nullptr;
         instances_            = nullptr;
         batchLayerMapCounts_  = nullptr;
         batchLayerMaps_       = nullptr;
+        batchStates_          = nullptr;
+        boneMatrices_         = nullptr;
 
         batchCount_    = 0;
         instanceCount_ = 0;
+        boneMatrixCount_ = 0;
         maxBatches_    = 0;
         maxInstances_  = 0;
+        maxBoneMatrices_ = 0;
     }
 
     void moveFrom(RenderSnapshot&& other) noexcept
@@ -356,19 +415,21 @@ private:
 
     void copyFrom(const RenderSnapshot& other)
     {
-        reserve(other.maxBatches_, other.maxInstances_);
+        reserve(other.maxBatches_, other.maxInstances_, other.maxBoneMatrices_);
 
         batchCount_    = other.batchCount_;
         instanceCount_ = other.instanceCount_;
+        boneMatrixCount_ = other.boneMatrixCount_;
 
         std::memcpy(batchShaders_,        other.batchShaders_,        batchCount_    * sizeof(ShaderType));
         std::memcpy(batchMeshIDs_,        other.batchMeshIDs_,        batchCount_    * sizeof(MeshID));
         std::memcpy(batchTextures_,       other.batchTextures_,       batchCount_    * sizeof(TextureHandle));
         std::memcpy(batchOffsets_,        other.batchOffsets_,        batchCount_    * sizeof(int));
         std::memcpy(batchCounts_,         other.batchCounts_,         batchCount_    * sizeof(int));
-        std::memcpy(sortKeys_,            other.sortKeys_,            batchCount_    * sizeof(uint64_t));
         std::memcpy(instances_,           other.instances_,           instanceCount_ * sizeof(Instance3D));
         std::memcpy(batchLayerMapCounts_, other.batchLayerMapCounts_, batchCount_    * sizeof(int));
         std::memcpy(batchLayerMaps_,      other.batchLayerMaps_,      batchCount_    * 32 * sizeof(int));
+        std::memcpy(batchStates_,         other.batchStates_,         batchCount_    * sizeof(RenderBatchState));
+        std::memcpy(boneMatrices_,        other.boneMatrices_,        boneMatrixCount_ * sizeof(BoneMatrix));
     }
 };

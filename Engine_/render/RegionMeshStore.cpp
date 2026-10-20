@@ -142,8 +142,8 @@ void copyBuffer(GLuint src, GLuint dst, size_t srcOff, size_t dstOff, size_t byt
 // ─── RegionMeshStore ─────────────────────────────────────────────────────────
 
 void RegionMeshStore::enqueue(ChunkMeshUploadRequest req) {
-    uploadQueue_.push(std::move(req));
     pendingCount_.fetch_add(1, std::memory_order_relaxed);
+    uploadQueue_.push(std::move(req));
 }
 
 void RegionMeshStore::rebuildVao(RegionBucket& b) {
@@ -429,6 +429,8 @@ void RegionMeshStore::processUploads(size_t maxBytes, int camCX, int camCZ) {
                     p.regionTile == req.regionTile) {
                     p = std::move(req);
                     replaced = true;
+                    // The incoming request replaces one already-counted upload.
+                    pendingCount_.fetch_sub(1, std::memory_order_relaxed);
                     break;
                 }
             }
@@ -460,12 +462,9 @@ void RegionMeshStore::processUploads(size_t maxBytes, int camCX, int camCZ) {
             uploadOne(req);
         }
         pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(done));
+        if (done > 0)
+            pendingCount_.fetch_sub(done, std::memory_order_relaxed);
     }
-
-    // Zähler exakt nachziehen: Queue ist gedraint, pending_ ist die Wahrheit.
-    // Heilt Drift durch Dedup-Drops (newest-wins ersetzt ohne Upload); zwischen
-    // drain und store eingereihte Requests zählt der nächste Frame nach.
-    pendingCount_.store(pending_.size(), std::memory_order_relaxed);
 
     // Compaction ist selbst eine Voll-Buffer-Kopie — nicht im selben Frame wie
     // eine Growth laufen lassen (sonst zwei Spikes auf einmal).

@@ -36,6 +36,7 @@ bool Window::init() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_SAMPLES, kMsaaSamples); // multisampled Default-FB (MSAA)
+    glfwWindowHint(GLFW_SRGB_CAPABLE, GLFW_TRUE);
 
     window = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
     if (!window) {
@@ -43,6 +44,9 @@ bool Window::init() {
         glfwTerminate();
         return false;
     }
+    srgbDefaultFramebuffer_ = glfwGetWindowAttrib(window, GLFW_SRGB_CAPABLE) == GLFW_TRUE;
+    if (!srgbDefaultFramebuffer_)
+        std::cerr << "[Window] Default framebuffer ist nicht sRGB-faehig; Farbtexturen koennen dunkler erscheinen.\n";
     GLFWmonitor* monitor = glfwGetPrimaryMonitor();
     if (monitor) {
         int mx, my, mw, mh;
@@ -142,7 +146,7 @@ void Window::ensureSceneFbo(int w, int h) {
 
     // Multisampled wie der Default-FB (gleiche Sample-Zahl → MS→MS-Blit gültig).
     glBindRenderbuffer(GL_RENDERBUFFER, sceneColorRbo_);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, kMsaaSamples, GL_RGBA8, w, h);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, kMsaaSamples, GL_SRGB8_ALPHA8, w, h);
     // 32F-Tiefe + 8-Bit-Stencil (Stencil-Test ist global an — Verhalten erhalten).
     glBindRenderbuffer(GL_RENDERBUFFER, sceneDepthRbo_);
     glRenderbufferStorageMultisample(GL_RENDERBUFFER, kMsaaSamples, GL_DEPTH32F_STENCIL8, w, h);
@@ -166,6 +170,9 @@ void Window::beginScene() {
     if (render::reverseZ()) {
         ensureSceneFbo(width, height);
         glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo_);
+        // Keep legacy world passes in their original encoded color space.
+        // The glTF model pass enables sRGB conversion only for its own draws.
+        glDisable(GL_FRAMEBUFFER_SRGB);
         glViewport(0, 0, width, height);
         glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
         glDepthFunc(GL_GREATER);
@@ -174,22 +181,26 @@ void Window::beginScene() {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     } else {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDisable(GL_FRAMEBUFFER_SRGB);
         clear();                          // exakt der bisherige Direktpfad
     }
 }
 
 void Window::endScene() {
-    if (!render::reverseZ()) return;
-    // Szenenfarbe aus dem Offscreen-FBO in den Default-FB übertragen.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFbo_);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glBlitFramebuffer(0, 0, sceneFboW_, sceneFboH_, 0, 0, width, height,
-                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    // Standard-Tiefenzustand für die Overlays (Video/ImGui) wiederherstellen.
-    glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
-    glDepthFunc(GL_LESS);
-    glClearDepth(1.0);
+    if (render::reverseZ()) {
+        // Szenenfarbe aus dem Offscreen-FBO in den Default-FB übertragen.
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glBlitFramebuffer(0, 0, sceneFboW_, sceneFboH_, 0, 0, width, height,
+                          GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        // Standard-Tiefenzustand für die Overlays (Video/ImGui) wiederherstellen.
+        glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
+        glDepthFunc(GL_LESS);
+        glClearDepth(1.0);
+    }
+    // Video/ImGui liefern bereits display-encoded Farben.
+    glDisable(GL_FRAMEBUFFER_SRGB);
 }
 
 // Statische Variante: nimmt direkt das GLFWwindow

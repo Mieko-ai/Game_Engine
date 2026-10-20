@@ -2,6 +2,7 @@
 #include "Chunk.h"
 #include <algorithm>
 #include <array>
+#include <tuple>
 
 // Liefert die 10-bit paletteId: (renderLayer << 6) | textureID. packVertex
 // splittet sie in die texId-Bits (Low-6) und die Layer-Bits 3..0 (High-4) —
@@ -129,6 +130,139 @@ static void emitQuad(ChunkMeshData& out,
     out.indices.push_back(base + 0);
     out.indices.push_back(base + 2);
     out.indices.push_back(base + 3);
+}
+
+// Fern-Meshes enthalten viele direkt benachbarte, koplanare Zellflächen.
+// Diese Routine fasst Rechtecke mit gleicher Seite und gleichem Material
+// verlustfrei zusammen. Die sichtbare Oberfläche und alle Zellgrenzen bleiben
+// identisch; nur redundante Vertices/Indizes entfallen. So wird die Fern-Lod
+// kleiner, ohne neue Höhenstufen oder Nähte zwischen Regionen einzuführen.
+static void mergeCoplanarQuads(ChunkMeshData& mesh) {
+    if (mesh.indices.size() < 12 || mesh.indices.size() % 6 != 0) return;
+
+    struct Quad {
+        int face = 0;
+        int material = 0;
+        int plane = 0;
+        int a0 = 0, a1 = 0;
+        int b0 = 0, b1 = 0;
+    };
+    auto unpackX = [](uint32_t v) { return static_cast<int>((v >> 27) & 0x1Fu); };
+    auto unpackY = [](uint32_t v) { return static_cast<int>((v >> 18) & 0x1FFu); };
+    auto unpackZ = [](uint32_t v) { return static_cast<int>((v >> 13) & 0x1Fu); };
+    auto unpackFace = [](uint32_t v) { return static_cast<int>((v >> 10) & 0x7u); };
+    auto unpackMaterial = [](uint32_t v) {
+        return static_cast<int>((v >> 4) & 0x3Fu) |
+               (static_cast<int>(v & 0xFu) << 6);
+    };
+
+    std::vector<Quad> quads;
+    quads.reserve(mesh.indices.size() / 6);
+    for (size_t i = 0; i + 5 < mesh.indices.size(); i += 6) {
+        const uint32_t vi[4] = {mesh.indices[i], mesh.indices[i + 1],
+                                mesh.indices[i + 2], mesh.indices[i + 5]};
+        if (vi[0] >= mesh.vertices.size() || vi[1] >= mesh.vertices.size() ||
+            vi[2] >= mesh.vertices.size() || vi[3] >= mesh.vertices.size())
+            return; // Mesh-Format unerwartet: ursprüngliche Geometrie behalten.
+
+        const uint32_t first = mesh.vertices[vi[0]];
+        const int face = unpackFace(first);
+        if (face > 5) return;
+        const int material = unpackMaterial(first);
+
+        int xs[4], ys[4], zs[4];
+        for (int c = 0; c < 4; ++c) {
+            const uint32_t v = mesh.vertices[vi[c]];
+            if (unpackFace(v) != face || unpackMaterial(v) != material) return;
+            xs[c] = unpackX(v); ys[c] = unpackY(v); zs[c] = unpackZ(v);
+        }
+
+        Quad q;
+        q.face = face;
+        q.material = material;
+        if (face == 0 || face == 1) { // ±X: plane X, rectangle Z × Y
+            for (int c = 1; c < 4; ++c) if (xs[c] != xs[0]) return;
+            q.plane = xs[0];
+            q.a0 = *std::min_element(zs, zs + 4); q.a1 = *std::max_element(zs, zs + 4);
+            q.b0 = *std::min_element(ys, ys + 4); q.b1 = *std::max_element(ys, ys + 4);
+        } else if (face == 2 || face == 3) { // ±Y: plane Y, rectangle X × Z
+            for (int c = 1; c < 4; ++c) if (ys[c] != ys[0]) return;
+            q.plane = ys[0];
+            q.a0 = *std::min_element(xs, xs + 4); q.a1 = *std::max_element(xs, xs + 4);
+            q.b0 = *std::min_element(zs, zs + 4); q.b1 = *std::max_element(zs, zs + 4);
+        } else { // ±Z: plane Z, rectangle X × Y
+            for (int c = 1; c < 4; ++c) if (zs[c] != zs[0]) return;
+            q.plane = zs[0];
+            q.a0 = *std::min_element(xs, xs + 4); q.a1 = *std::max_element(xs, xs + 4);
+            q.b0 = *std::min_element(ys, ys + 4); q.b1 = *std::max_element(ys, ys + 4);
+        }
+        if (q.a0 == q.a1 || q.b0 == q.b1) return;
+        quads.push_back(q);
+    }
+
+    bool changed = false;
+    do {
+        const size_t before = quads.size();
+
+        // Horizontal runs: same plane/material and identical vertical (b) range.
+        std::sort(quads.begin(), quads.end(), [](const Quad& a, const Quad& b) {
+            return std::tie(a.face, a.material, a.plane, a.b0, a.b1, a.a0, a.a1) <
+                   std::tie(b.face, b.material, b.plane, b.b0, b.b1, b.a0, b.a1);
+        });
+        std::vector<Quad> mergedA;
+        mergedA.reserve(quads.size());
+        for (const Quad& q : quads) {
+            if (!mergedA.empty()) {
+                Quad& p = mergedA.back();
+                if (p.face == q.face && p.material == q.material && p.plane == q.plane &&
+                    p.b0 == q.b0 && p.b1 == q.b1 && p.a1 == q.a0) {
+                    p.a1 = q.a1;
+                    continue;
+                }
+            }
+            mergedA.push_back(q);
+        }
+
+        // Vertical runs: same plane/material and identical horizontal (a) range.
+        std::sort(mergedA.begin(), mergedA.end(), [](const Quad& a, const Quad& b) {
+            return std::tie(a.face, a.material, a.plane, a.a0, a.a1, a.b0, a.b1) <
+                   std::tie(b.face, b.material, b.plane, b.a0, b.a1, b.b0, b.b1);
+        });
+        quads.clear();
+        quads.reserve(mergedA.size());
+        for (const Quad& q : mergedA) {
+            if (!quads.empty()) {
+                Quad& p = quads.back();
+                if (p.face == q.face && p.material == q.material && p.plane == q.plane &&
+                    p.a0 == q.a0 && p.a1 == q.a1 && p.b1 == q.b0) {
+                    p.b1 = q.b1;
+                    continue;
+                }
+            }
+            quads.push_back(q);
+        }
+        changed = quads.size() < before;
+    } while (changed);
+
+    if (quads.size() * 6 >= mesh.indices.size()) return;
+
+    ChunkMeshData compact;
+    compact.lodLevel = mesh.lodLevel;
+    compact.vertices.reserve(quads.size() * 4);
+    compact.indices.reserve(quads.size() * 6);
+    for (const Quad& q : quads) {
+        const int a0 = q.a0, a1 = q.a1, b0 = q.b0, b1 = q.b1, p = q.plane;
+        switch (q.face) {
+            case 0: emitQuad(compact, p,b0,a0, p,b0,a1, p,b1,a1, p,b1,a0, q.face,q.material); break;
+            case 1: emitQuad(compact, p,b0,a1, p,b0,a0, p,b1,a0, p,b1,a1, q.face,q.material); break;
+            case 2: emitQuad(compact, a0,p,b0, a1,p,b0, a1,p,b1, a0,p,b1, q.face,q.material); break;
+            case 3: emitQuad(compact, a0,p,b1, a1,p,b1, a1,p,b0, a0,p,b0, q.face,q.material); break;
+            case 4: emitQuad(compact, a1,b0,p, a0,b0,p, a0,b1,p, a1,b1,p, q.face,q.material); break;
+            default: emitQuad(compact, a0,b0,p, a1,b0,p, a1,b1,p, a0,b1,p, q.face,q.material); break;
+        }
+    }
+    mesh.vertices.swap(compact.vertices);
+    mesh.indices.swap(compact.indices);
 }
 
 ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
@@ -695,6 +829,11 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
         }
     }
 
+    // Nur die Fern-Meshes gehen durch diesen Mesher; deren Flat-Shader verwendet
+    // keine UVs. Zusammenfassen ändert daher auch bei unterschiedlichen Zell-UVs
+    // weder Oberfläche noch Materialdarstellung.
+    mergeCoplanarQuads(out);
+
     // Enge Y-Bounds wie in build() (per-Slot-Frustum-Culling im Region-Pfad).
     if (!out.vertices.empty()) {
         int mn = CH, mx = 0;
@@ -827,6 +966,8 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
             if (nT < t) emitQuad(out, x0,nT,z0, x1,nT,z0, x1,t,z0, x0,t,z0, FACE_NZ, sideTex(nT));
         }
     }
+
+    mergeCoplanarQuads(out);
 
     if (!out.vertices.empty()) {
         int mn = CH, mx = 0;
@@ -1054,6 +1195,7 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
     }
 
     // Enge Y-Bounds wie in build() (per-Slot-Frustum-Culling im Region-Pfad).
+    mergeCoplanarQuads(out);
     if (!out.vertices.empty()) {
         int mn = CH, mx = 0;
         for (uint32_t v : out.vertices) {

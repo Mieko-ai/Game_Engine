@@ -288,8 +288,10 @@ inline void densityFillBlocks(std::vector<BlockId>& blocks, int chunkX, int chun
         return;
     }
 
-    const int PX = CS / L + 1; // Gitterpunkte je XZ-Achse (inkl. Ebene CS)
-    const int PY = CH / L + 1; // inkl. Ebene CH (fn-Kontrakt erlaubt wy = CH)
+    // Das letzte Teilintervall darf kürzer als L sein; die Höhe muss nicht durch
+    // das gewählte Lattice teilbar sein.
+    const int PX = (CS + L - 1) / L + 1; // Gitterpunkte inkl. Ebene CS
+    const int PY = (CH + L - 1) / L + 1; // Gitterpunkte inkl. Ebene CH
     std::vector<float>   dens(static_cast<size_t>(PX) * PX * PY);
     std::vector<BlockId> hint(static_cast<size_t>(PX) * PX * PY);
     auto gi = [PX](int ix, int iy, int iz) {
@@ -298,22 +300,29 @@ inline void densityFillBlocks(std::vector<BlockId>& blocks, int chunkX, int chun
     for (int iy = 0; iy < PY; ++iy)
         for (int iz = 0; iz < PX; ++iz)
             for (int ix = 0; ix < PX; ++ix) {
-                const DensitySample s = fn(baseX + ix * L, iy * L, baseZ + iz * L, L);
+                const DensitySample s = fn(baseX + std::min(ix * L, CS),
+                                           std::min(iy * L, CH),
+                                           baseZ + std::min(iz * L, CS), L);
                 dens[gi(ix, iy, iz)] = s.density;
                 hint[gi(ix, iy, iz)] = s.blockHint;
             }
 
-    const float invL = 1.f / static_cast<float>(L);
     for (int x = 0; x < CS; ++x) {
         const int   ix = x / L;
-        const float fx = static_cast<float>(x - ix * L) * invL;
+        const int   x0 = ix * L;
+        const int   x1 = std::min((ix + 1) * L, CS);
+        const float fx = static_cast<float>(x - x0) / static_cast<float>(x1 - x0);
         for (int z = 0; z < CS; ++z) {
             const int   iz = z / L;
-            const float fz = static_cast<float>(z - iz * L) * invL;
+            const int   z0 = iz * L;
+            const int   z1 = std::min((iz + 1) * L, CS);
+            const float fz = static_cast<float>(z - z0) / static_cast<float>(z1 - z0);
             int topY = -1;
             for (int y = 0; y < CH; ++y) {
                 const int   iy = y / L;
-                const float fy = static_cast<float>(y - iy * L) * invL;
+                const int   y0 = iy * L;
+                const int   y1 = std::min((iy + 1) * L, CH);
+                const float fy = static_cast<float>(y - y0) / static_cast<float>(y1 - y0);
                 const float d000 = dens[gi(ix,     iy,     iz    )];
                 const float d100 = dens[gi(ix + 1, iy,     iz    )];
                 const float d001 = dens[gi(ix,     iy,     iz + 1)];

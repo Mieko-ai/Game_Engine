@@ -49,10 +49,12 @@
       "height": 512
     }
   ],
+
+
   "rigidbody": {
     "mass": null,
     "useGravity": true,
-    "static": false
+    "static": true
   },
   "collision": {
     "colliders": [

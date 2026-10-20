@@ -57,6 +57,16 @@ Shader::Shader(const char* vertexPath, const char* fragmentPath)
 
     glDeleteShader(vertex);
     glDeleteShader(fragment);
+
+    // Nicht gelinkte Programme auf ID 0 zurueckdrehen, damit valid() ehrlich ist
+    // und der Draw-Pfad sie ueberspringen kann statt glUseProgram() darauf zu rufen.
+    GLint linked = GL_FALSE;
+    glGetProgramiv(ID, GL_LINK_STATUS, &linked);
+    if (!linked)
+    {
+        glDeleteProgram(ID);
+        ID = 0;
+    }
 }
 
 void Shader::use() const
@@ -86,6 +96,11 @@ void Shader::setInt(const std::string &name, int value) const
 void Shader::setFloat(const std::string &name, float value) const
 {
     glUniform1f(loc(name), value);
+}
+
+void Shader::setIntArray(const std::string &name, int count, const int *values) const
+{
+    glUniform1iv(loc(name), count, values);
 }
 
 void Shader::setVec2(const std::string &name, const glm::vec2 &value) const
