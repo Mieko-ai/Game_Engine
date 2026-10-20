@@ -18,8 +18,8 @@
 #include "loading/ComponentBindings.h"
 
 
-WorldBase::WorldBase(Window &window) : window(window), inputManager(window){
-    }
+WorldBase::WorldBase(Window &window) : window(window), inputManager(window) {
+}
 
 
 void WorldBase::startUpdateLoop() {
@@ -40,7 +40,7 @@ void WorldBase::setUpWorld() {
     // Reihenfolge = Ausführungsreihenfolge (OnUpdate): Gravity → Kollisions-
     // erkennung (+ Block-Auflösung) → solide Auflösung → Bewegung → Snapshot.
     addPlugin(std::make_unique<ecs_gravity>());
-    addPlugin(std::make_unique<ecs_collisionSystem>());          // nur Detection
+    addPlugin(std::make_unique<ecs_collisionSystem>()); // nur Detection
     addPlugin(std::make_unique<ecs_solid_collision>(collisionChunks_)); // Auflösung (Entity + Terrain)
     addPlugin(std::make_unique<ecs_movement>());
     addPlugin(std::make_unique<update::ecs_rendersnapshot>(renderSnapShot));
@@ -58,35 +58,36 @@ void WorldBase::setUpWorld() {
 
     // 1. Zuerst GLM-Typen EINMALIG registrieren
     world.component<glm::vec3>()
-        .member<float>("x")
-        .member<float>("y")
-        .member<float>("z");
+            .member<float>("x")
+            .member<float>("y")
+            .member<float>("z");
 
     world.component<glm::quat>()
-        .member<float>("w")
-        .member<float>("x")
-        .member<float>("y")
-        .member<float>("z");
+            .member<float>("w")
+            .member<float>("x")
+            .member<float>("y")
+            .member<float>("z");
 
     // 2. Jetzt Transformation OHNE offsetof registrieren
     world.component<Transformation>()
-        .member<glm::vec3>("position")
-        .member<glm::quat>("rotation")
-        .member<glm::vec3>("scale");
+            .member<glm::vec3>("position")
+            .member<glm::quat>("rotation")
+            .member<glm::vec3>("scale");
 
     world.component<Rigidbody>()
-        .member<float>("mass")
-        .member<float>("invMass")
-        .member<float>("linearDamping")
-        .member<bool>("useGravity")
-        .member<glm::vec3>("velocity")
-        .member<glm::vec3>("forceAccum")
-        .member<glm::vec3>("movement")
-        .member<bool>("isGrounded");
+            .member<float>("mass")
+            .member<float>("invMass")
+            .member<float>("linearDamping")
+            .member<bool>("useGravity")
+            .member<glm::vec3>("velocity")
+            .member<glm::vec3>("forceAccum")
+            .member<glm::vec3>("movement")
+            .member<bool>("isGrounded");
 
     // Explorer-Link im Terminal anzeigen
     std::cout << "Flecs Explorer: https://flecs.dev/explorer?host=localhost:27750" << std::endl;
-    std::cout << "\033]8;;https://flecs.dev/explorer?host=localhost:27750\033\\Flecs Explorer öffnen\033]8;;\033\\" << std::endl;
+    std::cout << "\033]8;;https://flecs.dev/explorer?host=localhost:27750\033\\Flecs Explorer öffnen\033]8;;\033\\" <<
+            std::endl;
 #endif
 }
 
@@ -115,7 +116,7 @@ void WorldBase::forceLoad() {
     Loaderloop::waitUntilDone();
     Loaderloop::take_ready_cpu(readyCpuResults_);
     consumeChunkResults(readyCpuResults_); // Terrain-Hook (Chunk-Commit) VOR Entities
-    for (const auto& data : readyCpuResults_) {
+    for (const auto &data: readyCpuResults_) {
         if (data.chunkResult.has_value()) continue;
         EntityLoader loader;
         loader.commitToWorld(data, world);
@@ -126,7 +127,7 @@ void WorldBase::forceLoad() {
 void WorldBase::updateLoader() {
     Loaderloop::take_ready_cpu(readyCpuResults_);
     consumeChunkResults(readyCpuResults_); // Terrain-Hook (Chunk-Commit) VOR Entities
-    for (const auto& data : readyCpuResults_) {
+    for (const auto &data: readyCpuResults_) {
         if (data.chunkResult.has_value()) continue;
         EntityLoader loader;
         loader.commitToWorld(data, world);
@@ -136,7 +137,6 @@ void WorldBase::updateLoader() {
 
 void WorldBase::onUpdate(float deltaTime) {
     world.progress(deltaTime);
-
 }
 
 void WorldBase::onRender(double deltaTime) {
@@ -154,8 +154,12 @@ void WorldBase::manageUpdate(float deltaTime) {
     if (inputManager.isKeyPressed(GLFW_KEY_R))
         reload();
 
-    // Camera only reacts to input while the mouse is captured (toggle with X).
+#ifndef NDEBUG
+    // Camera only reacts to input while the mouse is captured (toggle with X). nur im debug modus
     camera.setMovable(!mouseFree_.load(std::memory_order_relaxed));
+#endif
+
+
     camera.update(deltaTime, inputManager);
 
     onUpdate(deltaTime);
@@ -173,7 +177,7 @@ void WorldBase::manageRender(double deltaTime) {
 
     // X: toggle mouse capture / camera control. GLFW cursor calls must run on the
     // main (render) thread, so the edge is detected here.
-    GLFWwindow* glfwWin = window.getGLFWwindow();
+    GLFWwindow *glfwWin = window.getGLFWwindow();
     bool xNow = glfwGetKey(glfwWin, GLFW_KEY_X) == GLFW_PRESS;
     if (xNow && !xPrevRaw_) {
         bool free = !mouseFree_.load(std::memory_order_relaxed);
@@ -191,7 +195,7 @@ void WorldBase::manageRender(double deltaTime) {
 
     // Referenz, keine Kopie: die Zuweisung an ein Wert-Objekt hat pro Frame den
     // kompletten Snapshot-Block neu alloziert und neunmal memcpy't.
-    const RenderSnapshot& snap = renderSnapShot.getSnapshot();
+    const RenderSnapshot &snap = renderSnapShot.getSnapshot();
     const render::FogParams fog = currentFog(); // Terrain-Hook (Default: kein Nebel)
     // Skybox zuerst (Depth-Write aus) → Entities/Chunks zeichnen darüber.
     skybox_.draw(camera.GetViewMatrixFromSnapshot(), window.getProjektion());
@@ -203,9 +207,6 @@ void WorldBase::manageRender(double deltaTime) {
     render::flushNonChunkGpuUploads();
     renderTerrain();
 }
-
-
-
 
 
 void WorldBase::addPlugin(std::unique_ptr<ME_Plugin> plugin) {

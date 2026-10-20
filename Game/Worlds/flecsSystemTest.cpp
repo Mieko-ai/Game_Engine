@@ -11,7 +11,7 @@
 
 #include "TestTerrain.h"
 #include "loading/CreateEntity.h"
-#include "loading/LoadingScreen.h"
+#include "../../Engine_/render/LoadingScreen.h"
 #include "render/GpuUploader.h"
 
 // Paritätstest (Migrations-Schritt 7, temporär): erzwingt fillChunkFromDensity
@@ -33,7 +33,13 @@ void flecsSystemTest::setUpWorld() {
     // Maximum 117 (Turmspitzen); Inseln liegen bei y 104..116. y = 85 sitzt über
     // dem Gelände, unter den Inseln, und lässt die Türme aufragen.
     camera.Position = glm::vec3(20.0f, 90.0f, 0.0f);
+#ifndef NDEBUG
+    camera.setMovable(true);
+#else
+    camera.setMovable(false);
+#endif
 
+    camera.setMovable(true);
     // Start with the cursor captured for FPS-style camera control (press X to free it).
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
@@ -102,9 +108,9 @@ void flecsSystemTest::setUpWorld() {
             if (areChunksReadyCount >= 6) {
                 if (isLoading.exchange(false)) {
                     const float loadSeconds =
-                        std::chrono::duration<float>(Clock::now() - chunkLoadingStart).count();
+                            std::chrono::duration<float>(Clock::now() - chunkLoadingStart).count();
                     std::cout << "[LoadingScreen] chunks ready after "
-                              << loadSeconds << " seconds\n";
+                            << loadSeconds << " seconds\n";
                 }
             }
 
@@ -186,24 +192,6 @@ void flecsSystemTest::onUpdate(float deltaTime) {
         globalLodLevel_--;
         std::cout << "preeesed" << globalLodLevel_;
     }
-
-
-    /*
-        assert(player && "Player not initialized — setUpWorld() must be called first");
-
-        previousPlayerPosition = ecs_datenbank.transforms.get(player->player_entity()).position;
-
-
-
-
-        player->update(deltaTime, inputManager);
-
-        camera.update(deltaTime, inputManager, ecs_datenbank);
-
-        for (const auto& ability : player->abilities()) {
-            ability->updateAbility(deltaTime, renderSnapShot.getWriteBuffer());
-        }
-    */
 }
 
 void flecsSystemTest::onRender(double deltaTime) {
