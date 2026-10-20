@@ -27,6 +27,12 @@ const float SPEED = 30.f;
 const float SENSITIVITY = 0.1f;
 const float ZOOM = 35.0f;
 
+// Rechter Gamepad-Stick: Werte unterhalb der Deadzone gelten als Ruhelage.
+// Stick-Drift liegt typisch bei 0.05–0.15; darüber hilft nur Kalibrieren
+// im Treiber, die Maus bleibt aber in jedem Fall benutzbar.
+const float LOOK_DEADZONE = 0.2f;
+const float LOOK_SENSITIVITY = 100.0f; // Grad pro Sekunde bei vollem Ausschlag
+
 
 // An abstract camera class that processes input and calculates the corresponding Euler Angles, Vectors and Matrices for use in OpenGL
 class Camera {
@@ -117,34 +123,30 @@ public:
 
     void update(float delta_time, InputManager &input_manager) {
         if (isMovable) {
-            if (followEntity != nullptr) {
-                //Todo updat follow Target
-                //updateFollowTarget(delta_time, world.transforms.get(*followEntity).position);
-            } else {
-                updateFreeMove(delta_time, input_manager);
-            }
+            updateFreeMove(delta_time, input_manager);
         }
         // Snapshot NACH der Bewegung publizieren: sonst cullt der Render-Thread
         // immer gegen die Blickrichtung des VORIGEN Update-Ticks → Chunks am
         // Bildrand ploppen beim Schwenken einen Tick zu spät auf.
         viewMatrixSnapshot.buildSnapshot(GetViewMatrix());
     }
-// 11.06.2026 Eine Neue Ära beginnt
+
+    // 11.06.2026 Eine Neue Ära beginnt
     // jetzt auch im 3D modus
-    Camera& operator=(Camera&& other) noexcept {
-        Position        = other.Position;
-        Front           = other.Front;
-        Up              = other.Up;
-        Right           = other.Right;
-        WorldUp         = other.WorldUp;
-        Yaw             = other.Yaw;
-        Pitch           = other.Pitch;
-        MovementSpeed   = other.MovementSpeed;
-        MouseSensitivity= other.MouseSensitivity;
-        Zoom            = other.Zoom;
-        isMovable       = other.isMovable;
-        followEntity    = other.followEntity;
-        offset          = other.offset;
+    Camera &operator=(Camera &&other) noexcept {
+        Position = other.Position;
+        Front = other.Front;
+        Up = other.Up;
+        Right = other.Right;
+        WorldUp = other.WorldUp;
+        Yaw = other.Yaw;
+        Pitch = other.Pitch;
+        MovementSpeed = other.MovementSpeed;
+        MouseSensitivity = other.MouseSensitivity;
+        Zoom = other.Zoom;
+        isMovable = other.isMovable;
+        followEntity = other.followEntity;
+        offset = other.offset;
         // viewMatrixSnapshot beginnt frisch — kein Transfer nötig
         return *this;
     }
@@ -153,17 +155,26 @@ public:
         isMovable = movable;
     }
 
-    void setFollowEntity(Entity *entity) {
-        followEntity = entity;
+
+    // Einmal pro Render-Frame aufrufen, BEVOR ein Pass zeichnet: konsumiert den
+    // Kamera-Snapshot genau einmal und friert ihn fuers ganze Frame ein.
+    // Vorher konsumierte jeder der fuenf Aufrufer (Skybox, Entities, Chunk-Pass
+    // zweimal, TerrainWorld) einzeln — publizierte der Update-Thread dazwischen
+    // waehrend die Kamera eine 1024-m-Grenze kreuzt, bekamen Entities und Terrain
+    // im selben Frame UNTERSCHIEDLICHE Rebase-Origins. Genau das verbietet
+    // RenderRebase.h ("All consumers in a frame must use the SAME origin").
+    void beginRenderFrame() {
+        latchedView_ = viewMatrixSnapshot.getSnapshot();
+        hasLatchedView_ = true;
     }
 
-
-    glm::mat4  GetViewMatrixFromSnapshot() {
-        return viewMatrixSnapshot.getSnapshot();
+    glm::mat4 GetViewMatrixFromSnapshot() {
+        // Fallback, falls jemand ausserhalb eines Render-Frames fragt.
+        if (!hasLatchedView_) beginRenderFrame();
+        return latchedView_;
     }
 
     bool isMovable = true;
-
 
 private:
     // calculates the front vector from the Camera's (updated) Euler Angles
@@ -182,13 +193,6 @@ private:
 
     glm::vec3 offset = glm::vec3(0, 0, 20);
     Entity *followEntity = nullptr;
-
-    void updateFollowTarget(float delta_time, glm::vec3 followPos) {
-        glm::vec3 targetPos = followPos + offset;
-        //   std::cout << "Camera Position: " << Position.x << ", " << Position.y << ", " << Position.z << std::endl;
-        //   std::cout << "Target Position: " << targetPos.x << ", " << targetPos.y << ", " << targetPos.z << std::endl;
-        Position = exponentialDecay(Position, targetPos, 10.0f, delta_time);
-    }
 
     void updateFreeMove(float delta_time, InputManager &input_manager) {
         // WASD / Linker Stick - Bewegung
@@ -215,28 +219,38 @@ private:
             Position -= WorldUp * MovementSpeed * delta_time;
         }
 
-        // Rechter Gamepad-Stick für Kamera-Drehung
-        if (input_manager.hasGamepad()) {
-            float rightStickX = input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_X);
-            float rightStickY = input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_Y);
+        // ── Blickrichtung ────────────────────────────────────────────────────
+        // Maus IMMER auswerten. Sie lag früher im else-Zweig der Gamepad-Abfrage
+        // und war damit komplett tot, sobald GLFW irgendein Gamepad meldete.
+        glm::vec2 mouseDelta = input_manager.getMouseDelta();
+        if (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f) {
+            ProcessMouseMovement(mouseDelta.x, -mouseDelta.y);
+        }
 
-            const float stickDeadzone = 0.15f;
-            if (abs(rightStickX) > stickDeadzone || abs(rightStickY) > stickDeadzone) {
-                float lookSensitivity = 100.0f;
-                ProcessMouseMovement(
-                    rightStickX * lookSensitivity * delta_time,
-                    -rightStickY * lookSensitivity * delta_time
-                );
-            }
-        } else {
-            glm::vec2 mouseDelta = input_manager.getMouseDelta();
-            if (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f) {
-                ProcessMouseMovement(mouseDelta.x, -mouseDelta.y);
+        // Rechter Gamepad-Stick zusätzlich — radiale Deadzone wie beim linken
+        // Stick. Die frühere Prüfung (|x| > dz ODER |y| > dz) liess die jeweils
+        // andere Achse ungefiltert durch: schon leichter Ruhe-Drift auf Y zog
+        // den Blick dauerhaft nach oben.
+        if (input_manager.hasGamepad()) {
+            glm::vec2 look(input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_X),
+                           input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_Y));
+            const float length = glm::length(look);
+            if (length > LOOK_DEADZONE) {
+                // [deadzone..1] → [0..1], sonst springt der Blick an der Grenze
+                const float remapped =
+                        glm::clamp((length - LOOK_DEADZONE) / (1.0f - LOOK_DEADZONE), 0.0f, 1.0f);
+                look = (look / length) * remapped;
+                ProcessMouseMovement(look.x * LOOK_SENSITIVITY * delta_time,
+                                     -look.y * LOOK_SENSITIVITY * delta_time);
             }
         }
     }
 
     SnapshotBuilder<glm::mat4> viewMatrixSnapshot;
+
+    // Pro Render-Frame gelatchte View-Matrix (s. beginRenderFrame()).
+    glm::mat4 latchedView_ = glm::mat4(1.0f);
+    bool hasLatchedView_ = false;
 };
 
 

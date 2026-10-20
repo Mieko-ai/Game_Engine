@@ -14,6 +14,7 @@ ThreadSafeQueue<ChunkMeshUploadRequest>   ChunkMeshLibrary::chunkUploadQueue_;
 std::unordered_map<int64_t, ChunkGpuMesh> ChunkMeshLibrary::chunkMeshes_;
 std::vector<ChunkMeshUploadRequest>       ChunkMeshLibrary::pendingChunkUploads_;
 std::atomic<size_t>                      ChunkMeshLibrary::pendingCount_{0};
+std::atomic<size_t>                        ChunkMeshLibrary::pendingUploadCount_{0};
 
 void ChunkMeshLibrary::deleteGpuBuffers(ChunkGpuMesh &mesh) {
     glDeleteVertexArrays(1, &mesh.vao);
@@ -22,6 +23,7 @@ void ChunkMeshLibrary::deleteGpuBuffers(ChunkGpuMesh &mesh) {
 }
 
 void ChunkMeshLibrary::enqueueChunkMeshUpload(ChunkMeshUploadRequest req) {
+    pendingUploadCount_.fetch_add(1, std::memory_order_release);
     chunkUploadQueue_.push(std::move(req));
     pendingCount_.fetch_add(1, std::memory_order_relaxed);
 }
@@ -39,6 +41,8 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
                 if (p.chunkX == req.chunkX && p.chunkZ == req.chunkZ) {
                     p = std::move(req);
                     replaced = true;
+                    // The incoming request replaces one already-counted upload.
+                    pendingUploadCount_.fetch_sub(1, std::memory_order_acq_rel);
                     break;
                 }
             }
@@ -123,6 +127,8 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
     pendingChunkUploads_.erase(pendingChunkUploads_.begin(),
                                pendingChunkUploads_.begin() + static_cast<std::ptrdiff_t>(done));
     pendingCount_.store(pendingChunkUploads_.size(), std::memory_order_relaxed);
+    if (done > 0)
+        pendingUploadCount_.fetch_sub(done, std::memory_order_acq_rel);
 }
 
 ChunkGpuMesh* ChunkMeshLibrary::getChunkMesh(int cx, int cz) {

@@ -1,7 +1,7 @@
 {
   "renderDistanceChunks": 448,
-  "fullVoxelRadiusChunks": 90,
-  "lodBands": [14, 28, 45, 62, 82],
+  "fullVoxelRadiusChunks": 48,
+  "lodBands": [10, 20, 32, 44, 58],
   "densityLattice": 4,
   "preloadRadiusChunks": 32,
 

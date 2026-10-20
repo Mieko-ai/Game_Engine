@@ -100,6 +100,10 @@ void TerrainWorld::consumeChunkResults(std::vector<LoadResult>& results) {
     chunkManager_.commitChunkResults(results);
 }
 
+bool TerrainWorld::areStreamedChunksReady() const {
+    return chunkManager_.areStreamedChunksReady();
+}
+
 // Blockierendes Start-Preload (preloadRadiusChunks aus game.json): generiert,
 // mesht und lädt den Startbereich komplett, BEVOR der Update-Loop startet —
 // keine Generierungs-Ruckler in den ersten Sekunden. Läuft auf dem Setup-/
@@ -113,6 +117,7 @@ void TerrainWorld::waitForLoadedChunks(int radiusChunks) {
 
     const int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
     const int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
+    Loaderloop::setChunkPriorityCenter(camCX, camCZ);
     const int total = (2 * radius + 1) * (2 * radius + 1);
     int requested = 0;
 
@@ -321,6 +326,7 @@ void TerrainWorld::updateTerrain(float deltaTime) {
     };
     const int scx = camCX + prefetchOff(camVel.x);
     const int scz = camCZ + prefetchOff(camVel.z);
+    Loaderloop::setChunkPriorityCenter(scx, scz);
 
     if (updateTick_ % 2 == 0) {
         if (densityFn_) {
@@ -486,7 +492,7 @@ void TerrainWorld::renderTerrain() {
         const glm::vec3 camPos = glm::vec3(glm::inverse(view)[3]);
         const int camCX = static_cast<int>(std::floor(camPos.x / CHUNK_SIZE));
         const int camCZ = static_cast<int>(std::floor(camPos.z / CHUNK_SIZE));
-        render::flushGpuUploads(gpuUploadBudgetBytes_, camCX, camCZ);
+        render::flushChunkGpuUploads(gpuUploadBudgetBytes_, camCX, camCZ);
     }
 
     // Queries nur im INNEREN Nahband (max. 32 Chunks): jenseits ~500 m ist die

@@ -57,6 +57,16 @@ Shader::Shader(const char* vertexPath, const char* fragmentPath)
 
     glDeleteShader(vertex);
     glDeleteShader(fragment);
+
+    // Nicht gelinkte Programme auf ID 0 zurueckdrehen, damit valid() ehrlich ist
+    // und der Draw-Pfad sie ueberspringen kann statt glUseProgram() darauf zu rufen.
+    GLint linked = GL_FALSE;
+    glGetProgramiv(ID, GL_LINK_STATUS, &linked);
+    if (!linked)
+    {
+        glDeleteProgram(ID);
+        ID = 0;
+    }
 }
 
 void Shader::use() const

@@ -58,6 +58,11 @@ public:
     // Called from updateLoader() (update thread): commit chunk results, enqueue GPU uploads,
     // and re-enqueue dirty chunk rebuilds at their distance-based LOD.
     void commitChunkResults(std::vector<LoadResult>& results);
+    // Update-thread query: true when every currently tracked near/far chunk request
+    // has committed, no tracked chunk is dirty/in-flight, and all chunk GPU uploads
+    // have completed. Chunks that the streaming scan has not requested yet are not
+    // included.
+    bool areStreamedChunksReady() const;
     // budget = max. Re-Mesh-Enqueues pro Aufruf (< 0 = unbegrenzt). Der Live-Pfad
     // deckelt (rebuildAll/Nachbar-Dirty darf nicht in EINEM Tick den Loader fluten
     // → Worker-/Upload-Burst); der Preload lässt unbegrenzt konvergieren.

@@ -8,10 +8,11 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
-#include "../../Engine/src/Ecs/EntityManager.h"
+#include "ecs/EntityId.h"
 #include "glm/fwd.hpp"
 
 #include "MeshLibary/MeshLibrary.h"
+#include "MeshLibary/ModelLibrary.h"
 #include "ShaderLibary/ShaderLibary.h"
 #include "glm/detail/type_quat.hpp"
 #include "TexturLibary/TextureManager.h"
@@ -110,11 +111,6 @@ namespace ecs {
         bool value;
     };
 
-    struct Mesh_key {
-        MeshID value;
-        bool operator==(const Mesh_key &other) const noexcept { return value == other.value; }
-    };
-
     struct ShaderId {
         ShaderType value;
     };
@@ -132,12 +128,22 @@ namespace ecs {
         int           count          = 0;
     };
 
-
-
-
-    struct Parent {
-        Entity parent;
+    struct ModelComponent {
+        ModelHandle handle = kInvalidModel;
     };
+
+    // Laufzeitsteuerung einer importierten Skelettanimation. Die Gelenkpose
+    // wird pro Update-Frame berechnet und als Matrixpalette im RenderSnapshot
+    // veröffentlicht, nicht als ECS-Zeiger an den Renderthread gereicht.
+    struct SkeletalAnimationComponent {
+        std::string clip;
+        float timeSeconds = 0.0f;
+        float playbackSpeed = 1.0f;
+        bool loop = true;
+    };
+
+
+
     // Rigidbody ist strikt „wertartig“ (keine Zeiger), damit SparseSet swap-pop-freundlich bleibt.
     struct Rigidbody {
         float mass = 1.0f; // <=0 => statisch
@@ -169,11 +175,6 @@ namespace ecs {
             mass = m;
             invMass = (m > 0.0f ? 1.0f / m : 0.0f);
         }
-    };
-
-    struct PhysicsMaterial {
-        float restitution = 0.0f; // 0..1
-        float friction = 0.5f; // 0..1
     };
 
     // Beschreibt eine einzelne Animation, z.B. "walk".
@@ -221,102 +222,6 @@ namespace ecs {
     //  Behavior-Komponenten
     // ─────────────────────────────────────────────────────────────────────────
 
-    enum class BehaviorType { None, Patrol, Interactable, EventListener, Chase, FollowPoint };
-
-    struct PatrolBehavior {
-        float speed    = 1.0f;
-        float waitTime = 0.0f;
-        bool  loop     = true;
-        std::vector<glm::vec2> waypoints;
-
-        // Laufzeit-Zustand
-        int   currentIndex = 0;
-        int   direction    = 1;
-        float waitTimer    = 0.0f;
-
-        // Schuss-Einstellungen (nur für "Enemie"-Entitäten relevant)
-        Entity      targetEntity         = kInvalidEntity;
-        std::string targetGroup;                  // lazy Suche, z.B. "Player"
-        float       reachAngle           = 45.0f; // Fächerbreite in Grad
-        float       shootCooldown        = 3.0f;
-        float       shootCooldownTimer   = 0.0f;
-        int         shootProjectileCount = 5;
-        float       projectileSpeed      = 4.0f;
-        float       projectileDistance   = 40.0f; // Distanz bis Projektil deaktiviert wird
-        float       projectileWaitTime   = 1.0f;  // Wartezeit im Pool nach Ankunft
-
-        float       preFireWaitTime      = 1.0f;  // Wartezeit nach Placement, bevor Schüsse beginnen
-        float       range                = 20.0f; // Maximale Distanz zum Spieler, ab der geschossen wird
-
-        // Placement-/Fire-Zustand (intern)
-        bool        isPlacing            = false;
-        float       placementDelayTimer  = 0.0f;
-        int         placementIndex       = 0;
-        bool        isCharging           = false; // Warte-Phase nach Placement, vor erstem Schuss
-        float       chargeTimer          = 0.0f;
-        bool        isFiring             = false; // Schuss-Phase: Projektile nacheinander abfeuern
-        float       fireDelayTimer       = 0.0f;
-        int         fireIndex            = 0;
-        bool        isWaiting            = false; // Abkühlzeit nach letztem Schuss
-        float       shootWaitTimer       = 0.0f;
-        glm::vec3   cachedEnemiePos      = glm::vec3(0.0f);
-        glm::vec3   cachedDirection      = glm::vec3(1.0f, 0.0f, 0.0f);
-    };
-
-    struct InteractableBehavior {
-        float       radius    = 2.0f;
-        std::string prompt;
-        std::string onInteract;          // Szenen-Datei die geladen wird, z.B. "assets/objekte/level_01.scene"
-        Entity      playerEntity = kInvalidEntity;  // wird lazy gesucht
-    };
-
-    struct EventListenerBehavior {
-        std::string listenFor;
-        std::string onReceive;
-    };
-
-    struct ChaseBehavior {
-        Entity      targetEntity    = kInvalidEntity;
-        std::string targetGroup;         // Gruppe die verfolgt wird, z.B. "Player"
-        float  speed           = 3.0f;
-        float  range           = 10.0f;
-        float  stopDistance    = 1.0f;   // Basiswert — wird zur Laufzeit nie überschrieben
-
-        // Temporärer Override (z.B. durch eine Fähigkeit)
-        float  overrideStopDistance = -1.0f;  // < 0 = kein Override aktiv
-        float  overrideTimer        = 0.0f;
-
-        // Verzögerung bevor das Verfolgen stoppt (verhindert Flackern an der Grenze)
-        float  stopDelay      = 0.3f;
-        float  stopDelayTimer = 0.0f;
-
-        // Zurückweichen: Verzögerung bevor Enemy flieht (gibt Spieler ein Zeitfenster)
-        float  fleeDelay      = 0.6f;   // Sekunden bis Enemy anfängt wegzugehen
-        float  fleeDelayTimer = 0.0f;
-
-        // Fähigkeits-Pause: extern gesetzt, friert Chase komplett ein
-        float  abilityPauseTimer = 0.0f;
-
-        // Schuss-Cooldown
-        float shootCooldown      = 2.0f;  // Sekunden zwischen Schüssen
-        float shootCooldownTimer = 0.0f;  // Laufzeit-Zähler
-        int   shootProjectileCount = 5;   // Maximale Pool-Größe (bis zu N Projektile gleichzeitig)
-
-        // Laufzeit: aktuelles Bewegungsziel (wird per lerp angefahren)
-        glm::vec2 moveTarget     = glm::vec2(0.0f);
-        float     lerpSpeed      = 3.0f;  // wie schnell er dem Ziel folgt
-    };
-
-    struct FollowPointBehaviour{
-        glm::vec3 chasePoint;
-    };
-
-    using BehaviorData = std::variant<PatrolBehavior, InteractableBehavior, EventListenerBehavior, ChaseBehavior, FollowPointBehaviour>;
-
-    struct BehaviorComponent {
-        BehaviorType type = BehaviorType::None;
-        BehaviorData data;
-    };
     struct  Health {
         float value = 1.0f;
         std::stack<Entity> healthpoints;

@@ -17,6 +17,11 @@ struct TextureArrayGPU {
     GLuint glHandle = 0;        // OpenGL Handle
     int pixelWidth = 0;
     int pixelHeight = 0;
+    bool srgb = false;
+    GLint minFilter = GL_NEAREST;
+    GLint magFilter = GL_NEAREST;
+    GLint wrapS = GL_CLAMP_TO_EDGE;
+    GLint wrapT = GL_CLAMP_TO_EDGE;
 
     int maxLayers = 0;          // reservierte Layer
     int usedLayers = 0;         // schon belegte Layer
@@ -59,6 +64,12 @@ struct TextureUploadJob {
     int sheetHeight = 0;
 
     int meshID = -1;
+    bool flipVertically = true;
+    bool srgb = false;
+    GLint minFilter = GL_NEAREST;
+    GLint magFilter = GL_NEAREST;
+    GLint wrapS = GL_CLAMP_TO_EDGE;
+    GLint wrapT = GL_CLAMP_TO_EDGE;
 };
 
 // Key um Texturen eindeutig zu identifizieren
@@ -67,11 +78,23 @@ struct TextureRequestKey {
     int frameWidth;
     int frameHeight;
     int frameCount;
+    bool flipVertically = true;
+    bool srgb = false;
+    GLint minFilter = GL_NEAREST;
+    GLint magFilter = GL_NEAREST;
+    GLint wrapS = GL_CLAMP_TO_EDGE;
+    GLint wrapT = GL_CLAMP_TO_EDGE;
 
     bool operator==(const TextureRequestKey& other) const noexcept {
         return frameWidth  == other.frameWidth  &&
                frameHeight == other.frameHeight &&
                frameCount  == other.frameCount  &&
+               flipVertically == other.flipVertically &&
+               srgb        == other.srgb &&
+               minFilter   == other.minFilter &&
+               magFilter   == other.magFilter &&
+               wrapS       == other.wrapS &&
+               wrapT       == other.wrapT &&
                path        == other.path;
     }
 };
@@ -85,6 +108,12 @@ struct TextureRequestKeyHash {
         h ^= (intHash(k.frameWidth)  + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
         h ^= (intHash(k.frameHeight) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
         h ^= (intHash(k.frameCount)  + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        h ^= (std::hash<bool>{}(k.flipVertically) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        h ^= (std::hash<bool>{}(k.srgb) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        h ^= (intHash(k.minFilter) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        h ^= (intHash(k.magFilter) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        h ^= (intHash(k.wrapS) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
+        h ^= (intHash(k.wrapT) + 0x9e3779b97f4a7c15ULL + (h<<6) + (h>>2));
         return h;
     }
 };
@@ -101,7 +130,23 @@ public:
                                             int frameWidth,
                                             int frameHeight,
                                             int frameCount,
-                                            int meshID = -1);
+                                            int meshID = -1,
+                                            bool flipVertically = true,
+                                            bool srgb = false,
+                                            GLint minFilter = GL_NEAREST,
+                                            GLint magFilter = GL_NEAREST,
+                                            GLint wrapS = GL_CLAMP_TO_EDGE,
+                                            GLint wrapT = GL_CLAMP_TO_EDGE);
+
+    // Loader-thread helper for a regular image (one frame): obtains dimensions
+    // from the image header and routes it through the existing texture-array queue.
+    static TextureHandle enqueueImageLoadRequest(const std::string& path,
+                                                 bool flipVertically = true,
+                                                 bool srgb = false,
+                                                 GLint minFilter = GL_LINEAR_MIPMAP_LINEAR,
+                                                 GLint magFilter = GL_LINEAR,
+                                                 GLint wrapS = GL_REPEAT,
+                                                 GLint wrapT = GL_REPEAT);
 
     // Render-Thread: am Frame-Ende aufrufen.
     // Nimmt alle pending UploadJobs, macht den echten GL-Upload.
@@ -140,7 +185,8 @@ private:
     // CPU-seitiges Laden (stb_image)
     static std::vector<unsigned char> loadImageRGBA8(const std::string& path,
                                                      int& outWidth,
-                                                     int& outHeight);
+                                                     int& outHeight,
+                                                     bool flipVertically);
 
     // Prüft ob Request schon final existiert
     static std::optional<int> findExistingTextureID(const TextureRequestKey& key);
@@ -148,7 +194,12 @@ private:
     // Holt/erstellt ein passendes GL_TEXTURE_2D_ARRAY
     static int findOrCreateArray(int frameWidth,
                                  int frameHeight,
-                                 int framesNeeded);
+                                 int framesNeeded,
+                                 bool srgb,
+                                 GLint minFilter,
+                                 GLint magFilter,
+                                 GLint wrapS,
+                                 GLint wrapT);
 
     // Schneidet SpriteSheet in einzelne Frames und lädt sie Schicht für Schicht in Array
     static void uploadFramesToArray(TextureArrayGPU& array,
@@ -168,7 +219,13 @@ private:
                                     const std::vector<unsigned char>& fullSheetPixels,
                                     int sheetWidth,
                                     int sheetHeight,
-                                    int meshID);
+                                    int meshID,
+                                    bool flipVertically,
+                                    bool srgb,
+                                    GLint minFilter,
+                                    GLint magFilter,
+                                    GLint wrapS,
+                                    GLint wrapT);
 
 private:
     // globaler Zustand

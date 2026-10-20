@@ -42,6 +42,10 @@ public:
     // aufrufen (liest chunks_ und die Kameraposition ohne Lock).
     bool allChunksLoaded() const;
     ChunkManager::LoadStatus chunkLoadStatus() const;
+    // Nicht blockierende Abfrage für das laufende Streaming. Auf dem Update-Thread
+    // aufrufen; true bedeutet, dass alle aktuell angeforderten Chunks fertig
+    // generiert/gemesht und ihre GPU-Uploads abgeschlossen sind.
+    bool areStreamedChunksReady() const;
 
 protected:
     // ── Hooks der Basisklasse ────────────────────────────────────────────────

@@ -147,8 +147,8 @@ void copyBuffer(GLuint src, GLuint dst, size_t srcOff, size_t dstOff, size_t byt
 // ─── RegionMeshStore ─────────────────────────────────────────────────────────
 
 void RegionMeshStore::enqueue(ChunkMeshUploadRequest req) {
-    uploadQueue_.push(std::move(req));
     pendingCount_.fetch_add(1, std::memory_order_relaxed);
+    uploadQueue_.push(std::move(req));
 }
 
 void RegionMeshStore::rebuildVao(RegionBucket& b) {
@@ -592,6 +592,8 @@ void RegionMeshStore::processUploads(size_t maxBytes, int camCX, int camCZ) {
             uploadOne(req);
         }
         pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(done));
+        if (done > 0)
+            pendingCount_.fetch_sub(done, std::memory_order_relaxed);
     }
 
     // Zähler exakt nachziehen: Queue ist gedraint, pending_ ist die Wahrheit.

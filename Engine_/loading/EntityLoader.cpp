@@ -3,7 +3,7 @@
 #include <iostream>
 
 #include "../resources/TexturLibary/TextureManager.h"
-#include "resources/ResourceLoader.h"
+#include "loading/AssetLoader.h"
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -18,7 +18,7 @@ LoadResult EntityLoader::prepareComponents(LoadRequest request) {
         loadResult.pos = request.pos.value();
 
     try {
-        ResourceLoader loader;
+        AssetLoader loader;
         const std::string& path = request.style_tag;
 
         bool isJson = path.size() > 5 && path.substr(path.size() - 5) == ".json";

@@ -1,6 +1,7 @@
 #include "ChunkManager.h"
 #include "ChunkMeshData.h"
 #include "../resources/MeshLibary/MeshLibrary.h"
+#include "../resources/MeshLibary/ChunkMeshLibrary.h"
 #include "../resources/ShaderLibary/ShaderLibary.h"
 #include "../resources/TexturLibary/TextureManager.h"
 #include "core/Camera.h"
@@ -208,16 +209,18 @@ GLuint chunkSampler() {
 // 16×64-Block-Palette als 1024×1-RGBA-Textur (Unit 1): Index = (renderLayer<<6)
 // | texId. Ersetzt das uBlockColors[64]-Uniform-Array — pro Render-Layer eine
 // eigene 64er-Bank (bis 1024 Flat-Looks, keine texId-Kollisionen mehr); Alpha
-// trägt die Deckkraft für den TRANSPARENT-Pass. Rebuild nur bei neuen Blöcken.
+// trägt die Deckkraft für den TRANSPARENT-Pass. Rebuild nur bei geänderter Palette.
 GLuint blockPaletteTex(const BlockLib& blockLib) {
     static GLuint tex = 0;
-    static int builtCount = -1;
     const int count = blockLib.blockCount();
-    if (tex && builtCount == count) return tex;
-    builtCount = count;
-
-    static std::array<uint8_t, 1024 * 4> px;
-    px.fill(0);
+    // TerrainWorld besitzt je Welt eine BlockLib. Nur nach blockCount zu cachen
+    // zeigte nach einem Weltwechsel mit gleich vielen Blocktypen gelegentlich
+    // noch die Flat-Farben der vorherigen Welt (besonders sichtbar beim LOD-Swap).
+    // Der kleine Palette-Vergleich ist exakt und erkennt auch wiederverwendete
+    // BlockLib-Adressen; hochgeladen wird weiterhin nur bei tatsächlicher Änderung.
+    static std::array<uint8_t, 1024 * 4> builtPixels{};
+    static bool built = false;
+    std::array<uint8_t, 1024 * 4> px{};
     for (int id = 1; id < count; ++id) {
         const BlockDef& def = blockLib.getBlockDef(id);
         for (int f = 0; f < 6; ++f) {
@@ -230,6 +233,9 @@ GLuint blockPaletteTex(const BlockLib& blockLib) {
             px[static_cast<size_t>(idx) * 4 + 3] = static_cast<uint8_t>(def.alpha    * 255.0f);
         }
     }
+    if (tex && built && px == builtPixels) return tex;
+    builtPixels = px;
+    built = true;
     if (!tex) glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
@@ -552,6 +558,28 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results) {
         else
             ChunkMeshLibrary::enqueueChunkMeshUpload(std::move(upload));
     }
+}
+
+bool ChunkManager::areStreamedChunksReady() const {
+    for (const auto& [chunkKey, chunk] : chunks_) {
+        if (chunk->uploadedLod < 0 || chunk->isDirty() || inFlight_.count(chunkKey))
+            return false;
+    }
+
+    for (const auto& [tileKey, tile] : farState_) {
+        (void)tileKey;
+        if (tile.inFlight || tile.lod < 0) return false;
+    }
+
+    for (const auto& [regionKey, region] : farRegionState_) {
+        (void)regionKey;
+        if (region.inFlight || region.dirty) return false;
+    }
+
+    const size_t pendingUploads = render::RegionMeshStore::enabled()
+        ? render::RegionMeshStore::pendingUploadCount()
+        : ChunkMeshLibrary::pendingUploadCount();
+    return pendingUploads == 0;
 }
 
 bool ChunkManager::enqueueFarRequest(int cx, int cz, int lod) {
