@@ -5,6 +5,10 @@
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
+#ifdef GAME_DEV_LOD_COLORS
+#include "core/DevelopmentTools.h"
+#include <algorithm>
+#endif
 #include <deque>
 
 // Framerate Daten (static members)
@@ -72,6 +76,10 @@ void ImGUIManager::UpdateRenderFrame() {
             if (ImGui::MenuItem("Framerate Logger")) {
                 ImGUI_FramerateGraph = !ImGUI_FramerateGraph;
             }
+#ifdef GAME_DEV_LOD_COLORS
+            ImGui::Separator();
+            ImGui::Checkbox("Chunk-LOD-Farben", &development::chunkLodColorsEnabled);
+#endif
             ImGui::EndMenu();
         }
         ImGui::EndMainMenuBar();
@@ -83,6 +91,11 @@ void ImGUIManager::UpdateRenderFrame() {
     if (ImGUI_FramerateGraph) {
         renderFramerateWindow();
     }
+#ifdef GAME_DEV_LOD_COLORS
+    if (development::chunkLodColorsEnabled) {
+        renderChunkLodLegend();
+    }
+#endif
 
     // EINMAL Render aufrufen (für ALLE ImGui-Elemente)
     ImGUIManager::Render();
@@ -396,3 +409,69 @@ void ImGUIManager::renderFramerateWindow() {
 
     ImGui::End();
 }
+
+#ifdef GAME_DEV_LOD_COLORS
+void ImGUIManager::renderChunkLodLegend() {
+    ImGui::Begin("Chunk-LOD-Farblegende");
+    ImGui::TextUnformatted("Farbe zeigt die tatsaechlich gerenderte LOD-Stufe:");
+
+    struct LodColorEntry {
+        const char* label;
+        ImVec4 color;
+    };
+    static const LodColorEntry colors[] = {
+        {"LOD 0", ImVec4(0.10f, 1.00f, 0.08f, 1.0f)},
+        {"LOD 1", ImVec4(0.00f, 0.80f, 1.00f, 1.0f)},
+        {"LOD 3", ImVec4(0.65f, 0.08f, 1.00f, 1.0f)},
+        {"LOD 4", ImVec4(1.00f, 0.05f, 0.80f, 1.0f)},
+        {"LOD 5", ImVec4(1.00f, 0.82f, 0.00f, 1.0f)},
+        {"LOD 6", ImVec4(1.00f, 0.04f, 0.02f, 1.0f)},
+        {"LOD 7+", ImVec4(1.00f, 0.18f, 0.48f, 1.0f)},
+    };
+    for (const LodColorEntry& entry : colors) {
+        ImGui::PushID(entry.label);
+        ImGui::ColorButton("##lod-color", entry.color,
+                           ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,
+                           ImVec2(18.0f, 18.0f));
+        ImGui::SameLine();
+        ImGui::TextUnformatted(entry.label);
+        ImGui::PopID();
+    }
+
+    const auto& bands = development::chunkLodBands;
+    const int starts[] = {0, bands[0] + 1, bands[1] + 1, bands[2] + 1,
+                          bands[3] + 1, bands[4] + 1};
+    const int ends[] = {bands[0], bands[1], bands[2], bands[3], bands[4],
+                        development::chunkLodFullRadius};
+    const int nearLods[] = {0, 1, 3, 4, 5, 6};
+    ImGui::Separator();
+    ImGui::TextUnformatted("Nahband-Reichweiten (Chunks):");
+    for (int i = 0; i < 6; ++i) {
+        if (ends[i] < starts[i]) continue;
+        ImGui::Text("LOD %d: %d-%d", nearLods[i], starts[i], ends[i]);
+    }
+    if (development::chunkLodFullRadius < development::chunkLodRenderDistance) {
+        const int fullRadius = development::chunkLodFullRadius;
+        const int renderDistance = development::chunkLodRenderDistance;
+        int fullLod = fullRadius <= bands[0] ? 0
+                    : fullRadius <= bands[1] ? 1
+                    : fullRadius <= bands[2] ? 3
+                    : fullRadius <= bands[3] ? 4
+                    : fullRadius <= bands[4] ? 5 : 6;
+        const int farBaseLod = std::clamp(fullLod, 4, 7);
+        const int farChunkEnd = std::min(renderDistance,
+                                         fullRadius + development::chunkLodFarChunkBand);
+        const int baseEnd = std::min(farChunkEnd, fullRadius + 24);
+        if (baseEnd > fullRadius)
+            ImGui::Text("Fern-Chunk-Tiles LOD %d: %d-%d",
+                        farBaseLod, fullRadius + 1, baseEnd);
+        if (farChunkEnd > fullRadius + 24)
+            ImGui::Text("Fern-Chunk-Tiles LOD 7: %d-%d",
+                        fullRadius + 25, farChunkEnd);
+        if (renderDistance > farChunkEnd)
+            ImGui::Text("Fern-Regionen: LOD 7 (jenseits der Chunk-Tiles)");
+    }
+    ImGui::TextDisabled("Distanz = Chebyshev-Abstand zur Kamera.");
+    ImGui::End();
+}
+#endif

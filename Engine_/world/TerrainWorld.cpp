@@ -10,6 +10,9 @@
 #include "render/DrawStats.h"
 #include "render/RegionMeshStore.h"
 #include "render/ReverseZ.h"
+#ifdef GAME_DEV_LOD_COLORS
+#include "core/DevelopmentTools.h"
+#endif
 #include "../loading/Loaderloop.h"
 
 #include <cmath>
@@ -30,6 +33,12 @@ void TerrainWorld::setUpWorld() {
     renderDistanceChunks_  = config_.renderDistanceChunks;
     fullVoxelRadiusChunks_ = config_.fullVoxelRadiusChunks;
     chunkManager_.setLodBands(config_.lodBands);
+#ifdef GAME_DEV_LOD_COLORS
+    development::chunkLodBands = config_.lodBands;
+    development::chunkLodFullRadius = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
+    development::chunkLodRenderDistance = renderDistanceChunks_;
+    development::chunkLodFarChunkBand = std::max(0, config_.farChunkBandChunks);
+#endif
     // Durchsatz-Regler (L5) aus game.json — ohne Rebuild justierbar.
     streamBudgetPerTick_  = config_.streamBudgetPerTick;
     gpuUploadBudgetBytes_ = static_cast<size_t>(config_.gpuUploadBudgetMB) * 1024 * 1024;
@@ -87,6 +96,7 @@ void TerrainWorld::setUpWorld() {
     ChunkManager::setDrawDistanceFactor(config_.renderDistanceDrawPct);
     ChunkManager::setTextureFadePct(config_.textureFadePct);
     ChunkManager::setFarChunkBand(config_.farChunkBandChunks);
+    chunkManager_.setFarMorphBand(fullVoxelRadiusChunks_, config_.farMorphBandChunks);
     render::RegionMeshStore::setUploadMsBudget(config_.gpuUploadBudgetMs);
 }
 
@@ -97,7 +107,10 @@ void TerrainWorld::reload() {
 }
 
 void TerrainWorld::consumeChunkResults(std::vector<LoadResult>& results) {
-    chunkManager_.commitChunkResults(results);
+    const int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
+    const int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
+    const int fullRadius = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
+    chunkManager_.commitChunkResults(results, camCX, camCZ, fullRadius);
 }
 
 bool TerrainWorld::areStreamedChunksReady() const {

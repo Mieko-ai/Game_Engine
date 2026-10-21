@@ -29,10 +29,15 @@ void flecsSystemTest::setUpWorld() {
     TerrainWorld::setUpWorld();
 
 
-    // Über dem Terrain spawnen. Gemessen über eine Kachel: Boden p50 33, p99 68,
-    // Maximum 117 (Turmspitzen); Inseln liegen bei y 104..116. y = 85 sitzt über
-    // dem Gelände, unter den Inseln, und lässt die Türme aufragen.
-    camera.Position = glm::vec3(20.0f, 90.0f, 0.0f);
+    // Kamera und Testobjekte verwenden dieselbe Bodenquelle wie die generierten
+    // Voxel und Fernmeshes. Die Kamera startet über dem Spawnpunkt, nicht auf
+    // einer fest eingetragenen Höhe.
+    const int playerX = 20, playerZ = 0;
+    const int blockX = 30, blockZ = 0;
+    const float playerGroundY = static_cast<float>(testterrain::groundSurfaceY(playerX, playerZ));
+    const float blockGroundY = static_cast<float>(testterrain::groundSurfaceY(blockX, blockZ));
+    camera.Position = glm::vec3(static_cast<float>(playerX), playerGroundY + 48.0f,
+                                static_cast<float>(playerZ));
 #ifndef NDEBUG
     camera.setMovable(true);
 #else
@@ -44,9 +49,11 @@ void flecsSystemTest::setUpWorld() {
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     flecs::entity player_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/robot.json",
-                                                     glm::vec3(20, 80, 0), "player");
+                                                     glm::vec3(static_cast<float>(playerX), playerGroundY + 0.1f,
+                                                               static_cast<float>(playerZ)), "player");
     flecs::entity block_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/block.json",
-                                                    glm::vec3(30, 80, 0), "block");
+                                                    glm::vec3(static_cast<float>(blockX), blockGroundY + 1.0f,
+                                                              static_cast<float>(blockZ)), "block");
     forceLoad();
     std::cout << "[setup] ShaderId=" << player_entity.has<ecs::ShaderId>()
             << " MeshHandle=" << player_entity.has<MeshHandle>()
@@ -65,6 +72,8 @@ void flecsSystemTest::setUpWorld() {
 
     //--------------loading screen ---------------------
     std::atomic_bool isLoading{true};
+
+    const SoundID ready_sound = Audio::load_sound("assets/audio/test.mp3");
 
     LoadingScreen screen("assets/textures/img.png",
                          "assets/textures/img_2.png",
@@ -109,6 +118,7 @@ void flecsSystemTest::setUpWorld() {
                 if (isLoading.exchange(false)) {
                     const float loadSeconds =
                             std::chrono::duration<float>(Clock::now() - chunkLoadingStart).count();
+                    Audio::play_sound(ready_sound, false);
                     std::cout << "[LoadingScreen] chunks ready after "
                             << loadSeconds << " seconds\n";
                 }

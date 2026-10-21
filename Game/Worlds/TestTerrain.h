@@ -124,6 +124,13 @@ inline float groundHeight(float wx, float wz) {
     return v;
 }
 
+// Oberkante derselben Bodenquelle, aus der sampleAt() die Nah- und Fernflächen
+// ableitet. Objekt- und Spieler-Spawns können so exakt auf dem Terrain sitzen.
+inline int groundSurfaceY(int wx, int wz) {
+    return static_cast<int>(std::ceil(groundHeight(static_cast<float>(wx),
+                                                   static_cast<float>(wz))));
+}
+
 inline float groundHeightUncached(float wx, float wz) {
     const float u = wx / kTile;
     const float v = wz / kTile;

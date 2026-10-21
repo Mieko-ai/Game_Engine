@@ -118,6 +118,24 @@ struct ColumnSpans {
     }
 };
 
+// Spans arrive from top to bottom. If the fixed cap is reached, keep the three
+// highest runs plus the newest lower run. Replacing the last run preserves the
+// ground when it arrives; extending its y0 would fill the air gap below a floating
+// island and make the far heightfield mistake that island for the ground.
+inline void addSpanKeepingGround(ColumnSpans& out, const ColumnSpan& span) {
+    if (span.y1 <= span.y0) return;
+    const ColumnSpan normalized{span.y0, span.y1, span.top,
+                                span.side ? span.side : span.top};
+    if (out.count < kMaxColumnSpans) {
+        out.add(normalized.y0, normalized.y1, normalized.top, normalized.side);
+        return;
+    }
+
+    ColumnSpan& lowest = out.s[out.count - 1];
+    if (normalized.y0 <= 0 || normalized.y0 < lowest.y0)
+        lowest = normalized;
+}
+
 using TerrainColumnSpansFn = std::function<ColumnSpans(int wx, int wz)>;
 
 // Adapter: eine klassische Spalte ist genau EIN Span [0, height). Damit läuft der
@@ -166,15 +184,11 @@ inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz
         sb = ySide >= 0 ? fn(wx, ySide, wz, stepY).blockHint : tb;
     };
 
-    // Spans entstehen von OBEN nach unten. Ist das Limit erreicht, darf der neue
-    // (tiefere) Lauf NICHT verworfen werden — sonst fiele ausgerechnet der GRUND-
-    // Span weg und es entstünde ein Loch im Boden. Stattdessen in den bisher
-    // untersten Span einschmelzen: die Spalte wird dadurch solider als die Realität,
-    // und "zu solide" ist im Fernband höchstens verdeckter Overdraw, nie ein Loch.
-    auto addOrMerge = [&out](int y0, int y1, BlockId top, BlockId side) {
-        if (out.count < kMaxColumnSpans) { out.add(y0, y1, top, side); return; }
-        ColumnSpan& lowest = out.s[out.count - 1];
-        if (y0 < lowest.y0) lowest.y0 = y0;
+    // Spans entstehen von OBEN nach unten. Bei Überlauf wird der bisher unterste
+    // gespeicherte Lauf durch den neueren, tieferen ersetzt. So bleibt der Grund
+    // erhalten, ohne die Luft zwischen Grund und Insel als Festkörper zu füllen.
+    auto addSpan = [&out](int y0, int y1, BlockId top, BlockId side) {
+        addSpanKeepingGround(out, ColumnSpan{y0, y1, top, side});
     };
 
     int  prevY     = CH;    // zuletzt betrachtete Ebene (oberhalb: Luft)
@@ -188,7 +202,7 @@ inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz
             runTopExcl = refineTop(y, prevY);
             runMaterial(runTopExcl, runTop, runSide);
         } else if (!solid && prevSolid) {
-            addOrMerge(refineBottom(y, prevY), runTopExcl, runTop, runSide);
+            addSpan(refineBottom(y, prevY), runTopExcl, runTop, runSide);
         }
         prevSolid = solid;
         prevY     = y;
@@ -196,7 +210,7 @@ inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz
     if (prevSolid) {
         // Bis zum Weltboden durchgehend solide (bzw. unterhalb des letzten
         // Gitterpunkts ungesampelt) → konservativ bis 0 ziehen: nie ein Loch.
-        addOrMerge(0, runTopExcl, runTop, runSide);
+        addSpan(0, runTopExcl, runTop, runSide);
     } else if (stepY > 1) {
         // Tail wie in densityColumn: Boden-Spalten unterhalb des tiefsten
         // Gitterpunkts nicht verpassen.
@@ -204,7 +218,7 @@ inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz
             const int topExcl = refineTop(0, prevY);
             BlockId tb, sb;
             runMaterial(topExcl, tb, sb);
-            out.add(0, topExcl, tb, sb);
+            addSpan(0, topExcl, tb, sb);
         }
     }
     return out;
@@ -244,14 +258,8 @@ inline ColumnSpans applyColumnEdits(const ColumnSpans& base,
         const int y1 = y + 1;                    // exklusive Oberkante
         while (y >= 0 && mat[y] != 0) --y;
         const int y0 = y + 1;
-        if (out.count < kMaxColumnSpans) {
-            out.add(y0, y1, mat[y1 - 1], mat[std::max(y0, y1 - 3)]);
-        } else {
-            // Limit erreicht: NICHT verwerfen (sonst fehlt der Grund-Span → Loch),
-            // sondern in den untersten Span einschmelzen. Konservativ solider.
-            ColumnSpan& lowest = out.s[out.count - 1];
-            if (y0 < lowest.y0) lowest.y0 = y0;
-        }
+        addSpanKeepingGround(out, ColumnSpan{
+            y0, y1, mat[y1 - 1], mat[std::max(y0, y1 - 3)]});
     }
     return out;
 }

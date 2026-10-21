@@ -29,7 +29,6 @@ private:
 
     std::unique_ptr<Player> player;
 
-
     glm::vec3 previousPlayerPosition = glm::vec3(0.0f);
     std::vector<Entity> entities{};
 };

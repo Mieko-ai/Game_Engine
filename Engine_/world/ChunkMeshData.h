@@ -17,7 +17,7 @@ enum class RenderLayer : uint8_t { SOLID = 0, CUTOUT = 1, TRANSPARENT = 2 };
 //   bits 31..26  x2      (6 bit, 0..63; world position = x2 / 2)
 //   bits 25..17  y2      (9 bit, 0..511; world position = y2 / 2)
 //   bits 16..11  z2      (6 bit, 0..63; world position = z2 / 2)
-//   bits 10..8   face    (3 bit: 0=+X 1=-X 2=+Y 3=-Y 4=+Z 5=-Z)
+//   bits 10..8   face    (3 bit: 0=+X 1=-X 2=+Y 3=-Y 4=+Z 5=-Z; 6=adaptive +Y)
 //   bits  7..2   texId   (6 bit, 0..63)   ┐ zusammen: 8-bit paletteId
 //   bits  1..0   layer   (2 bit, 0..3)    ┘ = (renderLayer << 6) | texId
 // Four render layers are sufficient for the engine's SOLID/CUTOUT/TRANSPARENT
@@ -50,6 +50,11 @@ struct ChunkMeshData {
     // Transparent-Strom (Pass T) — parallel zum Opaque-Strom desselben Chunks.
     std::vector<uint32_t> verticesT;
     std::vector<uint32_t> indicesT;
+    // Optionaler Vertex-Stream: Zielhöhe für das Fern-Geomorphing in halben
+    // Blöcken. 0xFFFF bedeutet: diesen Vertex nicht morphen. Parallel zu
+    // vertices/verticesT; aktuell nur adaptive LOD-6-Oberflächenpunkte.
+    std::vector<uint16_t> morphY2;
+    std::vector<uint16_t> morphY2T;
     int lodLevel = 0;
     // Tight vertical bounds of the actual geometry (chunk-local Y of the lowest /
     // highest emitted vertex). Used for a tighter frustum-cull AABB than the full

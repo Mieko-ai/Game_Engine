@@ -63,6 +63,9 @@ private:
     static void renderFramerateGraph();
     static void renderFramerateStats();
     static void renderFramerateWindow();
+#ifdef GAME_DEV_LOD_COLORS
+    static void renderChunkLodLegend();
+#endif
 };
 
 

@@ -2,6 +2,7 @@
 #include "Chunk.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <tuple>
 
 // Liefert die 8-bit paletteId: (renderLayer << 6) | textureID. packVertex
@@ -43,6 +44,7 @@ static const int FACE_PY = 2; // +Y
 static const int FACE_NY = 3; // -Y
 static const int FACE_PZ = 4; // +Z
 static const int FACE_NZ = 5; // -Z
+static const int FACE_ADAPTIVE_TOP = 6; // +Y-Facette mit geometrischer Beleuchtung
 
 static constexpr uint8_t FULL_BLOCK_VOLUME = 0b11111111;
 // Requests without a Block_Data snapshot (worker generation) mesh what the chunk
@@ -353,6 +355,7 @@ ChunkMeshData ChunkMesher::buildVolume(const std::vector<BlockId>& blocks,
     out.verticesT = std::move(tOut.vertices);
     out.indicesT = std::move(tOut.indices);
     return out;
+}
 // Fern-Meshes enthalten viele direkt benachbarte, koplanare Zellflächen.
 // Diese Routine fasst Rechtecke mit gleicher Seite und gleichem Material
 // verlustfrei zusammen. Die sichtbare Oberfläche und alle Zellgrenzen bleiben
@@ -932,6 +935,14 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
     out.lodLevel = lod;
 
     const int N = std::min(1 << (lod - 3), CS); // Zellgröße: lod4→2, 5→4, 6→8, 7→16
+    if (kUseAdaptiveFarTriangles) {
+        const TerrainColumnSpansFn spans = [&col](int wx, int wz) {
+            return spansFromColumn(col(wx, wz));
+        };
+        return buildFarSpans(chunkX * CS, chunkZ * CS, N, CS / N, lod,
+                             /*cellUnits=*/false, /*quantize=*/(N == CS), spans, lib, nullptr,
+                             N == CS / 2 ? &spans : nullptr);
+    }
     const int C = CS / N;                       // Zellen pro Achse
     const int baseX = chunkX * CS;
     const int baseZ = chunkZ * CS;
@@ -1071,10 +1082,19 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
 
 ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
                                           const TerrainColumnFn& col, const BlockLib& lib) {
+    if (kUseAdaptiveFarTriangles) {
+        constexpr int RC = 8;
+        const TerrainColumnSpansFn spans = [&col](int wx, int wz) {
+            return spansFromColumn(col(wx, wz));
+        };
+        return buildFarSpans(regionX * RC * CS, regionZ * RC * CS, CS, RC, 7,
+                             /*cellUnits=*/true, /*quantize=*/true, spans, lib, nullptr);
+    }
+
     // Fern-Region (Phase 3): wie buildFar bei lod 7 (Zelle = 16 Blöcke), aber EIN Mesh
-    // für die ganze 8×8-Chunk-Region. x/z stehen in ZELL-Einheiten im Vertex (0..8,
-    // passt in die 5 Bit des packed-Formats) — der Region-Shader multipliziert mit
-    // uCoordScaleXZ=16; y bleibt in Blöcken. Sampling (4er-Subsample) und Höhen
+    // für die ganze 8×8-Chunk-Region. x/z stehen in 4-Block-Einheiten im Vertex
+    // (0..32) — der Fern-Region-Shader skaliert mit uCoordScaleXZ=8; y bleibt in
+    // Blöcken. Sampling (4er-Subsample) und Höhen
     // (FAR_Y_QUANT-Rundung) sind wortidentisch zu lod-7-Chunk-Tiles → die
     // Migrations-Überlappung ist bit-identisch (kein Z-Fight).
     ChunkMeshData out;
@@ -1154,9 +1174,10 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
         for (int gx = 0; gx < RC; ++gx) {
             const int t = tops[idx(gx, gz)];
             if (t <= 0) continue;
-            // Zell-Einheiten: NICHT mit N multiplizieren, das macht der Shader.
-            const int x0 = gx, x1 = gx + 1;
-            const int z0 = gz, z1 = gz + 1;
+            // emitQuad verdoppelt seine Eingaben in packed half-units; zwei
+            // Eingabeeinheiten ergeben so die 16-Block-Zellkante bei shader scale 8.
+            const int x0 = gx * 2, x1 = (gx + 1) * 2;
+            const int z0 = gz * 2, z1 = (gz + 1) * 2;
             const BlockId tb = topBlk[idx(gx, gz)];
             const BlockId sb = sideBlk[idx(gx, gz)];
 
@@ -1208,9 +1229,9 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
 // Ersetzt die eine Höhe pro Zelle durch mehrere solide Intervalle. Damit bekommen
 // schwebende Strukturen Deck- UND Bodenfläche statt einer Skirt-Säule bis zum Boden.
 //
-// PARITÄT: Terrain ohne Overhangs liefert genau EINEN Span [0, top) je Spalte; die
-// Zell-Vereinigung ist dann [0, maxH], die Skirt-Differenz gegen den Nachbarn ergibt
-// exakt [nachbarTop, maxH] — also bit-identisch zur bisherigen Geometrie.
+// Terrain ohne Overhangs liefert genau EINEN Span [0, top) je Spalte. Im bisherigen
+// LOD bleiben Zellvereinigung und Skirts erhalten; LOD 7 ersetzt nur die geerdete
+// Deckfläche durch das adaptive Höhenfeld und behält die Fern-Spans für Inseln.
 //
 // Chunk-Tile und Region-Tile laufen jetzt durch DIESELBE Funktion (vorher zwei
 // handgepflegte Kopien): die Bit-Identität der Übernahme-Überlappung ist damit
@@ -1218,7 +1239,8 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
 ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int lod,
                                          bool cellUnits, bool quantize,
                                          const TerrainColumnSpansFn& col, const BlockLib& lib,
-                                         const ColumnEditIndex* edits) {
+                                         const ColumnEditIndex* edits,
+                                         const TerrainColumnSpansFn* morphParent) {
     ChunkMeshData out;
     out.lodLevel = lod;
 
@@ -1301,19 +1323,28 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
                     merged.push_back(sp);
                 }
             }
-            // Auf kMaxColumnSpans deckeln: jeweils die kleinste Lücke schließen.
-            // Zusammenfassen macht die Zelle SOLIDER → konservativ, nie ein Loch.
-            while (static_cast<int>(merged.size()) > kMaxColumnSpans) {
-                size_t bestI = 0;
-                int    bestGap = INT_MAX;
-                for (size_t i = 0; i + 1 < merged.size(); ++i) {
-                    const int gap = merged[i + 1].y0 - merged[i].y1;
-                    if (gap < bestGap) { bestGap = gap; bestI = i; }
+            // Die feste Span-Grenze darf keine Luftspalten zuschütten: das würde
+            // Boden und schwebende Inseln zu einer durchgehenden Säule verbinden.
+            // Behalte daher den Bodenspan sowie die höchsten Insel-Spans.
+            if (static_cast<int>(merged.size()) > kMaxColumnSpans) {
+                size_t groundIndex = merged.size();
+                for (size_t i = 0; i < merged.size(); ++i) {
+                    if (merged[i].y0 <= 0) {
+                        groundIndex = i;
+                        break;
+                    }
                 }
-                merged[bestI].y1   = merged[bestI + 1].y1;
-                merged[bestI].top  = merged[bestI + 1].top;
-                merged[bestI].side = merged[bestI + 1].side;
-                merged.erase(merged.begin() + static_cast<std::ptrdiff_t>(bestI) + 1);
+
+                std::vector<ColumnSpan> kept;
+                kept.reserve(kMaxColumnSpans);
+                if (groundIndex < merged.size()) kept.push_back(merged[groundIndex]);
+                for (size_t i = merged.size(); i > 0 && kept.size() < kMaxColumnSpans; --i) {
+                    const size_t candidate = i - 1;
+                    if (candidate != groundIndex) kept.push_back(merged[candidate]);
+                }
+                std::sort(kept.begin(), kept.end(),
+                          [](const ColumnSpan& a, const ColumnSpan& b) { return a.y0 < b.y0; });
+                merged = std::move(kept);
             }
 
             ColumnSpans& dst = cell[idx(gx, gz)];
@@ -1346,6 +1377,339 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
         }
     }
 
+    // Far chunk LODs and LOD-7 regions use sampled heightfields. Steep or curved
+    // cells get a center fan; flat cells retain just two triangles. The old cell
+    // union is still used for spans/materials, but never supplies a replacement
+    // vertex height: using each cell's maximum here made sloped terrain form
+    // raised, grid-shaped plates. Shared world-space samples keep chunk tiles and
+    // region meshes watertight.
+    const bool triangulateGround = kUseAdaptiveFarTriangles && lod >= 4;
+    if (triangulateGround) {
+        struct GroundPoint {
+            int y = 0;
+            BlockId top = 0;
+        };
+        constexpr int kSurfaceSpacing = 16;
+        const int subdivisions = std::max(1, N / kSurfaceSpacing);
+        const int surfaceStep = std::max(1, N / subdivisions);
+        const int surfaceCells = C * subdivisions;
+        const int nodeStride = surfaceCells + 1;
+        auto nodeIdx = [nodeStride](int gx, int gz) {
+            return static_cast<size_t>(gz) * nodeStride + gx;
+        };
+        auto quantizedTop = [&](int y) {
+            y = std::clamp(y, 0, CH);
+            if (!quantize || y <= 0) return y;
+            return std::min(((y + FAR_Y_QUANT / 2) / FAR_Y_QUANT) * FAR_Y_QUANT, CH);
+        };
+        auto sampleGround = [&](int wx, int wz) {
+            GroundPoint point;
+            const ColumnSpans spans = col(wx, wz);
+            for (int i = 0; i < spans.count; ++i) {
+                if (spans.s[i].y0 > 0) continue;
+                point.y = quantizedTop(spans.s[i].y1);
+                point.top = spans.s[i].top;
+                break;
+            }
+            return point;
+        };
+
+        // LOD 6 morphs toward the exact LOD-7 surface. Use the same globally
+        // aligned 16-block samples and 4-block height quantization as region
+        // tiles, then evaluate their triangle plane at each LOD-6 vertex.
+        struct ParentPoint { int x2 = 0, z2 = 0, y = 0; BlockId top = 0; };
+        auto sampleParentGround = [&](int wx2, int wz2) {
+            ParentPoint p{wx2, wz2, 0, 0};
+            const ColumnSpans spans = (*morphParent)(wx2 / 2, wz2 / 2);
+            for (int i = 0; i < spans.count; ++i) {
+                if (spans.s[i].y0 > 0) continue;
+                const int h = std::clamp(spans.s[i].y1, 0, CH);
+                p.y = h <= 0 ? 0 : std::min(((h + FAR_Y_QUANT / 2) / FAR_Y_QUANT) * FAR_Y_QUANT, CH);
+                p.top = spans.s[i].top;
+                BlockId side = spans.s[i].side;
+                if (p.top != 0 && lib.blockCulledAt(p.top, 7)) p.top = 0;
+                if (side != 0 && lib.blockCulledAt(side, 7)) side = 0;
+                if (p.top == 0) p.top = side;
+                break;
+            }
+            return p;
+        };
+        auto parentCellTop = [&](int wx2, int wz2) {
+            const int x2 = floorDiv(wx2, 2 * CS) * (2 * CS);
+            const int z2 = floorDiv(wz2, 2 * CS) * (2 * CS);
+            const ParentPoint samples[5] = {
+                sampleParentGround(x2 + CS, z2 + CS),
+                sampleParentGround(x2,      z2),
+                sampleParentGround(x2 + 2*CS, z2),
+                sampleParentGround(x2 + 2*CS, z2 + 2*CS),
+                sampleParentGround(x2,      z2 + 2*CS)
+            };
+            int bestY = -1;
+            BlockId best = 0;
+            for (const ParentPoint& sample : samples) {
+                if (sample.top != 0 && sample.y > bestY) {
+                    bestY = sample.y;
+                    best = sample.top;
+                }
+            }
+            if (best == 0) {
+                // Match the region span's 4×4 cell sample fallback for a narrow
+                // peak that missed all five explicit surface vertices.
+                for (int dz2 = 0; dz2 < 2 * CS; dz2 += 8) {
+                    for (int dx2 = 0; dx2 < 2 * CS; dx2 += 8) {
+                        const ParentPoint sample = sampleParentGround(x2 + dx2, z2 + dz2);
+                        if (sample.top != 0 && sample.y > bestY) {
+                            bestY = sample.y;
+                            best = sample.top;
+                        }
+                    }
+                }
+            }
+            return best;
+        };
+        auto parentSurfaceY = [&](int wx2, int wz2) -> float {
+            const int cellX2 = floorDiv(wx2, 2 * CS) * (2 * CS);
+            const int cellZ2 = floorDiv(wz2, 2 * CS) * (2 * CS);
+            const ParentPoint p00 = sampleParentGround(cellX2,      cellZ2);
+            const ParentPoint p10 = sampleParentGround(cellX2 + 2*CS, cellZ2);
+            const ParentPoint p11 = sampleParentGround(cellX2 + 2*CS, cellZ2 + 2*CS);
+            const ParentPoint p01 = sampleParentGround(cellX2,      cellZ2 + 2*CS);
+            const ParentPoint pc  = sampleParentGround(cellX2 + CS, cellZ2 + CS);
+            const int lo = std::min({p00.y, p10.y, p11.y, p01.y});
+            const int hi = std::max({p00.y, p10.y, p11.y, p01.y});
+            const int mean = (p00.y + p10.y + p11.y + p01.y + 2) / 4;
+            const bool refine = hi - lo >= 8 || std::abs(pc.y - mean) >= 4;
+
+            auto interpolate = [&](const ParentPoint& a, const ParentPoint& b,
+                                   const ParentPoint& c, float& outY) {
+                const float abx = static_cast<float>(b.x2 - a.x2);
+                const float abz = static_cast<float>(b.z2 - a.z2);
+                const float acx = static_cast<float>(c.x2 - a.x2);
+                const float acz = static_cast<float>(c.z2 - a.z2);
+                const float apx = static_cast<float>(wx2 - a.x2);
+                const float apz = static_cast<float>(wz2 - a.z2);
+                const float denom = abx * acz - acx * abz;
+                if (std::abs(denom) < 1.0e-5f) return false;
+                const float wb = (apx * acz - acx * apz) / denom;
+                const float wc = (abx * apz - apx * abz) / denom;
+                const float wa = 1.0f - wb - wc;
+                if (wa < -1.0e-4f || wb < -1.0e-4f || wc < -1.0e-4f) return false;
+                outY = wa * a.y + wb * b.y + wc * c.y;
+                return true;
+            };
+
+            float y = 0.0f;
+            if (refine) {
+                if (interpolate(p00, p10, pc, y) || interpolate(p10, p11, pc, y) ||
+                    interpolate(p11, p01, pc, y) || interpolate(p01, p00, pc, y))
+                    return y;
+            } else if (std::abs(p00.y - p11.y) <= std::abs(p10.y - p01.y)) {
+                if (interpolate(p00, p10, p11, y) || interpolate(p00, p11, p01, y)) return y;
+            } else {
+                if (interpolate(p00, p10, p01, y) || interpolate(p10, p11, p01, y)) return y;
+            }
+            return static_cast<float>(mean);
+        };
+
+        std::vector<GroundPoint> grid(static_cast<size_t>(nodeStride) * nodeStride);
+        for (int gz = 0; gz <= surfaceCells; ++gz) {
+            for (int gx = 0; gx <= surfaceCells; ++gx) {
+                grid[nodeIdx(gx, gz)] = sampleGround(baseX + gx * surfaceStep,
+                                                     baseZ + gz * surfaceStep);
+            }
+        }
+
+        auto emitTriangle = [&](int x0, int y0, int z0,
+                                int x1, int y1, int z1,
+                                int x2, int y2, int z2,
+                                int face, int texId) {
+            const uint32_t base = static_cast<uint32_t>(out.vertices.size());
+            // Region vertices use 4-block coordinate units (shader scale 8),
+            // allowing adaptive points while staying in the packed vertex format.
+            const int px0 = cellUnits ? x0 / 4 : x0 * 2;
+            const int px1 = cellUnits ? x1 / 4 : x1 * 2;
+            const int px2 = cellUnits ? x2 / 4 : x2 * 2;
+            const int pz0 = cellUnits ? z0 / 4 : z0 * 2;
+            const int pz1 = cellUnits ? z1 / 4 : z1 * 2;
+            const int pz2 = cellUnits ? z2 / 4 : z2 * 2;
+            out.vertices.push_back(packVertex(px0, y0 * 2, pz0, face, texId));
+            out.vertices.push_back(packVertex(px1, y1 * 2, pz1, face, texId));
+            out.vertices.push_back(packVertex(px2, y2 * 2, pz2, face, texId));
+            out.indices.push_back(base + 0);
+            out.indices.push_back(base + 1);
+            out.indices.push_back(base + 2);
+        };
+        auto emitQuad = [&](int x0, int y0, int z0,
+                            int x1, int y1, int z1,
+                            int x2, int y2, int z2,
+                            int x3, int y3, int z3,
+                            int face, int texId) {
+            emitTriangle(x0,y0,z0, x1,y1,z1, x2,y2,z2, face,texId);
+            emitTriangle(x0,y0,z0, x2,y2,z2, x3,y3,z3, face,texId);
+        };
+
+        constexpr int kSteepCellHeightRange = 8;
+        constexpr int kSurfaceErrorThreshold = 4;
+        for (int gz = 0; gz < surfaceCells; ++gz) {
+            for (int gx = 0; gx < surfaceCells; ++gx) {
+                const int coarseX = gx / subdivisions;
+                const int coarseZ = gz / subdivisions;
+                const ColumnSpans& spans = cell[idx(coarseX, coarseZ)];
+                const ColumnSpan* ground = nullptr;
+                for (int i = 0; i < spans.count; ++i) {
+                    if (spans.s[i].y0 <= 0) { ground = &spans.s[i]; break; }
+                }
+                if (!ground) continue;
+
+                const GroundPoint& p00 = grid[nodeIdx(gx,     gz)];
+                const GroundPoint& p10 = grid[nodeIdx(gx + 1, gz)];
+                const GroundPoint& p11 = grid[nodeIdx(gx + 1, gz + 1)];
+                const GroundPoint& p01 = grid[nodeIdx(gx,     gz + 1)];
+                const int x0 = gx * surfaceStep, x1 = (gx + 1) * surfaceStep;
+                const int z0 = gz * surfaceStep, z1 = (gz + 1) * surfaceStep;
+                GroundPoint center = sampleGround(baseX + x0 + surfaceStep / 2,
+                                                  baseZ + z0 + surfaceStep / 2);
+                if (p00.y == 0 && p10.y == 0 && p11.y == 0 && p01.y == 0 && center.y == 0)
+                    continue;
+
+                const int cornerMin = std::min({p00.y, p10.y, p11.y, p01.y});
+                const int cornerMax = std::max({p00.y, p10.y, p11.y, p01.y});
+                const int cornerMean = (p00.y + p10.y + p11.y + p01.y + 2) / 4;
+                const bool refine = cornerMax - cornerMin >= kSteepCellHeightRange ||
+                                    std::abs(center.y - cornerMean) >= kSurfaceErrorThreshold;
+
+                // Choose the material from the highest real sample in this small
+                // cell. This limits material changes to 8 blocks and keeps texture
+                // choice local instead of painting a whole 16-block cell from one
+                // arbitrary span representative.
+                int materialY = -1;
+                BlockId topBlock = 0;
+                auto considerMaterial = [&](const GroundPoint& p) {
+                    if (p.top != 0 && p.y > materialY) {
+                        materialY = p.y;
+                        topBlock = p.top;
+                    }
+                };
+                considerMaterial(center);
+                considerMaterial(p00);
+                considerMaterial(p10);
+                considerMaterial(p11);
+                considerMaterial(p01);
+                if (topBlock == 0) topBlock = ground->top;
+                // Keep LOD-6's surface material on the same 16-block parent
+                // sample as the LOD-7 region at the stitched outer boundary.
+                if (lod == 6 && morphParent) {
+                    const BlockId parentTop = parentCellTop(baseX * 2 + x0 * 2 + surfaceStep,
+                                                            baseZ * 2 + z0 * 2 + surfaceStep);
+                    if (parentTop != 0 && !lib.blockCulledAt(parentTop, 7)) topBlock = parentTop;
+                }
+                const int topTex = safeTexId(lib, topBlock, FACE_PY);
+
+                const bool stitchBoundary = cellUnits &&
+                    (gx == 0 || gx == surfaceCells - 1 || gz == 0 || gz == surfaceCells - 1);
+                if (stitchBoundary) {
+                    // The region perimeter carries the same 8-block edge vertices
+                    // as its LOD-6 chunk neighbours. Midpoint heights stay on the
+                    // LOD-7 edge line, so this is a real shared edge subdivision,
+                    // not a skirt that merely hides a crack from one view angle.
+                    struct EdgePoint { int x, y, z; };
+                    std::array<EdgePoint, 8> ring{};
+                    int ringCount = 0;
+                    auto addPoint = [&](int x, int y, int z) {
+                        ring[static_cast<size_t>(ringCount++)] = {x, y, z};
+                    };
+                    addPoint(x0, p00.y, z0);
+                    if (gz == 0) addPoint(x0 + surfaceStep / 2,
+                                          (p00.y + p10.y) / 2, z0);
+                    addPoint(x1, p10.y, z0);
+                    if (gx == surfaceCells - 1) addPoint(x1,
+                                          (p10.y + p11.y) / 2, z0 + surfaceStep / 2);
+                    addPoint(x1, p11.y, z1);
+                    if (gz == surfaceCells - 1) addPoint(x0 + surfaceStep / 2,
+                                          (p11.y + p01.y) / 2, z1);
+                    addPoint(x0, p01.y, z1);
+                    if (gx == 0) addPoint(x0, (p01.y + p00.y) / 2,
+                                          z0 + surfaceStep / 2);
+
+                    const int xm = x0 + surfaceStep / 2;
+                    const int zm = z0 + surfaceStep / 2;
+                    for (int i = 0; i < ringCount; ++i) {
+                        const EdgePoint& a = ring[static_cast<size_t>(i)];
+                        const EdgePoint& b = ring[static_cast<size_t>((i + 1) % ringCount)];
+                        emitTriangle(xm,center.y,zm, a.x,a.y,a.z, b.x,b.y,b.z,
+                                     FACE_ADAPTIVE_TOP,topTex);
+                    }
+                } else if (refine) {
+                    const int xm = x0 + surfaceStep / 2;
+                    const int zm = z0 + surfaceStep / 2;
+                    emitTriangle(x0,p00.y,z0, x1,p10.y,z0, xm,center.y,zm, FACE_ADAPTIVE_TOP,topTex);
+                    emitTriangle(x1,p10.y,z0, x1,p11.y,z1, xm,center.y,zm, FACE_ADAPTIVE_TOP,topTex);
+                    emitTriangle(x1,p11.y,z1, x0,p01.y,z1, xm,center.y,zm, FACE_ADAPTIVE_TOP,topTex);
+                    emitTriangle(x0,p01.y,z1, x0,p00.y,z0, xm,center.y,zm, FACE_ADAPTIVE_TOP,topTex);
+                } else if (std::abs(p00.y - p11.y) <= std::abs(p10.y - p01.y)) {
+                    emitTriangle(x0,p00.y,z0, x1,p10.y,z0, x1,p11.y,z1, FACE_ADAPTIVE_TOP,topTex);
+                    emitTriangle(x0,p00.y,z0, x1,p11.y,z1, x0,p01.y,z1, FACE_ADAPTIVE_TOP,topTex);
+                } else {
+                    emitTriangle(x0,p00.y,z0, x1,p10.y,z0, x0,p01.y,z1, FACE_ADAPTIVE_TOP,topTex);
+                    emitTriangle(x1,p10.y,z0, x1,p11.y,z1, x0,p01.y,z1, FACE_ADAPTIVE_TOP,topTex);
+                }
+
+                // Close the outer boundary in the same adaptive base-grid segments as the
+                // surface. A single 16-block wall here left clipped wedges where
+                // the new fine-grid edge did not match the old coarse skirt.
+                auto skirtFloorAt = [&](int ringX, int ringZ) {
+                    return skirtFloor[idx(ringX, ringZ)];
+                };
+                const int sideTex = safeTexId(lib, ground->side, FACE_PX);
+                if (gx == 0) {
+                    const int f = std::min({skirtFloorAt(-1,coarseZ), p00.y, p01.y});
+                    if (f < std::max(p00.y,p01.y))
+                        emitQuad(x0,f,z1, x0,f,z0, x0,p00.y,z0, x0,p01.y,z1, FACE_NX,sideTex);
+                }
+                if (gx == surfaceCells - 1) {
+                    const int f = std::min({skirtFloorAt(C,coarseZ), p10.y, p11.y});
+                    if (f < std::max(p10.y,p11.y))
+                        emitQuad(x1,f,z0, x1,f,z1, x1,p11.y,z1, x1,p10.y,z0, FACE_PX,sideTex);
+                }
+                if (gz == 0) {
+                    const int f = std::min({skirtFloorAt(coarseX,-1), p00.y, p10.y});
+                    if (f < std::max(p00.y,p10.y))
+                        emitQuad(x0,f,z0, x1,f,z0, x1,p10.y,z0, x0,p00.y,z0, FACE_NZ,sideTex);
+                }
+                if (gz == surfaceCells - 1) {
+                    const int f = std::min({skirtFloorAt(coarseX,C), p01.y, p11.y});
+                    if (f < std::max(p01.y,p11.y))
+                        emitQuad(x1,f,z1, x0,f,z1, x0,p01.y,z1, x1,p11.y,z1, FACE_PZ,sideTex);
+                }
+            }
+        }
+
+        if (lod == 6 && !cellUnits && morphParent) {
+            // One target per emitted vertex keeps the packed 32-bit vertex format
+            // intact. The shader evaluates the camera-distance morph continuously;
+            // edge vertices are locked to the coarse edge line to keep neighbours
+            // watertight throughout the morph.
+            constexpr uint16_t kNoMorph = 0xFFFFu;
+            out.morphY2.resize(out.vertices.size(), kNoMorph);
+            for (size_t i = 0; i < out.vertices.size(); ++i) {
+                const uint32_t packed = out.vertices[i];
+                const int face = static_cast<int>((packed >> 8) & 0x7u);
+                const int x2 = static_cast<int>((packed >> 26) & 0x3Fu);
+                const int y2 = static_cast<int>((packed >> 17) & 0x1FFu);
+                const int z2 = static_cast<int>((packed >> 11) & 0x3Fu);
+                const bool edge = x2 == 0 || x2 == CS * 2 || z2 == 0 || z2 == CS * 2;
+                if (face != FACE_ADAPTIVE_TOP && !edge) continue;
+                if (face != FACE_ADAPTIVE_TOP) {
+                    const GroundPoint fine = sampleGround(baseX + x2 / 2, baseZ + z2 / 2);
+                    if (y2 != fine.y * 2) continue; // only deform skirt top vertices
+                }
+                const float targetY = parentSurfaceY(baseX * 2 + x2, baseZ * 2 + z2);
+                out.morphY2[i] = static_cast<uint16_t>(std::clamp(
+                    static_cast<int>(std::lround(targetY * 2.0f)), 0, 511));
+            }
+        }
+    }
+
     // Deckt der Nachbar diese Höhe ab? Ring-Zellen konservativ nur bis skirtFloor
     // (deren echte Geometrie baut ein anderes Tile), interne ihre echten Spans.
     auto neighbourCovers = [&](int ax, int az, int y) {
@@ -1361,15 +1725,19 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
         for (int gx = 0; gx < C; ++gx) {
             const ColumnSpans& cs = cell[idx(gx, gz)];
             if (cs.count == 0) continue;
-            // Region-Tiles tragen x/z in ZELL-Einheiten (Shader skaliert mit 16),
-            // Chunk-Tiles in Blöcken.
-            const int x0 = cellUnits ? gx     : gx * N;
-            const int x1 = cellUnits ? gx + 1 : gx * N + N;
-            const int z0 = cellUnits ? gz     : gz * N;
-            const int z1 = cellUnits ? gz + 1 : gz * N + N;
+            // Region-Tiles: zwei Eingabeeinheiten werden von emitQuad gepackt;
+            // uCoordScaleXZ=8 bildet daraus eine 16-Block-Zellkante ab. Chunk-
+            // Tiles verwenden weiterhin Blockkoordinaten.
+            const int x0 = cellUnits ? gx * 2     : gx * N;
+            const int x1 = cellUnits ? (gx + 1) * 2 : gx * N + N;
+            const int z0 = cellUnits ? gz * 2     : gz * N;
+            const int z1 = cellUnits ? (gz + 1) * 2 : gz * N + N;
 
             for (int i = 0; i < cs.count; ++i) {
                 const ColumnSpan& sp = cs.s[i];
+                // The grounded top is now the adaptive triangle heightfield.
+                // Keep floating spans on the established tile/span geometry.
+                if (triangulateGround && sp.y0 <= 0) continue;
                 const BlockId tb = sp.top, sb = sp.side;
 
                 // Deckfläche (Corner-Reihenfolge wortgleich zu buildMerged).
@@ -1416,7 +1784,56 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
     }
 
     // Enge Y-Bounds wie in build() (per-Slot-Frustum-Culling im Region-Pfad).
-    mergeCoplanarQuads(out);
+    // The quad reducer consumes six indices per quad; adaptive terrain contains
+    // three-index triangles and must retain their exact surface topology.
+    if (!triangulateGround) mergeCoplanarQuads(out);
+    if (lod == 6 && !cellUnits && morphParent) {
+        constexpr uint16_t kNoMorph = 0xFFFFu;
+        const size_t firstLateVertex = out.morphY2.size();
+        // Keep the morph stream aligned with every emitted vertex. Floating-span
+        // vertices keep the sentinel target so island rims never morph down to
+        // the grounded terrain surface.
+        out.morphY2.resize(out.vertices.size(), kNoMorph);
+        if (!triangulateGround) {
+            auto parentEdgeHeight = [&](int wx2, int wz2) {
+                const ColumnSpans spans = (*morphParent)(wx2 / 2, wz2 / 2);
+                for (int i = 0; i < spans.count; ++i) {
+                    if (spans.s[i].y0 > 0) continue;
+                    const int h = std::clamp(spans.s[i].y1, 0, CH);
+                    return h <= 0 ? 0 : std::min(((h + FAR_Y_QUANT / 2) / FAR_Y_QUANT) * FAR_Y_QUANT, CH);
+                }
+                return 0;
+            };
+            for (size_t i = firstLateVertex; i < out.vertices.size(); ++i) {
+                const uint32_t packed = out.vertices[i];
+                const int face = static_cast<int>((packed >> 8) & 0x7u);
+                if (face != FACE_PX && face != FACE_NX && face != FACE_PZ && face != FACE_NZ)
+                    continue;
+                const int x2 = static_cast<int>((packed >> 26) & 0x3Fu);
+                const int y2 = static_cast<int>((packed >> 17) & 0x1FFu);
+                const int z2 = static_cast<int>((packed >> 11) & 0x3Fu);
+                const bool edgeX = x2 == 0 || x2 == CS * 2;
+                const bool edgeZ = z2 == 0 || z2 == CS * 2;
+                if (!edgeX && !edgeZ) continue;
+
+                const ColumnSpans fine = col(baseX + x2 / 2, baseZ + z2 / 2);
+                int fineY = 0;
+                for (int s = 0; s < fine.count; ++s) {
+                    if (fine.s[s].y0 <= 0) { fineY = fine.s[s].y1; break; }
+                }
+                if (y2 < fineY * 2) continue; // Skirt-Boden bleibt fest, nur Oberkante morpht.
+
+                const float t = edgeX ? static_cast<float>(z2) / (CS * 2.0f)
+                                      : static_cast<float>(x2) / (CS * 2.0f);
+                const int h0 = edgeX ? parentEdgeHeight(baseX * 2 + x2, baseZ * 2)
+                                     : parentEdgeHeight(baseX * 2, baseZ * 2 + z2);
+                const int h1 = edgeX ? parentEdgeHeight(baseX * 2 + x2, baseZ * 2 + CS * 2)
+                                     : parentEdgeHeight(baseX * 2 + CS * 2, baseZ * 2 + z2);
+                out.morphY2[i] = static_cast<uint16_t>(std::clamp(
+                    static_cast<int>(std::lround((h0 + (h1 - h0) * t) * 2.0f)), 0, 511));
+            }
+        }
+    }
     if (!out.vertices.empty()) {
         int mn = CH * 2, mx = 0;
         for (uint32_t v : out.vertices) {
@@ -1430,10 +1847,9 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
     return out;
 }
 
-// Dichte-Adapter (Density-Pyramide): laufen jetzt über den gemeinsamen Span-Mesher.
-// Sampling-Raster, Ring, Skirt-Regeln und FAR_Y_QUANT-Rundung bleiben identisch —
-// nur liefert densityColumnSpans mehrere Intervalle statt einer Höhe, sodass
-// schwebende Strukturen nicht mehr zur Säule kollabieren.
+// Dichte-Adapter (Density-Pyramide): laufen über den gemeinsamen Span-Mesher.
+// Die LOD-7-Höhenpunkte und adaptiven Zentren kommen zusätzlich aus demselben
+// band-limitierten Dichte-Sampler; schwebende Strukturen behalten ihre Spans.
 namespace {
 // Spaltenfunktion mit Edit-Overlay: unveränderte Spalten nehmen den schnellen
 // Dichte-Pfad, nur editierte werden nachbearbeitet.
@@ -1454,9 +1870,11 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
                                     const ColumnEditIndex* edits) {
     const int N = std::min(1 << (lod - 3), CS); // Zellgröße: lod4→2, 5→4, 6→8, 7→16
     const TerrainColumnSpansFn col = makeSpanSampler(fn, N, edits);
+    const TerrainColumnSpansFn parent = makeSpanSampler(fn, CS, edits);
     // Quantisierung nur bei lod-7-Zellweite — exakt die bisherige Bedingung (N == CS).
     return buildFarSpans(chunkX * CS, chunkZ * CS, N, CS / N, lod,
-                         /*cellUnits=*/false, /*quantize=*/(N == CS), col, lib, edits);
+                         /*cellUnits=*/false, /*quantize=*/(N == CS), col, lib, edits,
+                         N == CS / 2 ? &parent : nullptr);
 }
 
 ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,

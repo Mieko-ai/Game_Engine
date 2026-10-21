@@ -7,6 +7,11 @@
 
 class ChunkMesher {
 public:
+    // Experimenteller Fernpfad: LOD-7-Zellen werden als Höhenfeld trianguliert;
+    // adaptive Mittelpunkte kommen nur an Gipfeln und steilen Zellen hinzu.
+    // false stellt die bisherigen flachen Maximalzellen wieder her.
+    static constexpr bool kUseAdaptiveFarTriangles = true;
+
     // Build a chunk mesh from a block snapshot.
     // lod 0   → full greedy mesh
     // lod 1-3 → greedy, skip buried interior slices
@@ -39,11 +44,11 @@ public:
     static ChunkMeshData buildFar(int chunkX, int chunkZ, int lod,
                                   const TerrainColumnFn& col, const BlockLib& lib);
 
-    // Fern-Region (Phase 3): EIN Mesh pro 8×8-Chunk-Region in lod-7-Zellsemantik
-    // (Zelle = 16 Blöcke, Höhen = ceil(maxH/16)·16 wie buildFar bei lod 7 → die
-    // Chunk-Tile↔Region-Tile-Grenze bleibt fugenlos). Vertices tragen x/z in
-    // ZELL-Einheiten (0..8) — der Region-Shader skaliert mit uCoordScaleXZ=16 —
-    // y bleibt in Blöcken. Worker-thread-safe.
+    // Fern-Region (Phase 3): EIN Mesh pro 8×8-Chunk-Region mit 16-Block-Basisraster.
+    // Der experimentelle LOD-7-Pfad trianguliert die gemeinsame Höhenquelle und
+    // ergänzt Mittelpunkte nur bei Gipfeln/steilen Zellen. Vertices tragen x/z in
+    // 4-Block-Einheiten — der Fern-Region-Shader skaliert mit uCoordScaleXZ=8 — y bleibt
+    // in Blöcken. Worker-thread-safe.
     static ChunkMeshData buildFarRegion(int regionX, int regionZ,
                                         const TerrainColumnFn& col, const BlockLib& lib);
 
@@ -75,7 +80,8 @@ private:
     static ChunkMeshData buildFarSpans(int baseX, int baseZ, int N, int C, int lod,
                                        bool cellUnits, bool quantize,
                                        const TerrainColumnSpansFn& col, const BlockLib& lib,
-                                       const ColumnEditIndex* edits);
+                                       const ColumnEditIndex* edits,
+                                       const TerrainColumnSpansFn* morphParent = nullptr);
 
     static ChunkMeshData buildGreedy(const std::vector<BlockId>& blocks,
                                      const BlockLib& lib,

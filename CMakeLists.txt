@@ -5,6 +5,11 @@ project(Game_Engine)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Laufzeit-Entwicklungswerkzeuge sind unabhängig vom Spiel-Build abschaltbar.
+# Für einen schlanken Build beide Optionen auf OFF setzen.
+option(GAME_DEV_TOOLS "ImGui-basierte Entwicklungswerkzeuge mitbauen" ON)
+option(GAME_DEV_LOD_COLORS "Optionale Chunk-LOD-Farbvisualisierung mitbauen" ON)
+
 # Schnellere Builds: mehrere .cpp werden zu einer Translation Unit zusammengefasst
 set(CMAKE_UNITY_BUILD ON)
 
@@ -63,32 +68,34 @@ target_include_directories(fastNoise PUBLIC
 )
 
 
-# -------- ImGui --------
-set(IMGUI_DIR lib/ImGUI/imgui-master)
+# -------- ImGui: nur im Entwicklungs-Build --------
+if (GAME_DEV_TOOLS)
+    set(IMGUI_DIR lib/ImGUI/imgui-master)
 
-add_library(imgui STATIC
-        ${IMGUI_DIR}/imgui.cpp
-        ${IMGUI_DIR}/imgui_draw.cpp
-        ${IMGUI_DIR}/imgui_tables.cpp
-        ${IMGUI_DIR}/imgui_widgets.cpp
-        ${IMGUI_DIR}/imgui_demo.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
-)
+    add_library(imgui STATIC
+            ${IMGUI_DIR}/imgui.cpp
+            ${IMGUI_DIR}/imgui_draw.cpp
+            ${IMGUI_DIR}/imgui_tables.cpp
+            ${IMGUI_DIR}/imgui_widgets.cpp
+            ${IMGUI_DIR}/imgui_demo.cpp
+            ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
+            ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+    )
 
-target_include_directories(imgui PUBLIC
-        ${IMGUI_DIR}
-        ${IMGUI_DIR}/backends
-)
+    target_include_directories(imgui PUBLIC
+            ${IMGUI_DIR}
+            ${IMGUI_DIR}/backends
+    )
 
-target_link_libraries(imgui
-        glfw
-        glad
-        magic_enum
-)
+    target_link_libraries(imgui
+            glfw
+            glad
+            magic_enum
+    )
 
-# ImGui hat einen eigenen internen OpenGL-Loader der mit glad im Unity-Build kollidiert
-set_target_properties(imgui PROPERTIES UNITY_BUILD OFF)
+    # ImGui hat einen eigenen internen OpenGL-Loader der mit glad im Unity-Build kollidiert
+    set_target_properties(imgui PROPERTIES UNITY_BUILD OFF)
+endif ()
 
 # -------- FFmpeg --------
 set(FFMPEG_DIR "${CMAKE_SOURCE_DIR}/lib/ffmpeg")
@@ -143,7 +150,6 @@ add_library(GameEngine
         Engine_/render/Window.cpp
 
         # Resources
-        Engine_/resources/ImGUIManager.cpp
         Engine_/resources/InputManager.cpp
         Engine_/resources/MeshLibary/MeshLibrary.cpp
         Engine_/resources/MeshLibary/ModelLibrary.cpp
@@ -156,8 +162,6 @@ add_library(GameEngine
 
         # Video
         Engine_/resources/Video/VideoPlayer.cpp
-
-
 
 
         # World
@@ -219,6 +223,16 @@ target_include_directories(GameEngine
         Engine_
 )
 
+if (GAME_DEV_TOOLS)
+    target_sources(GameEngine PRIVATE Engine_/resources/ImGUIManager.cpp)
+    target_compile_definitions(GameEngine PUBLIC GAME_DEV_TOOLS=1)
+    target_link_libraries(GameEngine PUBLIC imgui)
+endif ()
+
+if (GAME_DEV_LOD_COLORS)
+    target_compile_definitions(GameEngine PUBLIC GAME_DEV_LOD_COLORS=1)
+endif ()
+
 target_precompile_headers(GameEngine PRIVATE
         # Stdlib
         <vector> <string> <unordered_map> <unordered_set> <memory> <functional> <stack>
@@ -243,7 +257,6 @@ target_link_libraries(GameEngine
         glm                  # Game braucht glm
         glfw
         glad
-        imgui
         stb
         magic_enum
         ffmpeg

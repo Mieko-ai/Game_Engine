@@ -10,6 +10,7 @@
 #include <vector>
 #include <algorithm>
 #include <cstdlib>
+#include <cmath>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -57,7 +58,8 @@ public:
 
     // Called from updateLoader() (update thread): commit chunk results, enqueue GPU uploads,
     // and re-enqueue dirty chunk rebuilds at their distance-based LOD.
-    void commitChunkResults(std::vector<LoadResult>& results);
+    void commitChunkResults(std::vector<LoadResult>& results, int camCX, int camCZ,
+                            int fullRadius);
     // Update-thread query: true when every currently tracked near/far chunk request
     // has committed, no tracked chunk is dirty/in-flight, and all chunk GPU uploads
     // have completed. Chunks that the streaming scan has not requested yet are not
@@ -78,6 +80,11 @@ public:
     // LOD-Band-Obergrenzen aus game.json (vor startUpdateLoop setzen — die
     // Streaming-Seite läuft ausschließlich auf dem Update-Thread).
     void setLodBands(const std::array<int, 5>& bands) { lodBands_ = bands; }
+    // Geomorph-Zone vor der Übernahme durch die gebündelten LOD-7-Regionen.
+    void setFarMorphBand(int fullRadius, int bandChunks) {
+        fullVoxelRadiusChunks_ = std::max(0, fullRadius);
+        farMorphBandChunks_ = std::max(1, bandChunks);
+    }
 
     // Mip-LOD-Bias des Nahband-Textur-Samplers (Anti-Moiré). Vor dem ersten Draw
     // aus game.json setzen; chunkSampler() liest ihn bei der (lazy) Erzeugung.
@@ -112,8 +119,8 @@ public:
     // nur die Re-Requests, nicht das Aufräumen.
     void updateFarTiles(int camCX, int camCZ, int fullRadius, int farRadius, int budget);
 
-    // Fern-LOD: Basis = LOD des äußersten Nahrings (Bandgrenze dadurch nahtlos
-    // per Ableitung), sehr weit draußen 1 Zelle/Chunk.
+    // Fern-LOD: Chunk-Tiles folgen den Stufen 4–6; jenseits des chunk-granularen
+    // Rings übernehmen die gebündelten Region-Tiles mit LOD 7.
     int desiredFarLodForDistance(int dist, int fullRadius) const;
 
     // ── Fern-Regionen (Phase 3) — 1 Mesh pro 8×8-Region jenseits des Chunk-Tile-Rings ──
@@ -288,9 +295,24 @@ private:
     // uTexFade-Uniform: x = Startdistanz in Blöcken, y = 1/(Ende-Start). Ende ist
     // die LOD3→LOD4-Bandgrenze (lodBands_[2]), ab der der Flat-Bucket übernimmt.
     glm::vec2 texFadeParams() const;
+    glm::vec2 farMorphRangeChunks(const glm::vec3& camPos) const {
+        const int innerR = farRegionInnerRadius(fullVoxelRadiusChunks_);
+        const int regionMinCX = (static_cast<int>(std::floor(camPos.x / CHUNK_SIZE)) >> 3) * 8;
+        const int regionMinCZ = (static_cast<int>(std::floor(camPos.z / CHUNK_SIZE)) >> 3) * 8;
+        const float offsetX = camPos.x / static_cast<float>(CHUNK_SIZE) - regionMinCX;
+        const float offsetZ = camPos.z / static_cast<float>(CHUNK_SIZE) - regionMinCZ;
+        const float edgeX = std::min(innerR * 8.0f - offsetX,
+                                     (innerR - 1) * 8.0f + offsetX);
+        const float edgeZ = std::min(innerR * 8.0f - offsetZ,
+                                     (innerR - 1) * 8.0f + offsetZ);
+        const float end = std::max(1.0f, std::min(edgeX, edgeZ));
+        return {std::max(0.0f, end - static_cast<float>(farMorphBandChunks_)), end};
+    }
 
     // LOD-Band-Obergrenzen (Distanz-Chebyshev) für LOD 0/1/3/4/5; dahinter LOD 6.
     std::array<int, 5> lodBands_{2, 5, 9, 15, 21};
+    int fullVoxelRadiusChunks_ = 24;
+    int farMorphBandChunks_ = 8;
 
     // s. setFarChunkBand — static, weil farChunkRadius/farRegionInnerRadius
     // static sind (TerrainWorld ruft sie ohne Instanz).
@@ -337,6 +359,7 @@ int ChunkManager::streamAround(int camCX, int camCZ, int radius, int maxNewPerCa
                 int cx = camCX + dx, cz = camCZ + dz;
                 if (chunks_.count(key(cx, cz))) continue;                // already loaded/requested
                 requestChunkLoad(cx, cz, desiredLodForDistance(r), gen); // build at its distance LOD
+                if (Chunk* chunk = getChunk(cx, cz)) chunk->lodAnchorDist = r;
                 ++created;
             }
         }

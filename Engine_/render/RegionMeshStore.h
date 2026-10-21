@@ -100,7 +100,7 @@ struct OutgoingSlot {
 };
 
 struct RegionBucket {
-    GLuint vao = 0, vboVerts = 0, vboSlots = 0, ebo = 0;
+    GLuint vao = 0, vboVerts = 0, vboSlots = 0, vboMorphY2 = 0, ebo = 0;
     FreeListAllocator vertAlloc, idxAlloc;
     SlotAlloc slots[REGION_SLOT_COUNT];
     // Auslaufende Vorgänger (s. OutgoingSlot). Nur während eines Fades belegt,
@@ -245,6 +245,7 @@ private:
     // Transparent-Strom nutzen dieselbe Mechanik, nur andere Buckets).
     static void uploadIntoSlot(Region& region, RegionBucket& b, BucketKind kind,
                                int slot, const std::vector<uint32_t>& verts,
+                               const std::vector<uint16_t>& morphY2,
                                const std::vector<uint32_t>& indices,
                                int lodLevel, int minY, int maxY, bool keepOld);
     // Gibt alle auslaufenden Vorgänger eines Buckets frei (bzw. nur die eines
@@ -262,7 +263,7 @@ private:
     static std::vector<ChunkMeshUploadRequest>     pending_;   // Budget-Überhang
     static std::atomic<size_t>                     pendingCount_; // s. pendingUploadCount()
     static std::unordered_map<int64_t, Region>     regions_;
-    static std::vector<uint8_t>                    slotScratch_;
+    static std::vector<uint16_t>                   slotLodScratch_;
     static size_t compactCursor_;        // Round-Robin über Regionen
 
     // Frame-lokale Kopier-Buchhaltung (L1): Growth/Compaction kopieren ganze

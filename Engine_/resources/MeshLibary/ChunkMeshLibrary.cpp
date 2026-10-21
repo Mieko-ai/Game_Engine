@@ -13,19 +13,18 @@
 ThreadSafeQueue<ChunkMeshUploadRequest>   ChunkMeshLibrary::chunkUploadQueue_;
 std::unordered_map<int64_t, ChunkGpuMesh> ChunkMeshLibrary::chunkMeshes_;
 std::vector<ChunkMeshUploadRequest>       ChunkMeshLibrary::pendingChunkUploads_;
-std::atomic<size_t>                      ChunkMeshLibrary::pendingCount_{0};
 std::atomic<size_t>                        ChunkMeshLibrary::pendingUploadCount_{0};
 
 void ChunkMeshLibrary::deleteGpuBuffers(ChunkGpuMesh &mesh) {
     glDeleteVertexArrays(1, &mesh.vao);
     glDeleteBuffers(1, &mesh.vbo);
+    if (mesh.morphVbo) glDeleteBuffers(1, &mesh.morphVbo);
     glDeleteBuffers(1, &mesh.ebo);
 }
 
 void ChunkMeshLibrary::enqueueChunkMeshUpload(ChunkMeshUploadRequest req) {
     pendingUploadCount_.fetch_add(1, std::memory_order_release);
     chunkUploadQueue_.push(std::move(req));
-    pendingCount_.fetch_add(1, std::memory_order_relaxed);
 }
 
 void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int camCZ) {
@@ -49,10 +48,7 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
             if (!replaced) pendingChunkUploads_.push_back(std::move(req));
         }
     }
-    if (pendingChunkUploads_.empty()) {
-        pendingCount_.store(0, std::memory_order_relaxed);
-        return;
-    }
+    if (pendingChunkUploads_.empty()) return;
 
     // Nah vor fern: bei knappem Budget zuerst die Chunks um die Kamera
     // (priorisiert damit automatisch auch Edits in Spielernähe).
@@ -80,7 +76,8 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
             (glfwGetTime() - tUploadStart) * 1000.0 >= msBudget) break;
         auto& req = pendingChunkUploads_[done];
         if (req.vertices.empty()) continue;
-        bytesUploaded += (req.vertices.size() + req.indices.size()) * sizeof(uint32_t);
+        bytesUploaded += (req.vertices.size() + req.indices.size()) * sizeof(uint32_t) +
+                         req.morphY2.size() * sizeof(uint16_t);
 
         int64_t k = chunkKey(req.chunkX, req.chunkZ);
 
@@ -112,6 +109,16 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
         glEnableVertexAttribArray(0);
         glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, sizeof(uint32_t), nullptr);
 
+        if (req.morphY2.size() == req.vertices.size() && !req.morphY2.empty()) {
+            mesh.morphVbo = GpuBufferUtils::createVBO(req.morphY2.data(),
+                                req.morphY2.size() * sizeof(uint16_t), false);
+            glBindBuffer(GL_ARRAY_BUFFER, mesh.morphVbo);
+            glEnableVertexAttribArray(2);
+            glVertexAttribIPointer(2, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
+        } else {
+            glDisableVertexAttribArray(2);
+        }
+
         // EBO: uint32 indices (large chunk meshes can exceed 65535 verts).
         // Point-cloud LOD has no indices → drawn via glDrawArrays(GL_POINTS).
         if (!req.indices.empty())
@@ -126,7 +133,6 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
     // Hochgeladene Einträge entfernen; der Rest wartet aufs nächste Frame.
     pendingChunkUploads_.erase(pendingChunkUploads_.begin(),
                                pendingChunkUploads_.begin() + static_cast<std::ptrdiff_t>(done));
-    pendingCount_.store(pendingChunkUploads_.size(), std::memory_order_relaxed);
     if (done > 0)
         pendingUploadCount_.fetch_sub(done, std::memory_order_acq_rel);
 }
