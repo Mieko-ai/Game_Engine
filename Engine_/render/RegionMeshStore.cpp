@@ -319,7 +319,7 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
         // LOD-Wechsel über eine Bucket-Grenze (z. B. textured → flat): der alte
         // Eintrag im bisherigen Opaque-Bucket wird bei aktivem Cross-Fade NICHT
         // sofort freigegeben, sondern als Fade-OUT weitergezeichnet, bis der neue
-        // LOD eingedithert ist (advanceFades gibt ihn dann frei).
+        // LOD eingeblendet ist (advanceFades gibt ihn dann frei).
         // War der Chunk vor diesem Upload überhaupt sichtbar? Muss VOR den
         // Release-/Fade-Out-Schleifen stehen und über ALLE Opaque-Buckets laufen:
         // ein LOD-Wechsel wandert zwischen Buckets, ist aber kein Neu-Erscheinen.
@@ -333,7 +333,7 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
             SlotAlloc& old = region.buckets[k].slots[slot];
             if (!old.live) continue;
             if (crossFade_ && fadeSeconds_ > 0.f && old.fadeDir >= 0) {
-                old.fadeDir   = -1;               // alten LOD ausdithern
+                old.fadeDir   = -1;               // alten LOD bis zum Ende stehen lassen
                 old.fadeStart = glfwGetTime();
                 haveFadeOut = true;
             } else {

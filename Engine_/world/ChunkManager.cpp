@@ -33,6 +33,55 @@
 static constexpr int kLodHysteresisChunks = 4;
 
 namespace {
+constexpr std::array<int, 6> kChunkLodLevels{0, 1, 3, 4, 5, 6};
+
+int lodHysteresisAt(int boundaryIndex, const std::array<int, 5>& bands) {
+    int width = boundaryIndex == 0
+        ? std::max(0, bands[0])
+        : std::max(0, bands[boundaryIndex] - bands[boundaryIndex - 1]);
+    if (boundaryIndex + 1 < static_cast<int>(bands.size()))
+        width = std::min(width,
+            std::max(0, bands[boundaryIndex + 1] - bands[boundaryIndex]));
+    // Keep a stable distance interval for every intermediate LOD. Using half
+    // the adjacent band width on both sides made those hysteresis zones meet;
+    // a chunk could then enter the same LOD from either neighbor at nearly the
+    // same distance, although its morph target only points in one direction.
+    return std::min(kLodHysteresisChunks, width / 4);
+}
+
+int lodWithDistanceHysteresis(int dist, int currentLod,
+                              const std::array<int, 5>& bands) {
+    auto current = std::find(kChunkLodLevels.begin(), kChunkLodLevels.end(), currentLod);
+    if (current == kChunkLodLevels.end()) {
+        // Erstes Mesh: Es gibt noch keine vorhandene LOD, die gehalten werden kann.
+        if (dist <= bands[0]) return 0;
+        if (dist <= bands[1]) return 1;
+        if (dist <= bands[2]) return 3;
+        if (dist <= bands[3]) return 4;
+        if (dist <= bands[4]) return 5;
+        return 6;
+    }
+
+    int index = static_cast<int>(current - kChunkLodLevels.begin());
+
+    // Beim Entfernen wird erst hinter der Grenze plus Hysterese gröber;
+    // beim Annähern erst unterhalb der Grenze minus Hysterese wieder feiner.
+    while (index + 1 < static_cast<int>(kChunkLodLevels.size())) {
+        const int boundary = bands[index];
+        if (dist <= boundary + lodHysteresisAt(index, bands)) break;
+        ++index;
+    }
+    while (index > 0) {
+        const int boundaryIndex = index - 1;
+        const int boundary = bands[boundaryIndex];
+        if (dist > boundary - lodHysteresisAt(boundaryIndex, bands)) break;
+        --index;
+    }
+    return kChunkLodLevels[index];
+}
+} // namespace
+
+namespace {
 // Six frustum planes (Gribb–Hartmann) extracted from a view-projection matrix,
 // stored as vec4(a,b,c,d) with the plane equation a*x+b*y+c*z+d = 0 and the
 // normal pointing into the frustum. Used for per-chunk AABB culling.
@@ -469,7 +518,6 @@ int ChunkManager::streamAroundGenerate(int camCX, int camCZ, int radius,
                 }
                 if (!requestChunkGenerate(cx, cz, lod, lattice))
                     return created;
-                if (Chunk* chunk = getChunk(cx, cz)) chunk->lodAnchorDist = r;
                 ++created;
             }
         }
@@ -482,7 +530,6 @@ int ChunkManager::streamAroundGenerate(int camCX, int camCZ, int radius,
             if (created >= maxNewPerCall) return created;
             if (!requestChunkGenerate(c.cx, c.cz, lod, lattice))
                 return created;
-            if (Chunk* chunk = getChunk(c.cx, c.cz)) chunk->lodAnchorDist = r;
             ++created;
         }
     }
@@ -521,18 +568,17 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results,
             if (chunks_.count(k)) continue;      // Nahband besitzt den Slot inzwischen
             const int dist = std::max(std::abs(res.chunkX - camCX),
                                       std::abs(res.chunkZ - camCZ));
-            const int wantedLod = desiredFarLodForDistance(dist, fullRadius);
-            const bool movedPastHysteresis = it->second.anchorDist < 0 ||
-                std::abs(dist - it->second.anchorDist) >= kLodHysteresisChunks;
-            if (res.lodLevel != wantedLod && movedPastHysteresis) {
-                // Schneller Flug kann ein Worker-Ergebnis vor dem Upload bereits
-                // veralten lassen. Direkt das jetzt benötigte LOD anfordern.
+            const int rawWantedLod = desiredFarLodForDistance(dist, fullRadius);
+            const int wantedLod = rawWantedLod <= 6 && res.lodLevel >= 4 && res.lodLevel <= 6
+                ? lodWithDistanceHysteresis(dist, res.lodLevel, lodBands_)
+                : rawWantedLod;
+            if (res.lodLevel != wantedLod) {
+                // Flug während des Worker-Meshings: veraltete Tile nicht erst
+                // hochladen, sondern direkt mit der aktuellen Distanz neu bauen.
                 it->second.lod = -1;
-                it->second.anchorDist = -1;
                 if (enqueueFarRequest(res.chunkX, res.chunkZ, wantedLod)) {
                     it->second.inFlight = true;
                     it->second.lod = static_cast<int8_t>(wantedLod);
-                    it->second.anchorDist = static_cast<int16_t>(dist);
                 }
                 continue;
             }
@@ -561,17 +607,16 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results,
             }
             const int dist = std::max(std::abs(res.chunkX - camCX),
                                       std::abs(res.chunkZ - camCZ));
-            const int wantedLod = desiredLodForDistance(dist);
-            const bool movedPastHysteresis = chunk->lodAnchorDist < 0 ||
-                std::abs(dist - chunk->lodAnchorDist) >= kLodHysteresisChunks;
-            if (res.lodLevel != wantedLod && movedPastHysteresis) {
+            const int wantedLod = chunk->uploadedLod >= 0
+                ? lodWithDistanceHysteresis(dist, chunk->uploadedLod, lodBands_)
+                : desiredLodForDistance(dist);
+            if (res.lodLevel != wantedLod) {
                 // Ergebnisse eines bereits überholten LOD-Auftrags nicht kurz
                 // sichtbar machen. Den alten Upload behalten und direkt das
                 // aktuelle Ziel meshen; bei vollem Loader bleibt der Chunk dirty.
                 if (chunk->uploadedLod != wantedLod || chunk->isDirty()) {
                     chunk->markDirty();
-                    if (requestMeshRebuild(res.chunkX, res.chunkZ, wantedLod, true))
-                        chunk->lodAnchorDist = dist;
+                    requestMeshRebuild(res.chunkX, res.chunkZ, wantedLod, true);
                 }
                 continue;
             }
@@ -693,7 +738,7 @@ int ChunkManager::streamFarAround(int camCX, int camCZ, int fullRadius, int farR
             const int64_t k = key(cx, cz);
             if (chunks_.count(k) || farState_.count(k)) return; // nah-owned oder vorhanden
             if (enqueueFarRequest(cx, cz, lod)) {
-                farState_[k] = FarTile{static_cast<int8_t>(lod), true, static_cast<int16_t>(r)};
+                farState_[k] = FarTile{static_cast<int8_t>(lod), true};
                 ++created;
                 // Übernahme-Härtung: ab dem ERSTEN Chunk-Tile der Region späte
                 // Region-Tiles im Commit droppen — das takeover-Flag aus
@@ -726,6 +771,14 @@ int ChunkManager::streamFarAround(int camCX, int camCZ, int fullRadius, int farR
 
 void ChunkManager::updateFarTiles(int camCX, int camCZ, int fullRadius, int farRadius, int budget) {
     const int innerRegionR = farRegionInnerRadius(fullRadius);
+    struct LodCandidate {
+        int64_t k;
+        int cx;
+        int cz;
+        int dist;
+    };
+    std::vector<LodCandidate> candidates;
+
     for (auto it = farState_.begin(); it != farState_.end(); ) {
         const int cx = static_cast<int>(it->first >> 32);
         const int cz = static_cast<int>(static_cast<int32_t>(it->first & 0xFFFFFFFFll));
@@ -753,19 +806,39 @@ void ChunkManager::updateFarTiles(int camCX, int camCZ, int fullRadius, int farR
 
         FarTile& ft = it->second;
         if (!ft.inFlight && budget > 0) {
-            const int want = desiredFarLodForDistance(dist, fullRadius);
-            if (want != ft.lod &&
-                (ft.anchorDist < 0 || std::abs(dist - ft.anchorDist) >= kLodHysteresisChunks)) {
-                if (enqueueFarRequest(cx, cz, want)) {
-                    ft.inFlight   = true;
-                    ft.lod        = static_cast<int8_t>(want);
-                    ft.anchorDist = static_cast<int16_t>(dist);
-                    --budget;
-                }
-            }
+            const int rawWant = desiredFarLodForDistance(dist, fullRadius);
+            const int want = rawWant <= 6 && ft.lod >= 4 && ft.lod <= 6
+                ? lodWithDistanceHysteresis(dist, ft.lod, lodBands_)
+                : rawWant;
+            if (want != ft.lod) candidates.push_back({it->first, cx, cz, dist});
         }
         ++it;
     }
+
+    // Far tiles are stored in a hash map too. Queue the nearest LOD corrections
+    // first so a fast flight cannot spend the per-tick budget on distant tiles
+    // while stale meshes remain around the camera.
+    std::sort(candidates.begin(), candidates.end(), [](const LodCandidate& a,
+                                                        const LodCandidate& b) {
+        return a.dist < b.dist;
+    });
+    for (const LodCandidate& candidate : candidates) {
+        if (budget <= 0) break;
+        auto it = farState_.find(candidate.k);
+        if (it == farState_.end() || it->second.inFlight) continue;
+
+        FarTile& ft = it->second;
+        const int rawWant = desiredFarLodForDistance(candidate.dist, fullRadius);
+        const int want = rawWant <= 6 && ft.lod >= 4 && ft.lod <= 6
+            ? lodWithDistanceHysteresis(candidate.dist, ft.lod, lodBands_)
+            : rawWant;
+        if (want == ft.lod) continue;
+        if (!enqueueFarRequest(candidate.cx, candidate.cz, want)) break;
+        ft.inFlight = true;
+        ft.lod = static_cast<int8_t>(want);
+        --budget;
+    }
+
     statNearChunks_.store(static_cast<int>(chunks_.size()), std::memory_order_relaxed);
     statFarTiles_.store(static_cast<int>(farState_.size()), std::memory_order_relaxed);
 }
@@ -939,36 +1012,71 @@ int ChunkManager::desiredLodForDistance(int dist) const {
     return 6;
 }
 
+glm::vec2 ChunkManager::lodMorphRangeChunks(int boundaryIndex) const {
+    if (boundaryIndex < 1 || boundaryIndex >= static_cast<int>(lodBands_.size()))
+        return {0.f, 0.f};
+
+    // LOD choice uses integer distance from the chunk origin, while the shader
+    // morphs each vertex by its continuous world distance (up to one chunk
+    // nearer/farther than that origin). Start only after this LOD can be entered
+    // from the finer band; finish before it can be re-entered from the coarser
+    // band. This keeps a newly selected mesh at the same endpoint as the mesh it
+    // replaces, including while hysteresis delays the rebuild.
+    const float morphStart = static_cast<float>(
+        lodBands_[boundaryIndex - 1] +
+        lodHysteresisAt(boundaryIndex - 1, lodBands_) + 2);
+    const float morphEnd = static_cast<float>(
+        lodBands_[boundaryIndex] -
+        lodHysteresisAt(boundaryIndex, lodBands_) - 1);
+    return {morphStart, std::max(morphStart + 0.001f, morphEnd)};
+}
+
 void ChunkManager::updateChunkLods(int camCX, int camCZ) {
-    // Budget per tick: a big LOD-band shift (e.g. after fast travel) must not enqueue
-    // thousands of rebuilds at once and flood the loader. Nearest chunks are handled
-    // first over successive ticks (iteration order is arbitrary but distance-gated).
+    // Kleine, budgetierte Batches verhindern einen Loader-Burst nach einem
+    // großen Kamerasprung. Die Kandidaten werden nach Kameranähe sortiert, damit
+    // der feste Batch nicht von der zufälligen unordered_map-Reihenfolge abhängt.
     int budget = 48;
+    struct LodCandidate {
+        int cx;
+        int cz;
+        int dist;
+        int lodDelta;
+    };
+    std::vector<LodCandidate> candidates;
+
     for (auto& [k, chunk] : chunks_) {
+        if (chunk->uploadedLod < 0 || inFlight_.count(k)) continue;
+
+        const int dist = std::max(std::abs(chunk->getChunkX() - camCX),
+                                  std::abs(chunk->getChunkZ() - camCZ));
+        const int wantedLod = lodWithDistanceHysteresis(dist, chunk->uploadedLod, lodBands_);
+        if (wantedLod == chunk->uploadedLod) continue;
+        candidates.push_back({chunk->getChunkX(), chunk->getChunkZ(), dist,
+                              std::abs(wantedLod - chunk->uploadedLod)});
+    }
+
+    std::sort(candidates.begin(), candidates.end(), [](const LodCandidate& a,
+                                                        const LodCandidate& b) {
+        if (a.dist != b.dist) return a.dist < b.dist;
+        return a.lodDelta > b.lodDelta;
+    });
+
+    for (const LodCandidate& candidate : candidates) {
         if (budget <= 0) break;
-        if (chunk->uploadedLod < 0) continue;   // never built / first load in flight
-        if (inFlight_.count(k)) continue;       // a rebuild is already pending
-
-        int dist = std::max(std::abs(chunk->getChunkX() - camCX),
-                            std::abs(chunk->getChunkZ() - camCZ));
-        int want = desiredLodForDistance(dist);
-
-        if (want == chunk->uploadedLod) {
-            chunk->lodAnchorDist = dist;        // re-anchor while stable
+        // Re-evaluate from the uploaded LOD: the candidate may be in a hysteresis
+        // band, so its actual target is not always the stateless distance LOD.
+        Chunk* chunk = getChunk(candidate.cx, candidate.cz);
+        if (!chunk || chunk->uploadedLod < 0 || inFlight_.count(key(candidate.cx, candidate.cz)))
             continue;
-        }
-        // Hysteresis: only switch LOD once the camera has moved >= 4 chunks from the
-        // distance at which the current LOD was chosen → no re-mesh ping-pong when
-        // the camera hovers on a band boundary.
-        if (chunk->lodAnchorDist >= 0 &&
-            std::abs(dist - chunk->lodAnchorDist) < kLodHysteresisChunks)
-            continue;
+        const int currentTarget = lodWithDistanceHysteresis(
+            candidate.dist, chunk->uploadedLod, lodBands_);
+        if (currentTarget == chunk->uploadedLod) continue;
 
-        // Low priority: fresh loads and edits (high priority) keep precedence.
-        if (requestMeshRebuild(chunk->getChunkX(), chunk->getChunkZ(), want, false)) {
-            chunk->lodAnchorDist = dist;        // only commit the anchor if enqueued
-            --budget;
-        }
+        // These meshes are already visible and their morph window is bounded.
+        // Keep the re-mesh in the camera-sorted high-priority queue so a steady
+        // stream of new chunks cannot delay it until after that window has passed.
+        if (!requestMeshRebuild(candidate.cx, candidate.cz, currentTarget, true)) break;
+        --budget;
     }
 }
 
@@ -980,9 +1088,11 @@ void ChunkManager::checkDirtyChunks(int camCX, int camCZ, int budget) {
                                 std::abs(chunk->getChunkZ() - camCZ));
             // Jeder Enqueue baut Nachbar-Masken → nur erfolgreiche zählen gegen das
             // Budget; nicht enqueuete (Cap voll) bleiben dirty und kommen wieder.
-            const int lod = desiredLodForDistance(dist);
+            // Geometrie-Edits remeshen auf der vorhandenen Stufe; nur ein Chunk
+            // ohne erstes GPU-Mesh erhält seine Stufe aus der aktuellen Distanz.
+            const int lod = chunk->uploadedLod >= 0
+                ? chunk->uploadedLod : desiredLodForDistance(dist);
             if (requestMeshRebuild(chunk->getChunkX(), chunk->getChunkZ(), lod, true) && budget > 0) {
-                chunk->lodAnchorDist = dist;
                 --budget;
             }
         }
@@ -1039,6 +1149,8 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
     // Fog: Distanz wird im Shader gegen die rebase-relative Kameraposition gemessen.
     shader.setVec3("uCamPosRel", camPos - rebase);
     shader.setVec2("uFarMorphRangeChunks", farMorphRangeChunks(camPos));
+    shader.setVec2("uLod4MorphRangeChunks", lodMorphRangeChunks(3));
+    shader.setVec2("uLod5MorphRangeChunks", lodMorphRangeChunks(4));
     shader.setVec3("uFogColor", fog.color);
     shader.setFloat("uFogStart", fog.start);
     shader.setFloat("uFogEnd", fog.end);
@@ -1299,12 +1411,11 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     if (regionMap.empty()) return;
 
     // LOD-Cross-Fade: laufende Fades altern lassen (fertige freigeben/stabilisieren);
-    // pro noch fadendem Slot leiten wir unten den aktuellen Dither-Anteil ab.
+    // pro noch fadendem Slot leiten wir unten den Alpha-Anteil ab.
     const double fadeNow = glfwGetTime();
     const double fadeDur = std::max(0.0001, static_cast<double>(RegionMeshStore::lodFadeSeconds()));
     const bool   doFade  = RegionMeshStore::lodCrossFade();
-    // Einblenden neuer Chunks aus der Nebelfarbe — eigene Dauer, unabhängig vom
-    // LOD-Cross-Fade (der ist ein Screen-Door-Dither, das hier ein Farb-Mix).
+    // Einblenden neuer Chunks per Alpha, unabhängig vom LOD-Cross-Fade.
     const double appearDur = std::max(0.0001,
                                       static_cast<double>(RegionMeshStore::appearFadeSeconds()));
     RegionMeshStore::advanceFades(fadeNow);
@@ -1337,6 +1448,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
 
     shader.setVec3("uCamPosRel", camPos - rebase);
     shader.setVec2("uFarMorphRangeChunks", farMorphRangeChunks(camPos));
+    shader.setVec2("uLod4MorphRangeChunks", lodMorphRangeChunks(3));
+    shader.setVec2("uLod5MorphRangeChunks", lodMorphRangeChunks(4));
     shader.setVec3("uFogColor", fog.color);
     shader.setFloat("uFogStart", fog.start);
     shader.setFloat("uFogEnd", fog.end);
@@ -1488,16 +1601,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     glEnable(GL_CULL_FACE);
     glCullFace(GL_FRONT); // Mesher windet CW von außen gesehen (s. drawChunks)
 
-    // ── Ein-/Ausblenden per echtem Alpha ────────────────────────────────────
-    // fadeOf() liefert den AUSBLEND-Anteil eines Slots: 0 = voll sichtbar,
-    // 1 = komplett weg. Zwei Quellen, beide über dasselbe Uniform:
-    //   appearStart  → neu erschienener Chunk blendet EIN (1 → 0)
-    //   fadeDir > 0  → neuer LOD blendet EIN, während der alte (fadeDir < 0)
-    //                  noch VOLL DECKEND im Batch steht und darunter liegt.
-    // Der alte LOD wird also nicht selbst transparent gezogen: er bleibt opak,
-    // bis der neue ihn zugedeckt hat. Ergebnis ist exakt t·neu + (1-t)·alt —
-    // ein sauberer Cross-Fade OHNE durchscheinenden Hintergrund. (Zöge man beide
-    // gleichzeitig auf Alpha, bliebe bei t=0.5 ein Viertel Hintergrund stehen.)
+    // Der neue Mesh wird eingeblendet, während sein Vorgänger voll deckend
+    // darunter liegen bleibt. Neue Chunks verwenden denselben Alpha-Pass.
     auto fadeOf = [&](const render::SlotAlloc& sa) {
         float f = 0.f;
         if (sa.appearStart > 0.0)
@@ -1514,9 +1619,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     auto maybeFading = [&](const render::SlotAlloc& sa) {
         return sa.appearStart > 0.0 || (doFade && sa.fadeDir > 0);
     };
-    // Fadende Slots brauchen anderen GL-STATE (Blending, Depth-Write aus), aber
-    // keinen eigenen Draw-Call: der Alpha-Wert kommt pro Slot aus einem 64er-
-    // Uniform-Array, der MultiDraw-Batch bleibt also ganz.
+    // Fadende Slots brauchen den zweiten Pass (Blending, Depth-Write aus), aber
+    // keinen eigenen Draw-Call: Alpha kommt pro Slot aus einem Uniform-Array.
     std::array<float, render::REGION_SLOT_COUNT> fadeArr{};
     // Spiegelt den Uniform-Zustand des Programms: ein Null-Array muss nur
     // hochgeladen werden, wenn vorher ein Nicht-Null-Array drin stand. MUSS
@@ -1587,10 +1691,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                 }
 
                 // Einblendende Slots übernimmt Pass A2 (Blending, kein Depth-
-                // Write). AUSblendende (fadeDir < 0) bleiben bewusst hier: sie
-                // zeichnen voll deckend weiter und liefern den Untergrund, über
-                // den der neue LOD blendet. Points bleiben außen vor — reines
-                // Fernband, dort erledigt der Fog das Auftauchen.
+                // Write). Ausblendende bleiben hier voll deckend sichtbar.
                 if (!isPoints && maybeFading(sa) && fadeOf(sa) > 0.f) {
                     if (!bucketFades) {
                         bucketFades = true;
@@ -1611,11 +1712,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                 }
             }
 
-            // Cross-Fade-Vorgänger desselben Buckets (Same-Bucket-LOD-Wechsel,
-            // Fernband-Übernahme): voll deckend mitzeichnen — sie sind der
-            // Untergrund, über den Pass A2 den neuen Mesh blendet. Ihr Slot-Index
-            // im Slot-VBO ist unverändert gültig, und das Fade-Array ist in Pass A
-            // null, also kommen sie mit Alpha 1 heraus.
+            // Same-Bucket-Vorgänger bleiben voll deckend sichtbar und bilden
+            // den Untergrund für den neuen Mesh.
             for (const render::OutgoingSlot& os : b.outgoing) {
                 if (isPoints || os.usedIdx == 0) continue;
                 if (!it.allIn) {
@@ -1655,9 +1753,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
         }
     }
 
-    // --- Pass A2: einblendende Slots mit echtem Alpha über Pass A legen.
-    // Depth-Write AUS (sonst z-fightet der neue LOD mit dem noch deckend
-    // gezeichneten alten), Depth-TEST an — verdeckte Chunks bleiben verdeckt.
+    // --- Pass A2: einblendende Slots mit Alpha über Pass A legen.
+    // Depth-Write AUS, Depth-Test an — verdeckte Chunks bleiben verdeckt.
     // Struktur spiegelt Pass A, nur mit umgekehrtem Slot-Filter, damit auch hier
     // ein MultiDraw pro Region-Bucket rausfällt statt eines Draws pro Chunk.
     if (!fadeBuckets.empty()) {
@@ -1959,8 +2056,7 @@ void ChunkManager::setBlock(int wx, int wy, int wz, int blockId, uint8_t blockVo
     //     Muster wie rebuildAll(): lod = -1 bzw. dirty setzen, updateFarTiles/
     //     updateFarRegions bauen budgetiert neu.
     if (auto ft = farState_.find(key(cx, cz)); ft != farState_.end()) {
-        ft->second.lod        = -1;
-        ft->second.anchorDist = -1;
+        ft->second.lod = -1;
     }
     if (auto fr = farRegionState_.find(key(cx >> 3, cz >> 3)); fr != farRegionState_.end())
         fr->second.dirty = true;
@@ -1992,11 +2088,8 @@ void ChunkManager::setBlock(int wx, int wy, int wz, int blockId, uint8_t blockVo
 void ChunkManager::rebuildAll() {
     for (auto& [k, chunk] : chunks_)
         chunk->markDirty();
-    // Fern-Tiles: LOD/Anker invalidieren → updateFarTiles re-requestet sie budgetiert.
-    for (auto& [k, ft] : farState_) {
-        ft.lod        = -1;
-        ft.anchorDist = -1;
-    }
+    // Fern-Tiles invalidieren → updateFarTiles re-requestet sie budgetiert.
+    for (auto& [k, ft] : farState_) ft.lod = -1;
     // Fern-Regionen: dirty → updateFarRegions re-requestet budgetiert.
     for (auto& [k, frt] : farRegionState_)
         frt.dirty = true;
@@ -2030,14 +2123,11 @@ ChunkManager::LoadStatus ChunkManager::loadStatus(int camCX, int camCZ, int radi
             if (c.uploadedLod < 0) { ++s.missing; continue; }
             if (c.isDirty())       { ++s.dirty;   continue; }
 
-            // LOD-Prüfung MUSS die Hysterese von updateChunkLods spiegeln: ein
-            // Chunk, den der Streamer bewusst im alten Band stehen lässt, darf
-            // hier nicht dauerhaft als unfertig gelten.
+            // Bereits geladene Chunks gelten innerhalb der LOD-Hysterese als
+            // bereit, auch wenn die Kameradistanz gerade die Gegenbandgrenze kreuzt.
             const int dist = std::max(std::abs(dx), std::abs(dz));
-            const int want = desiredLodForDistance(dist);
-            const bool lodSettled = want == c.uploadedLod ||
-                (c.lodAnchorDist >= 0 &&
-                 std::abs(dist - c.lodAnchorDist) < kLodHysteresisChunks);
+            const int wantedLod = lodWithDistanceHysteresis(dist, c.uploadedLod, lodBands_);
+            const bool lodSettled = wantedLod == c.uploadedLod;
             if (!lodSettled) { ++s.wrongLod; continue; }
 
             ++s.ready;

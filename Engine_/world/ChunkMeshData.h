@@ -50,9 +50,10 @@ struct ChunkMeshData {
     // Transparent-Strom (Pass T) — parallel zum Opaque-Strom desselben Chunks.
     std::vector<uint32_t> verticesT;
     std::vector<uint32_t> indicesT;
-    // Optionaler Vertex-Stream: Zielhöhe für das Fern-Geomorphing in halben
-    // Blöcken. 0xFFFF bedeutet: diesen Vertex nicht morphen. Parallel zu
-    // vertices/verticesT; aktuell nur adaptive LOD-6-Oberflächenpunkte.
+    // Optionaler Vertex-Stream: Zielhöhe für das Fern-Geomorphing in Viertel-
+    // Blöcken. Die höhere Präzision hält adaptive LOD-Flächen am Elternmesh.
+    // 0xFFFF bedeutet: diesen Vertex nicht morphen. Parallel zu
+    // vertices/verticesT; aktuell LOD-4/5-Übergänge und adaptive LOD-4/5/6-Flächen.
     std::vector<uint16_t> morphY2;
     std::vector<uint16_t> morphY2T;
     int lodLevel = 0;

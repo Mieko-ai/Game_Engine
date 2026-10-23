@@ -2,13 +2,15 @@
 
 layout(location = 0) in uint inPacked;
 layout(location = 1) in uint inSlotLod; // Slot Bits 0..5, LOD ab Bit 6
-layout(location = 2) in uint inMorphY2; // 0xFFFF = keine Morph-Zielhöhe
+layout(location = 2) in uint inMorphY2; // Viertel-Blöcke; 0xFFFF = kein Ziel
 
 uniform mat4 uViewProj;
 uniform vec3 uRegionOrigin;            // rebase-relativer Region-Ursprung (XZ, y = 0)
 uniform vec3 uCamPosRel;               // Kameraposition im rebase-relativen Raum (für Fog)
 uniform float uCoordScaleXZ;           // 1.0 = Chunk-Slots (Block-Einheiten), 16.0 = Region-Tiles (Zell-Einheiten)
 uniform vec2 uFarMorphRangeChunks;      // LOD-6→7-Morphband in Chunk-Distanzen
+uniform vec2 uLod4MorphRangeChunks;     // LOD-4→5-Morphband in Chunk-Distanzen
+uniform vec2 uLod5MorphRangeChunks;     // LOD-5→6-Morphband in Chunk-Distanzen
 // Ein-/Ausblenden per Alpha, PRO Chunk-Slot (0 = voll sichtbar, 1 = komplett
 // weg). Als Array, damit ein einblendender Chunk den MultiDraw-Batch seiner
 // Region nicht zerreißt — nur der Blending-STATE trennt die Pässe, nicht der
@@ -48,12 +50,19 @@ void main() {
     // Chunk-Offset arithmetisch aus dem Slot — kein Uniform-Array nötig.
     vec3 chunkOff = vec3(float(slot & 7u), 0.0, float(slot >> 3u)) * 16.0;
     vec3 wp = uRegionOrigin + chunkOff + vec3(x, y, z);
-    if (vLod == 6 && inMorphY2 != 0xFFFFu) {
+    if ((vLod == 4 || vLod == 5 || vLod == 6) && inMorphY2 != 0xFFFFu) {
         float dChunks = max(abs(wp.x - uCamPosRel.x), abs(wp.z - uCamPosRel.z)) / 16.0;
-        float morph = smoothstep(uFarMorphRangeChunks.x, uFarMorphRangeChunks.y, dChunks);
-        float edge = min(min(x, 16.0 - x), min(z, 16.0 - z));
-        if (edge < 0.01 && dChunks >= uFarMorphRangeChunks.y - 2.0) morph = 1.0;
-        wp.y = mix(y, float(inMorphY2) * 0.5, morph);
+        float morph;
+        if (vLod == 4) {
+            morph = smoothstep(uLod4MorphRangeChunks.x, uLod4MorphRangeChunks.y, dChunks);
+        } else if (vLod == 5) {
+            morph = smoothstep(uLod5MorphRangeChunks.x, uLod5MorphRangeChunks.y, dChunks);
+        } else {
+            morph = smoothstep(uFarMorphRangeChunks.x, uFarMorphRangeChunks.y, dChunks);
+            float edge = min(min(x, 16.0 - x), min(z, 16.0 - z));
+            if (edge < 0.01 && dChunks >= uFarMorphRangeChunks.y - 2.0) morph = 1.0;
+        }
+        wp.y = mix(y, float(inMorphY2) * 0.25, morph);
     }
     gl_Position = uViewProj * vec4(wp, 1.0);
     vRelPos = wp - uCamPosRel;

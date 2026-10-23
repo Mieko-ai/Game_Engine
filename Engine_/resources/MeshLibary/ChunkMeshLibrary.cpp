@@ -115,6 +115,19 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
             glBindBuffer(GL_ARRAY_BUFFER, mesh.morphVbo);
             glEnableVertexAttribArray(2);
             glVertexAttribIPointer(2, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
+        } else if (req.lodLevel >= 4 && req.lodLevel <= 6) {
+            // These LODs evaluate the morph attribute in the shader even when
+            // this mesh has no safe target for a vertex (for example a mixed
+            // cave/island cell at LOD 4/5 or the near LOD-6 representation).
+            // A disabled integer attribute reads as zero, which would morph
+            // those vertices toward y=0 instead of preserving their source pose.
+            static std::vector<uint16_t> noMorphTargets;
+            noMorphTargets.assign(req.vertices.size(), 0xFFFFu);
+            mesh.morphVbo = GpuBufferUtils::createVBO(noMorphTargets.data(),
+                                noMorphTargets.size() * sizeof(uint16_t), false);
+            glBindBuffer(GL_ARRAY_BUFFER, mesh.morphVbo);
+            glEnableVertexAttribArray(2);
+            glVertexAttribIPointer(2, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
         } else {
             glDisableVertexAttribArray(2);
         }

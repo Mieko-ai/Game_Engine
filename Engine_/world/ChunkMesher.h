@@ -14,8 +14,8 @@ public:
 
     // Build a chunk mesh from a block snapshot.
     // lod 0   → full greedy mesh
-    // lod 1-3 → greedy, skip buried interior slices
-    // lod 4-6 → block-merged (NxN cells, N = 2^(lod-3))
+    // lod 1-4 → greedy, skip buried interior slices (LOD 4 carries LOD-5 morph targets)
+    // lod 5-6 → block-merged (LOD 5 carries LOD-6 morph targets)
     // lod 7-8 → silhouette (6 quads)
     // lod 9   → point cloud (one point per surface block)
     static ChunkMeshData build(const std::vector<BlockId>& blocks,
@@ -86,7 +86,8 @@ private:
     static ChunkMeshData buildGreedy(const std::vector<BlockId>& blocks,
                                      const BlockLib& lib,
                                      bool skipBuriedSlices,
-                                     const NeighborMasks& nb);
+                                     const NeighborMasks& nb,
+                                     int horizontalMorphGrid = 0);
 
     // Greedy mesher on a 2×2×2 subvoxel grid. It is selected only when at least
     // one non-air block has a volume mask other than 0xFF.

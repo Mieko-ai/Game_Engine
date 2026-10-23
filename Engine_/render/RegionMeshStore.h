@@ -59,8 +59,8 @@ struct SlotAlloc {
     bool  farTile   = false;  // s. ChunkMeshUploadRequest::farTile
     int   minY = 0, maxY = 0;       // enge Y-Bounds fürs per-Slot-Frustum-Culling
     bool  live = false;
-    // LOD-Cross-Fade: 0 = stabil (im Batch), +1 = neuer LOD dithert ein,
-    // -1 = alter LOD dithert aus (bleibt bis Fensterende sichtbar, dann Release).
+    // LOD-Cross-Fade: 0 = stabil (im Batch), +1 = neuer LOD blendet per Alpha ein,
+    // -1 = alter LOD bleibt bis Fensterende sichtbar, dann Release.
     // fadeStart = glfwGetTime() beim Swap; Draw/advanceFades leiten den Anteil ab.
     int    fadeDir   = 0;
     double fadeStart = 0.0;
@@ -144,7 +144,7 @@ public:
     static void setEnabled(bool on) { enabled_ = on; }
     static bool enabled() { return enabled_; }
 
-    // ── LOD-Cross-Fade (Nahband, Screen-Door) ────────────────────────────────
+    // ── LOD-Cross-Fade (Nahband, Alpha) ──────────────────────────────────────
     // An/aus + Fensterlänge werden in TerrainWorld::setUpWorld aus game.json
     // gesetzt (lodFadeSeconds). Aus ⇒ exakt altes Verhalten (Swap = sofortiger
     // Slot-Release in uploadOne, kein Fade).

@@ -71,7 +71,7 @@ void flecsSystemTest::setUpWorld() {
     //   waitForLoadedChunks(config_.preloadRadiusChunks);
 
     //--------------loading screen ---------------------
-    std::atomic_bool isLoading{true};
+    std::atomic_bool isLoading{false};
 
     const SoundID ready_sound = Audio::load_sound("assets/audio/test.mp3");
 

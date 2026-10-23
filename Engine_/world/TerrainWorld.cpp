@@ -311,11 +311,8 @@ void TerrainWorld::updateTerrain(float deltaTime) {
     int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
     int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
     const int fullR = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
-
-    // Tick-Slicing: die drei O(N)-Vollscans über chunks_ (LOD-Wechsel, Dirty,
-    // Unload) laufen je nur jeden 3. Tick, der O(r²)-Streaming-Ringscan jeden 2.
-    // Bei 120 Hz kostet das max. ~17 ms Zusatzlatenz (unmerklich), spart bei
-    // großen Radien aber Millionen Hash-Probes pro Sekunde auf dem Update-Thread.
+    // Tick-Slicing: LOD-Wechsel, Dirty-Rebuilds und Entladen laufen getrennt,
+    // der Ringscan ist ebenfalls getaktet.
     ++updateTick_;
     if (updateTick_ % 3 == 0) chunkManager_.updateChunkLods(camCX, camCZ);
     // Budget 128: rebuildAll/Nachbar-Dirty darf den Loader nicht in EINEM Tick

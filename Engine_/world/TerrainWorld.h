@@ -119,9 +119,8 @@ protected:
     // A/B-Toggle, bis die Migration abgenommen ist (danach entfällt der alte Pfad).
     static constexpr bool kUseUnifiedDensity = true;
 
-    // LOD-Cross-Fade (Nahband, Screen-Door): ein diskreter LOD-Swap (bes. der harte
-    // Textur→Flat-Wechsel) wird ~lodFadeSeconds lang dither-übergeblendet statt hart
-    // getauscht → der Spieler bemerkt den Detailwechsel nicht. Laufzeit-Toggle: Taste L.
+    // LOD-Cross-Fade (Nahband, Alpha): ein diskreter LOD-Swap wird für
+    // lodFadeSeconds überblendet statt in einem Frame getauscht. Laufzeit-Toggle: Taste L.
     static constexpr bool kUseLodCrossFade = true;
 
     // Occlusion-Culling (Region-Queries, nur Nahband bis fullVoxelRadiusChunks_).

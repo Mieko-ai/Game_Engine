@@ -70,8 +70,8 @@ public:
     // → Worker-/Upload-Burst); der Preload lässt unbegrenzt konvergieren.
     void checkDirtyChunks(int camCX, int camCZ, int budget = -1);
 
-    // Update thread: pick the LOD each loaded chunk should have for its current
-    // distance to the camera and re-mesh chunks whose band changed (with hysteresis).
+    // Update thread: rebuild already loaded chunks when camera distance crosses
+    // an LOD band, with hysteresis to avoid toggling around its boundary.
     void updateChunkLods(int camCX, int camCZ);
 
     // Map a Chebyshev distance (in chunks) to a build LOD. Nearer = finer.
@@ -114,9 +114,7 @@ public:
     // bei großen Radien O(r³) pro Durchlauf). Returns Anzahl neuer Requests.
     int streamFarAround(int camCX, int camCZ, int fullRadius, int farRadius, int maxNewPerCall);
 
-    // Update-Thread: Fern-Tiles aufräumen (zu fern / vom Nahband übernommen) und
-    // LOD-Wechsel re-requesten (Hysterese wie updateChunkLods). budget begrenzt
-    // nur die Re-Requests, nicht das Aufräumen.
+    // Update-Thread: Fern-Tiles aufräumen, LOD-Wechsel und invalidierte Tiles neu bauen.
     void updateFarTiles(int camCX, int camCZ, int fullRadius, int farRadius, int budget);
 
     // Fern-LOD: Chunk-Tiles folgen den Stufen 4–6; jenseits des chunk-granularen
@@ -256,7 +254,6 @@ private:
     struct FarTile {
         int8_t  lod        = -1;
         bool    inFlight   = false;
-        int16_t anchorDist = -1; // Distanz beim letzten LOD-Entscheid (Hysterese)
     };
     bool enqueueFarRequest(int cx, int cz, int lod);
 
@@ -295,6 +292,7 @@ private:
     // uTexFade-Uniform: x = Startdistanz in Blöcken, y = 1/(Ende-Start). Ende ist
     // die LOD3→LOD4-Bandgrenze (lodBands_[2]), ab der der Flat-Bucket übernimmt.
     glm::vec2 texFadeParams() const;
+    glm::vec2 lodMorphRangeChunks(int boundaryIndex) const;
     glm::vec2 farMorphRangeChunks(const glm::vec3& camPos) const {
         const int innerR = farRegionInnerRadius(fullVoxelRadiusChunks_);
         const int regionMinCX = (static_cast<int>(std::floor(camPos.x / CHUNK_SIZE)) >> 3) * 8;
@@ -359,7 +357,6 @@ int ChunkManager::streamAround(int camCX, int camCZ, int radius, int maxNewPerCa
                 int cx = camCX + dx, cz = camCZ + dz;
                 if (chunks_.count(key(cx, cz))) continue;                // already loaded/requested
                 requestChunkLoad(cx, cz, desiredLodForDistance(r), gen); // build at its distance LOD
-                if (Chunk* chunk = getChunk(cx, cz)) chunk->lodAnchorDist = r;
                 ++created;
             }
         }

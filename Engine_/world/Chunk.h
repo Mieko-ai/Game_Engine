@@ -67,11 +67,6 @@ public:
     unsigned gpuEbo = 0;
     int gpuIndexCount = 0;
     int uploadedLod = -1;
-    // Update-thread only: Chebyshev distance (in chunks) at which the current mesh
-    // LOD was last (re)built. Drives the distance-LOD hysteresis in
-    // ChunkManager::updateChunkLods so a chunk only re-meshes after the camera has
-    // moved far enough, not every time it sits on a LOD-band boundary.
-    int lodAnchorDist = -1;
 
 private:
     int index(int x, int y, int z) const;
