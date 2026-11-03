@@ -1,7 +1,7 @@
 {
-  "renderDistanceChunks": 448,
-  "fullVoxelRadiusChunks": 48,
-  "lodBands": [10, 20, 36, 44, 58],
+  "renderDistanceChunks": 250,
+  "fullVoxelRadiusChunks": 60,
+  "lodBands": [20, 40, 60, 75, 90],
   "densityLattice": 4,
   "preloadRadiusChunks": 32,
 
@@ -16,10 +16,11 @@
   "fogHazeStartChunks": 65,
   "fogHazeEndChunks": 150,
   "fogHazeMax": 0.6,
-  "lodFadeSeconds": 0.8,
-  "chunkAppearFadeSeconds": 0.5,
+  "lodFadeSeconds": 1.0,
+  "chunkAppearFadeSeconds": 0.8,
   "blockVolumeMaxLod": 1,
   "renderDistanceDrawPct": 0.95,
+  "terrainCurvature": 10,
   "farChunkBandChunks": 60,
   "farMorphBandChunks": 16,
 

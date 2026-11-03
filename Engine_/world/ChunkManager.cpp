@@ -146,6 +146,25 @@ bool aabbFullyInFrustum(const Frustum& f, const glm::vec3& mn, const glm::vec3& 
     return true;
 }
 
+// The shader's bend grows quadratically from the camera and is normalized to
+// the diagonal of the visible square, so changing render distance preserves the
+// same relative horizon shape.
+float terrainCurvatureRangeBlocks(int visibleRadiusChunks) {
+    const float radiusBlocks = static_cast<float>(std::max(1, visibleRadiusChunks) + 1) *
+                               static_cast<float>(CHUNK_SIZE);
+    return radiusBlocks * 1.41421356237f;
+}
+
+// Expand a CPU culling box down far enough to contain every curved vertex in it.
+void expandBoundsForTerrainCurvature(glm::vec3& mn, const glm::vec3& mx,
+                                     const glm::vec3& camPos, float rangeBlocks,
+                                     float strength) {
+    if (strength <= 0.f || rangeBlocks <= 0.f) return;
+    const float dx = std::max(std::abs(camPos.x - mn.x), std::abs(camPos.x - mx.x));
+    const float dz = std::max(std::abs(camPos.z - mn.z), std::abs(camPos.z - mx.z));
+    mn.y -= strength * (dx * dx + dz * dz) / rangeBlocks;
+}
+
 // ---------------------------------------------------------------------------
 // Hardware occlusion culling (render thread only).
 //
@@ -421,6 +440,10 @@ bool ChunkManager::requestMeshRebuild(int cx, int cz, int lod, bool highPriority
         cx, cz, lod, highPriority,
         chunk->blocks
     };
+    // Remesh snapshots also carry edit locations: the LOD surface filter must
+    // leave player-modified cells sharp instead of treating them as terrain.
+    req.chunkRequest->edits = editStore_.snapshotChunk(cx, cz);
+    req.chunkRequest->genLattice = densityLattice_;
     // 96 KB pro Chunk (32768 × 3 B) — nur mitschicken, wenn dieses LOD den
     // Sub-Block-Mesher überhaupt benutzt. Für alle gröberen LODs war das ein
     // reiner Kopier- und Allokations-Aufwand ohne Wirkung.
@@ -624,10 +647,6 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results,
             // Do NOT clearDirty() here: dirty is cleared at enqueue time. A chunk
             // marked dirty by a neighbour while in-flight must stay dirty to re-mesh.
         }
-
-        // Leere Meshes (Luft-Chunk): der RegionMeshStore nutzt sie als Slot-Release;
-        // der Legacy-Pfad kann sie nicht darstellen → dort weiterhin skippen.
-        if (res.meshData.empty() && !render::RegionMeshStore::enabled()) continue;
 
         // MOVE, nicht kopieren: res.meshData gehört diesem Ergebnis und wird
         // danach nicht mehr gelesen. Vorher lag hier pro fertigem Chunk eine
@@ -997,13 +1016,13 @@ void ChunkManager::updateFarRegions(int camCX, int camCZ, int fullRadius,
 
 int ChunkManager::desiredLodForDistance(int dist) const {
     // Bänder aus game.json (setLodBands), Defaults: 2/5/9/15/21. Näher = feiner;
-    // ferne Chunks kollabieren zu groben block-merged Meshes (Flat-Farbe).
+    // LOD 4–6 nutzen in Terrain-Welten die adaptive, gefilterte Höhenfläche.
     //   <= b0 → LOD 0 (full greedy, textured)
     //   <= b1 → LOD 1 (greedy, skip buried slices, textured)
     //   <= b2 → LOD 3 (greedy, aggressive skip, textured)
-    //   <= b3 → LOD 4 (block-merged 2x, flat colour)
-    //   <= b4 → LOD 5 (block-merged 4x)
-    //   sonst → LOD 6 (block-merged 8x)
+    //   <= b3 → LOD 4 (flat adaptive surface, 2-block grid)
+    //   <= b4 → LOD 5 (4-block grid)
+    //   sonst → LOD 6 (8-block grid)
     if (dist <= lodBands_[0]) return 0;
     if (dist <= lodBands_[1]) return 1;
     if (dist <= lodBands_[2]) return 3;
@@ -1134,6 +1153,9 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
     glm::vec3 camFwd  = -glm::normalize(glm::vec3(invView[2]));
     int camCX = static_cast<int>(std::floor(camPos.x / CHUNK_SIZE));
     int camCZ = static_cast<int>(std::floor(camPos.z / CHUNK_SIZE));
+    const int curveRadiusChunks = std::max(1, static_cast<int>(
+        static_cast<float>(renderDistance) * s_drawDistanceFactor));
+    const float curveRangeBlocks = terrainCurvatureRangeBlocks(curveRadiusChunks);
     Frustum frustum = extractFrustum(viewProj);
 
     // Camera-relative "floating origin" (see RenderRebase.h): draw all chunk geometry
@@ -1148,6 +1170,7 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
 
     // Fog: Distanz wird im Shader gegen die rebase-relative Kameraposition gemessen.
     shader.setVec3("uCamPosRel", camPos - rebase);
+    shader.setVec2("uTerrainCurveParams", glm::vec2(curveRangeBlocks, terrainCurvature_));
     shader.setVec2("uFarMorphRangeChunks", farMorphRangeChunks(camPos));
     shader.setVec2("uLod4MorphRangeChunks", lodMorphRangeChunks(3));
     shader.setVec2("uLod5MorphRangeChunks", lodMorphRangeChunks(4));
@@ -1225,6 +1248,7 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
         glm::vec3 mx(origin.x + CHUNK_SIZE,
                      static_cast<float>(gpuMesh.maxY) + 1.0f,
                      origin.z + CHUNK_SIZE);
+        expandBoundsForTerrainCurvature(mn, mx, camPos, curveRangeBlocks, terrainCurvature_);
         if (!aabbInFrustum(frustum, mn, mx)) continue;
 
         // Camera inside the (slightly expanded) AABB → the box would be clipped by the
@@ -1439,6 +1463,9 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     glm::vec3 camFwd  = -glm::normalize(glm::vec3(invView[2]));
     int camCX = static_cast<int>(std::floor(camPos.x / CHUNK_SIZE));
     int camCZ = static_cast<int>(std::floor(camPos.z / CHUNK_SIZE));
+    const int curveRadiusChunks = std::max(1, static_cast<int>(
+        static_cast<float>(renderDistance) * s_drawDistanceFactor));
+    const float curveRangeBlocks = terrainCurvatureRangeBlocks(curveRadiusChunks);
     Frustum frustum = extractFrustum(viewProj);
 
     // Camera-relative "floating origin" — identisch zum per-Chunk-Pfad (s. drawChunks).
@@ -1447,6 +1474,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     shader.setMat4("uViewProj", viewProjRel);
 
     shader.setVec3("uCamPosRel", camPos - rebase);
+    shader.setVec2("uTerrainCurveParams", glm::vec2(curveRangeBlocks, terrainCurvature_));
     shader.setVec2("uFarMorphRangeChunks", farMorphRangeChunks(camPos));
     shader.setVec2("uLod4MorphRangeChunks", lodMorphRangeChunks(3));
     shader.setVec2("uLod5MorphRangeChunks", lodMorphRangeChunks(4));
@@ -1548,6 +1576,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
 
         glm::vec3 mn(region.regionX * RW, static_cast<float>(region.minY), region.regionZ * RW);
         glm::vec3 mx(mn.x + RW, static_cast<float>(region.maxY) + 1.0f, mn.z + RW);
+        expandBoundsForTerrainCurvature(mn, mx, camPos, curveRangeBlocks, terrainCurvature_);
         if (!aabbInFrustum(frustum, mn, mx)) continue;
         const bool allIn = aabbFullyInFrustum(frustum, mn, mx);
 
@@ -1687,6 +1716,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                                   regionOrigin.z + (s >> 3) * static_cast<float>(CHUNK_SIZE));
                     glm::vec3 cmx(cmn.x + CHUNK_SIZE, static_cast<float>(sa.maxY) + 1.0f,
                                   cmn.z + CHUNK_SIZE);
+                    expandBoundsForTerrainCurvature(cmn, cmx, camPos,
+                                                    curveRangeBlocks, terrainCurvature_);
                     if (!aabbInFrustum(frustum, cmn, cmx)) continue;
                 }
 
@@ -1722,6 +1753,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                                   regionOrigin.z + (os.slot >> 3) * static_cast<float>(CHUNK_SIZE));
                     glm::vec3 omx(omn.x + CHUNK_SIZE, static_cast<float>(os.maxY) + 1.0f,
                                   omn.z + CHUNK_SIZE);
+                    expandBoundsForTerrainCurvature(omn, omx, camPos,
+                                                    curveRangeBlocks, terrainCurvature_);
                     if (!aabbInFrustum(frustum, omn, omx)) continue;
                 }
                 b.counts.push_back(os.usedIdx);
@@ -1780,6 +1813,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                                   regionOrigin.z + (s >> 3) * static_cast<float>(CHUNK_SIZE));
                     glm::vec3 cmx(cmn.x + CHUNK_SIZE, static_cast<float>(sa.maxY) + 1.0f,
                                   cmn.z + CHUNK_SIZE);
+                    expandBoundsForTerrainCurvature(cmn, cmx, camPos,
+                                                    curveRangeBlocks, terrainCurvature_);
                     if (!aabbInFrustum(frustum, cmn, cmx)) continue;
                 }
                 b.counts.push_back(sa.usedIdx);
@@ -1837,6 +1872,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                 }
                 glm::vec3 pmn(e.regionX * RW, static_cast<float>(e.minY), e.regionZ * RW);
                 glm::vec3 pmx(pmn.x + RW, static_cast<float>(e.maxY) + 1.0f, pmn.z + RW);
+                expandBoundsForTerrainCurvature(pmn, pmx, camPos,
+                                                curveRangeBlocks, terrainCurvature_);
                 if (!aabbInFrustum(frustum, pmn, pmx)) continue;
 
                 cmds.push_back({static_cast<GLuint>(e.usedIdx), 1u,
@@ -1855,6 +1892,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
 #endif
                 farShader.setMat4("uViewProj", viewProjRel);
                 farShader.setVec3("uCamPosRel", camPos - rebase);
+                farShader.setVec2("uTerrainCurveParams",
+                                  glm::vec2(curveRangeBlocks, terrainCurvature_));
                 farShader.setFloat("uCoordScaleXZ", 8.0f);
                 farShader.setInt("uRenderMode", 1);
                 farShader.setInt("uTexArray", 0);
@@ -2003,6 +2042,8 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                                       regionOrigin.z + (s >> 3) * static_cast<float>(CHUNK_SIZE));
                         glm::vec3 cmx(cmn.x + CHUNK_SIZE, static_cast<float>(sa.maxY) + 1.0f,
                                       cmn.z + CHUNK_SIZE);
+                        expandBoundsForTerrainCurvature(cmn, cmx, camPos,
+                                                        curveRangeBlocks, terrainCurvature_);
                         if (!aabbInFrustum(frustum, cmn, cmx)) continue;
                     }
                     bucketFadesT = bucketFadesT || maybeFading(sa);

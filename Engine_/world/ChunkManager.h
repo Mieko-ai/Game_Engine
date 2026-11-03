@@ -85,6 +85,11 @@ public:
         fullVoxelRadiusChunks_ = std::max(0, fullRadius);
         farMorphBandChunks_ = std::max(1, bandChunks);
     }
+    // Retain the configured density lattice as the minimum source step for LOD
+    // surfaces and subsequent edit/LOD remeshes.
+    void setDensityLattice(int lattice) { densityLattice_ = std::clamp(lattice, 1, 8); }
+    // Camera-relative curvature for terrain shaders; 0 disables the effect.
+    void setTerrainCurvature(float v) { terrainCurvature_ = std::clamp(v, 0.f, 0.05f); }
 
     // Mip-LOD-Bias des Nahband-Textur-Samplers (Anti-Moiré). Vor dem ersten Draw
     // aus game.json setzen; chunkSampler() liest ihn bei der (lazy) Erzeugung.
@@ -92,11 +97,10 @@ public:
 
     // ── Textur → Flat-Farbe überblenden (Anti-Pop an der LOD-Bandgrenze) ───
     // Ab lodBands[2] wechselt ein Chunk vom texturierten in den flat-gefärbten
-    // Mesh-Bucket (buildGreedy → buildMerged, uRenderMode 0 → 1). Das war ein
-    // harter Schnitt MITTEN im ungenebelten Bild: Textur weg, Farbe springt,
-    // Umriss wird 2×2-grob — alles in einem Frame, als sichtbarer Ring um die
-    // Kamera. Der Shader mischt jetzt schon davor auf exakt die Palette-Farbe des
-    // Flat-Pfads, sodass an der Grenze selbst nichts mehr springt.
+    // Mesh-Bucket (uRenderMode 0 → 1). Der Shader mischt schon davor auf exakt
+    // die Palette-Farbe des Flat-Pfads, sodass an der Grenze selbst nichts mehr
+    // springt; TerrainWorlds mit Höhen-/Dichtequelle nutzen dort den adaptiven
+    // Heightfield-Mesher statt buildMerged.
     // pct = Startpunkt des Fensters als Anteil der Bandgrenze (0..1); >= 1
     // schaltet die Überblendung ab (altes Verhalten).
     static void setTextureFadePct(float pct);
@@ -311,6 +315,8 @@ private:
     std::array<int, 5> lodBands_{2, 5, 9, 15, 21};
     int fullVoxelRadiusChunks_ = 24;
     int farMorphBandChunks_ = 8;
+    int densityLattice_ = 4;
+    float terrainCurvature_ = 0.01f;
 
     // s. setFarChunkBand — static, weil farChunkRadius/farRegionInnerRadius
     // static sind (TerrainWorld ruft sie ohne Instanz).

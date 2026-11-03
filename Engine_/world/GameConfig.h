@@ -74,11 +74,11 @@ struct GameConfig {
     float fogHazeEndChunks   = -1.f;
     float fogHazeMax         = 0.f;
     // Cross-Fade-Fensterlänge (Sekunden) für diskrete LOD-Swaps im Nahband.
-    float lodFadeSeconds = 0.35f;
+    float lodFadeSeconds = 1.0f;
     // Einblend-Fensterlänge (Sekunden) für NEU erscheinende Chunks: sie blenden
     // per Alpha von 0 auf 1 ein, statt hart aufzupoppen. Gilt auch für den
     // LOD-Cross-Fade-Partner. 0 = aus (altes Sofort-Erscheinen).
-    float chunkAppearFadeSeconds = 0.5f;
+    float chunkAppearFadeSeconds = 0.8f;
     // Breite der Geomorph-Zone pro Fern-Stufe in Chunks (Fernband-CDLOD).
     int   farMorphBandChunks = 8;
     // Höchstes LOD, in dem Sub-Block-Formen (Block_Data::blockVolume, z.B. Half
@@ -92,6 +92,9 @@ struct GameConfig {
     // Ring beim Vorwärtsfliegen fertig ist, bevor er sichtbar wird (kein Pop-in
     // an der Sichtgrenze). 1.0 = zeichnen bis zur Ladegrenze (altes Verhalten).
     float renderDistanceDrawPct = 0.95f;
+    // Relative terrain curvature: 0.01 lowers the visible horizon by about 1%
+    // of the view radius; 0 disables the effect.
+    float terrainCurvature = 0.01f;
     // Breite des chunk-granularen Fernband-Rings in Chunks (hinter dem Nahband).
     // Jedes Tile darin kostet einen eigenen Sub-Draw; dahinter zeichnet EIN
     // Indirect-Call alle Region-Tiles. Kleiner = weniger Draw-Calls, aber die
@@ -167,6 +170,8 @@ inline GameConfig GameConfig::load(const std::string& path) {
     cfg.blockVolumeMaxLod  = numOr("blockVolumeMaxLod", cfg.blockVolumeMaxLod);
     cfg.renderDistanceDrawPct = std::clamp(
         fnumOr("renderDistanceDrawPct", cfg.renderDistanceDrawPct), 0.1f, 1.0f);
+    cfg.terrainCurvature = std::clamp(
+        fnumOr("terrainCurvature", cfg.terrainCurvature), 0.f, 0.05f);
     cfg.farChunkBandChunks = std::max(0, numOr("farChunkBandChunks",
                                                cfg.farChunkBandChunks));
     cfg.gpuUploadBudgetMs  = std::max(0.f, fnumOr("gpuUploadBudgetMs",

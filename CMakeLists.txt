@@ -213,8 +213,8 @@ add_library(GameEngine
         Engine_/resources/MeshLibary/GpuBufferUtils.h
         Engine_/world/Block_Data.cpp
         Engine_/world/Block_Data.h
-        Engine_/render/LoadingScreen.cpp
-        Engine_/render/LoadingScreen.h
+        Game/Worlds/testWorlds/LoadingScreen.cpp
+        Game/Worlds/testWorlds/LoadingScreen.h
         Engine_/core/FrameLimiter.h
 )
 
@@ -271,8 +271,8 @@ target_link_libraries(GameEngine
 # =========================================================
 add_executable(Game
         Game/Game.cpp
-        Game/Worlds/flecsSystemTest.cpp
-        Game/Worlds/flecsSystemTest.h
+        Game/Worlds/testWorlds/flecsSystemTest.cpp
+        Game/Worlds/testWorlds/flecsSystemTest.h
 
 
 )

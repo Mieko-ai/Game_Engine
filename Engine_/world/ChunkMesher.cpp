@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <tuple>
+#include <unordered_map>
 
 // Liefert die 8-bit paletteId: (renderLayer << 6) | textureID. packVertex
 // splittet sie in die texId-Bits (Low-6) und die Layer-Bits 1..0 (High-2) —
@@ -577,6 +578,10 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
     // axis 1 = Y:  slice coord = y,  u = x,  v = z
     // axis 2 = Z:  slice coord = z,  u = x,  v = y
 
+
+
+
+
     struct AxisDef {
         int sliceCount;
         // returns block at (slice, u, v) for this axis
@@ -663,6 +668,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                     int w = 1;
                     while (x+w < CS && mask[z*CS+x+w] && idMask[z*CS+x+w] == id) w++;
                     int h = 1;
+
                     bool ok = true;
                     while (ok && z+h < CS) {
                         for (int dx = 0; dx < w; dx++)
@@ -1302,22 +1308,29 @@ ChunkMeshData ChunkMesher::buildMerged(const std::vector<BlockId>& blocks,
 }
 
 ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
-                                    const TerrainColumnFn& col, const BlockLib& lib) {
-    // Fernband: eine flache Deckfläche pro Zelle auf ceil(maxH/N)*N (exakt die Höhe,
-    // die buildMerged aus gefüllten Voxel-Spalten ableiten würde) plus EIN Seiten-Quad
-    // je niedrigerem Zellnachbarn (Skirt). Randzellen (+1 Ring) werden über echte
-    // Weltkoordinaten gesampelt, dadurch fugenlos zu den Nachbar-Chunks.
+                                    const TerrainColumnFn& col, const BlockLib& lib,
+                                    const ColumnEditIndex* edits) {
+    // Terrain mesh from a height source. The adaptive path keeps the exact sampled
+    // surface heights and globally aligned neighbor samples; the legacy fallback
+    // below still emits flat max-height cells and skirts.
     ChunkMeshData out;
     out.lodLevel = lod;
 
     const int N = std::min(1 << (lod - 3), CS); // Zellgröße: lod4→2, 5→4, 6→8, 7→16
     if (kUseAdaptiveFarTriangles) {
-        const TerrainColumnSpansFn spans = [&col](int wx, int wz) {
+        const TerrainColumnSpansFn baseSpans = [&col](int wx, int wz) {
             return spansFromColumn(col(wx, wz));
         };
+        const TerrainColumnSpansFn spans = [&col, edits](int wx, int wz) {
+            ColumnSpans base = spansFromColumn(col(wx, wz));
+            if (!edits) return base;
+            const auto it = edits->find(columnKey(wx, wz));
+            return it == edits->end() ? base : applyColumnEdits(base, it->second);
+        };
         return buildFarSpans(chunkX * CS, chunkZ * CS, N, CS / N, lod,
-                             /*cellUnits=*/false, /*quantize=*/(N == CS), spans, lib, nullptr,
-                             (lod >= 4 && lod <= 6) ? &spans : nullptr);
+                             /*cellUnits=*/false, /*quantize=*/(N == CS), spans, lib, edits,
+                             (lod >= 4 && lod <= 6) ? &spans : nullptr,
+                             edits ? &baseSpans : nullptr);
     }
     const int C = CS / N;                       // Zellen pro Achse
     const int baseX = chunkX * CS;
@@ -1463,14 +1476,22 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
 }
 
 ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
-                                          const TerrainColumnFn& col, const BlockLib& lib) {
+                                          const TerrainColumnFn& col, const BlockLib& lib,
+                                          const ColumnEditIndex* edits) {
     if (kUseAdaptiveFarTriangles) {
         constexpr int RC = 8;
-        const TerrainColumnSpansFn spans = [&col](int wx, int wz) {
+        const TerrainColumnSpansFn baseSpans = [&col](int wx, int wz) {
             return spansFromColumn(col(wx, wz));
         };
+        const TerrainColumnSpansFn spans = [&col, edits](int wx, int wz) {
+            ColumnSpans base = spansFromColumn(col(wx, wz));
+            if (!edits) return base;
+            const auto it = edits->find(columnKey(wx, wz));
+            return it == edits->end() ? base : applyColumnEdits(base, it->second);
+        };
         return buildFarSpans(regionX * RC * CS, regionZ * RC * CS, CS, RC, 7,
-                             /*cellUnits=*/true, /*quantize=*/true, spans, lib, nullptr);
+                             /*cellUnits=*/true, /*quantize=*/true, spans, lib, edits,
+                             nullptr, edits ? &baseSpans : nullptr);
     }
 
     // Fern-Region (Phase 3): wie buildFar bei lod 7 (Zelle = 16 Blöcke), aber EIN Mesh
@@ -1622,9 +1643,43 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
                                          bool cellUnits, bool quantize,
                                          const TerrainColumnSpansFn& col, const BlockLib& lib,
                                          const ColumnEditIndex* edits,
-                                         const TerrainColumnSpansFn* morphParent) {
+                                         const TerrainColumnSpansFn* morphParent,
+                                         const TerrainColumnSpansFn* editBase) {
     ChunkMeshData out;
     out.lodLevel = lod;
+
+    // A world column participates in cell collection, filter kernels, morph
+    // targets and skirts. Reuse each sampled column within this mesh build.
+    std::unordered_map<int64_t, ColumnSpans> columnCache;
+    const TerrainColumnSpansFn cachedColumn = [&col, &columnCache](int wx, int wz) {
+        const int64_t k = columnKey(wx, wz);
+        auto it = columnCache.find(k);
+        if (it == columnCache.end())
+            it = columnCache.emplace(k, col(wx, wz)).first;
+        return it->second;
+    };
+    std::unordered_map<int64_t, ColumnSpans> parentColumnCache;
+    TerrainColumnSpansFn cachedParentColumn;
+    if (morphParent) {
+        cachedParentColumn = [&morphParent, &parentColumnCache](int wx, int wz) {
+            const int64_t k = columnKey(wx, wz);
+            auto it = parentColumnCache.find(k);
+            if (it == parentColumnCache.end())
+                it = parentColumnCache.emplace(k, (*morphParent)(wx, wz)).first;
+            return it->second;
+        };
+    }
+    std::unordered_map<int64_t, ColumnSpans> editBaseCache;
+    TerrainColumnSpansFn cachedEditBase;
+    if (editBase) {
+        cachedEditBase = [&editBase, &editBaseCache](int wx, int wz) {
+            const int64_t k = columnKey(wx, wz);
+            auto it = editBaseCache.find(k);
+            if (it == editBaseCache.end())
+                it = editBaseCache.emplace(k, (*editBase)(wx, wz)).first;
+            return it->second;
+        };
+    }
 
     const int G = C + 2;
     auto idx = [G](int gx, int gz) { return static_cast<size_t>(gz + 1) * G + (gx + 1); };
@@ -1663,7 +1718,7 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
             std::vector<ColumnSpan> raw;
             int sub[4] = {0, 0, 0, 0};
             auto sample = [&](int dx, int dz) {
-                const ColumnSpans cs = col(wx0 + dx, wz0 + dz);
+                const ColumnSpans cs = cachedColumn(wx0 + dx, wz0 + dz);
                 // Für skirtFloor zählt NUR die bodengebundene Höhe (Span mit y0==0).
                 // Nähme man das Maximum über alle Spans, höbe eine schwebende Insel
                 // die konservative Nachbar-Schätzung an → der Nachbar gälte als
@@ -1793,6 +1848,12 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
             BlockId top = 0;
             bool valid = false;
         };
+        struct GroundSampleCache {
+            std::unordered_map<int64_t, GroundPoint> raw;
+            std::unordered_map<int64_t, GroundPoint> filtered;
+        };
+        GroundSampleCache currentGroundCache;
+        GroundSampleCache parentGroundCache;
         constexpr int kSurfaceSpacing = 16;
         const int subdivisions = std::max(1, N / kSurfaceSpacing);
         const int surfaceStep = std::max(1, N / subdivisions);
@@ -1801,28 +1862,102 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
         auto nodeIdx = [nodeStride](int gx, int gz) {
             return static_cast<size_t>(gz) * nodeStride + gx;
         };
-        auto quantizedTop = [&](int y) {
+        auto quantizedTop = [&](int y, bool shouldQuantize) {
             y = std::clamp(y, 0, CH);
-            if (!quantize || y <= 0) return y;
+            if (!shouldQuantize || y <= 0) return y;
             return std::min(((y + FAR_Y_QUANT / 2) / FAR_Y_QUANT) * FAR_Y_QUANT, CH);
         };
-        auto sampleGround = [&](int wx, int wz) {
+        // Edits are special geometry: do not blur their height into nearby
+        // terrain samples. cellEdited includes placements and removals and is
+        // already indexed on the globally aligned LOD cell grid.
+        auto editedInFilterFootprint = [&](int wx, int wz, int radius) {
+            const int gx0 = floorDiv(wx - radius - baseX, N);
+            const int gx1 = floorDiv(wx + radius - baseX, N);
+            const int gz0 = floorDiv(wz - radius - baseZ, N);
+            const int gz1 = floorDiv(wz + radius - baseZ, N);
+            for (int gz = gz0; gz <= gz1; ++gz) {
+                if (gz < -1 || gz > C) continue;
+                for (int gx = gx0; gx <= gx1; ++gx) {
+                    if (gx < -1 || gx > C) continue;
+                    if (!cellEdited[idx(gx, gz)].empty()) return true;
+                }
+            }
+            return false;
+        };
+        auto rawGroundAt = [&](const TerrainColumnSpansFn& sampler,
+                               int wx, int wz, int sampleLod,
+                               GroundSampleCache& cache) {
+            const int64_t key = columnKey(wx, wz);
+            if (const auto found = cache.raw.find(key); found != cache.raw.end())
+                return found->second;
             GroundPoint point;
-            const ColumnSpans spans = col(wx, wz);
+            const ColumnSpans spans = sampler(wx, wz);
             for (int i = 0; i < spans.count; ++i) {
                 if (spans.s[i].y0 > 0) continue;
                 BlockId top = spans.s[i].top;
                 BlockId side = spans.s[i].side;
-                if (top != 0 && lib.blockCulledAt(top, lod)) top = 0;
-                if (side != 0 && lib.blockCulledAt(side, lod)) side = 0;
+                if (top != 0 && lib.blockCulledAt(top, sampleLod)) top = 0;
+                if (side != 0 && lib.blockCulledAt(side, sampleLod)) side = 0;
                 if (top == 0) top = side;
                 if (top == 0) continue;
-                point.y = quantizedTop(spans.s[i].y1);
+                point.y = std::clamp(spans.s[i].y1, 0, CH);
                 point.top = top;
                 point.valid = true;
                 break;
             }
+            cache.raw.emplace(key, point);
             return point;
+        };
+        auto filteredGroundAt = [&](const TerrainColumnSpansFn& sampler,
+                                    int wx, int wz, int sampleLod,
+                                    int sampleInterval, bool quantizeHeight,
+                                    GroundSampleCache& cache) {
+            const int64_t key = columnKey(wx, wz);
+            if (const auto found = cache.filtered.find(key);
+                found != cache.filtered.end())
+                return found->second;
+            GroundPoint center = rawGroundAt(sampler, wx, wz, sampleLod, cache);
+            if (!center.valid) {
+                cache.filtered.emplace(key, center);
+                return center;
+            }
+
+            // A separable 3x3 binomial low-pass attenuates wavelengths which
+            // would alias at this LOD's sample spacing. The kernel is centered
+            // on the world-space vertex, so adjacent chunks and parent targets
+            // evaluate the same surface at shared coordinates.
+            const int radius = std::max(1, sampleInterval / 2);
+            if (editedInFilterFootprint(wx, wz, radius)) {
+                center.y = quantizedTop(center.y, quantizeHeight);
+                cache.filtered.emplace(key, center);
+                return center;
+            }
+
+            constexpr int weights[3] = {1, 2, 1};
+            int weightedHeight = 0;
+            int totalWeight = 0;
+            for (int dz = -1; dz <= 1; ++dz) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const GroundPoint sample = (dx == 0 && dz == 0)
+                        ? center
+                        : rawGroundAt(sampler, wx + dx * radius, wz + dz * radius,
+                                      sampleLod, cache);
+                    if (!sample.valid) continue;
+                    const int weight = weights[dx + 1] * weights[dz + 1];
+                    weightedHeight += sample.y * weight;
+                    totalWeight += weight;
+                }
+            }
+
+            if (totalWeight > 0)
+                center.y = (weightedHeight + totalWeight / 2) / totalWeight;
+            center.y = quantizedTop(center.y, quantizeHeight);
+            cache.filtered.emplace(key, center);
+            return center;
+        };
+        auto sampleGround = [&](int wx, int wz) {
+            return filteredGroundAt(cachedColumn, wx, wz, lod, surfaceStep, quantize,
+                                    currentGroundCache);
         };
 
         // The child morphs toward the exact adaptive surface of its next coarser
@@ -1835,22 +1970,12 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
         };
         auto sampleParentGround = [&](int wx2, int wz2) {
             ParentPoint p{wx2, wz2, 0, 0, false};
-            const ColumnSpans spans = (*morphParent)(wx2 / 2, wz2 / 2);
-            for (int i = 0; i < spans.count; ++i) {
-                if (spans.s[i].y0 > 0) continue;
-                BlockId top = spans.s[i].top;
-                BlockId side = spans.s[i].side;
-                if (top != 0 && lib.blockCulledAt(top, parentLod)) top = 0;
-                if (side != 0 && lib.blockCulledAt(side, parentLod)) side = 0;
-                if (top == 0) top = side;
-                if (top == 0) continue;
-                const int h = std::clamp(spans.s[i].y1, 0, CH);
-                p.y = !parentQuantize || h <= 0
-                    ? h : std::min(((h + FAR_Y_QUANT / 2) / FAR_Y_QUANT) * FAR_Y_QUANT, CH);
-                p.top = top;
-                p.valid = true;
-                break;
-            }
+            const GroundPoint sample = filteredGroundAt(
+                cachedParentColumn, wx2 / 2, wz2 / 2, parentLod, parentStep,
+                parentQuantize, parentGroundCache);
+            p.y = sample.y;
+            p.top = sample.top;
+            p.valid = sample.valid;
             return p;
         };
         auto parentCellTop = [&](int wx2, int wz2) {
@@ -2274,7 +2399,7 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
             int sub[4] = {0, 0, 0, 0};
             for (int dz = 0; dz < parentStep; dz += sampleStep) {
                 for (int dx = 0; dx < parentStep; dx += sampleStep) {
-                    const ColumnSpans spans = (*morphParent)(cellX + dx, cellZ + dz);
+                    const ColumnSpans spans = cachedParentColumn(cellX + dx, cellZ + dz);
                     int groundHeight = 0;
                     for (int s = 0; s < spans.count; ++s)
                         if (spans.s[s].y0 <= 0)
@@ -2326,6 +2451,11 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
                 const bool chunkEdge = x2 == 0 || x2 == CS * 2 ||
                                        z2 == 0 || z2 == CS * 2;
                 if (face != FACE_ADAPTIVE_TOP && !chunkEdge) continue;
+                const int worldX2 = baseX * 2 + x2;
+                const int worldZ2 = baseZ * 2 + z2;
+                if (editedInFilterFootprint(worldX2 / 2, worldZ2 / 2,
+                                            std::max(1, parentStep / 2)))
+                    continue; // player edits keep their own shape through LOD morphing
                 bool targetParentSkirtFloor = false;
                 if (face != FACE_ADAPTIVE_TOP) {
                     const GroundPoint fine = sampleGround(baseX + x2 / 2, baseZ + z2 / 2);
@@ -2359,8 +2489,6 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
                     }
                 }
                 float targetY = 0.0f;
-                const int worldX2 = baseX * 2 + x2;
-                const int worldZ2 = baseZ * 2 + z2;
                 if (targetParentSkirtFloor) {
                     int floorX2 = worldX2;
                     int floorZ2 = worldZ2;
@@ -2464,7 +2592,7 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
         out.morphY2.resize(out.vertices.size(), kNoMorph);
         if (!triangulateGround) {
             auto parentEdgeHeight = [&](int wx2, int wz2) {
-                const ColumnSpans spans = (*morphParent)(wx2 / 2, wz2 / 2);
+                const ColumnSpans spans = cachedParentColumn(wx2 / 2, wz2 / 2);
                 for (int i = 0; i < spans.count; ++i) {
                     if (spans.s[i].y0 > 0) continue;
                     const int h = std::clamp(spans.s[i].y1, 0, CH);
@@ -2484,7 +2612,7 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
                 const bool edgeZ = z2 == 0 || z2 == CS * 2;
                 if (!edgeX && !edgeZ) continue;
 
-                const ColumnSpans fine = col(baseX + x2 / 2, baseZ + z2 / 2);
+                const ColumnSpans fine = cachedColumn(baseX + x2 / 2, baseZ + z2 / 2);
                 int fineY = 0;
                 for (int s = 0; s < fine.count; ++s) {
                     if (fine.s[s].y0 <= 0) { fineY = fine.s[s].y1; break; }
@@ -2501,6 +2629,73 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
             }
         }
     }
+
+    // Player edits are objects, not samples of the terrain surface. In chunk
+    // tiles the packed vertex format can retain their exact block silhouette;
+    // the much larger LOD-7 region mesh keeps its existing coarse span proxy.
+    if (edits && !cellUnits) {
+        std::unordered_map<int64_t, ColumnSpans> editColumnCache;
+        auto editedColumn = [&](int wx, int wz) -> const ColumnSpans& {
+            const int64_t k = columnKey(wx, wz);
+            auto it = editColumnCache.find(k);
+            if (it == editColumnCache.end())
+                it = editColumnCache.emplace(k, cachedColumn(wx, wz)).first;
+            return it->second;
+        };
+        auto solidAt = [&](int wx, int y, int wz) {
+            if (y < 0 || y >= CH) return false;
+            const ColumnSpans& spans = editedColumn(wx, wz);
+            for (int i = 0; i < spans.count; ++i)
+                if (y >= spans.s[i].y0 && y < spans.s[i].y1) return true;
+            return false;
+        };
+        auto baseSolidAt = [&](int wx, int y, int wz) {
+            if (y < 0 || y >= CH || !editBase) return false;
+            const ColumnSpans spans = cachedEditBase(wx, wz);
+            for (int i = 0; i < spans.count; ++i)
+                if (y >= spans.s[i].y0 && y < spans.s[i].y1) return true;
+            return false;
+        };
+
+        const int tileEndX = baseX + C * N;
+        const int tileEndZ = baseZ + C * N;
+        for (const auto& [column, columnEdits] : *edits) {
+            const int wx = static_cast<int>(column >> 32);
+            const int wz = static_cast<int>(static_cast<int32_t>(column & 0xFFFFFFFF));
+            if (wx < baseX || wx >= tileEndX || wz < baseZ || wz >= tileEndZ) continue;
+            const int x = wx - baseX;
+            const int z = wz - baseZ;
+            for (const auto& [y, block] : columnEdits) {
+                if (block == 0 || y < 0 || y >= CH ||
+                    baseSolidAt(wx, y, wz) || !solidAt(wx, y, wz)) continue;
+                const int px = x + 1;
+                const int pz = z + 1;
+                const int texTop = safeTexId(lib, block, FACE_PY);
+                const int texBottom = safeTexId(lib, block, FACE_NY);
+                if (!solidAt(wx, y + 1, wz))
+                    emitQuad(out, x,y+1,z, px,y+1,z, px,y+1,pz, x,y+1,pz,
+                             FACE_PY, texTop);
+                if (!solidAt(wx, y - 1, wz))
+                    emitQuad(out, x,y,pz, px,y,pz, px,y,z, x,y,z,
+                             FACE_NY, texBottom);
+                if (!solidAt(wx + 1, y, wz))
+                    emitQuad(out, px,y,z, px,y,pz, px,y+1,pz, px,y+1,z,
+                             FACE_PX, safeTexId(lib, block, FACE_PX));
+                if (!solidAt(wx - 1, y, wz))
+                    emitQuad(out, x,y,pz, x,y,z, x,y+1,z, x,y+1,pz,
+                             FACE_NX, safeTexId(lib, block, FACE_NX));
+                if (!solidAt(wx, y, wz + 1))
+                    emitQuad(out, px,y,pz, x,y,pz, x,y+1,pz, px,y+1,pz,
+                             FACE_PZ, safeTexId(lib, block, FACE_PZ));
+                if (!solidAt(wx, y, wz - 1))
+                    emitQuad(out, x,y,z, px,y,z, px,y+1,z, x,y+1,z,
+                             FACE_NZ, safeTexId(lib, block, FACE_NZ));
+            }
+        }
+        if (!out.morphY2.empty())
+            out.morphY2.resize(out.vertices.size(), kNoMorph);
+    }
+
     if (!out.vertices.empty()) {
         int mn = CH * 4, mx = 0;
         for (size_t i = 0; i < out.vertices.size(); ++i) {
@@ -2540,14 +2735,22 @@ TerrainColumnSpansFn makeSpanSampler(const TerrainDensityFn& fn, int step,
 
 ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
                                     const TerrainDensityFn& fn, const BlockLib& lib,
-                                    const ColumnEditIndex* edits) {
+                                    const ColumnEditIndex* edits, int sourceStep) {
     const int N = std::min(1 << (lod - 3), CS); // Zellgröße: lod4→2, 5→4, 6→8, 7→16
-    const TerrainColumnSpansFn col = makeSpanSampler(fn, N, edits);
-    const TerrainColumnSpansFn parent = makeSpanSampler(fn, std::min(CS, N * 2), edits);
+    // Near chunks still keep voxel data for collision and edits. Their visible
+    // LOD-4..6 surface uses this same adaptive heightfield path as the far band,
+    // while sourceStep is the collision lattice's lower bound. Coarser LODs
+    // raise the sampling step as needed.
+    const int sampleStep = std::max(N, sourceStep);
+    const TerrainColumnSpansFn col = makeSpanSampler(fn, sampleStep, edits);
+    const TerrainColumnSpansFn base = makeSpanSampler(fn, sampleStep, nullptr);
+    const TerrainColumnSpansFn parent = makeSpanSampler(
+        fn, std::max(std::min(CS, N * 2), sourceStep), edits);
     // Quantisierung nur bei lod-7-Zellweite — exakt die bisherige Bedingung (N == CS).
     return buildFarSpans(chunkX * CS, chunkZ * CS, N, CS / N, lod,
                          /*cellUnits=*/false, /*quantize=*/(N == CS), col, lib, edits,
-                         (lod >= 4 && lod <= 6) ? &parent : nullptr);
+                         (lod >= 4 && lod <= 6) ? &parent : nullptr,
+                         edits ? &base : nullptr);
 }
 
 ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
@@ -2555,8 +2758,10 @@ ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,
                                           const ColumnEditIndex* edits) {
     constexpr int RC = 8; // Zellen pro Achse = render::REGION_SIZE_CHUNKS
     const TerrainColumnSpansFn col = makeSpanSampler(fn, CS, edits); // lod-7-Semantik
+    const TerrainColumnSpansFn base = makeSpanSampler(fn, CS, nullptr);
     return buildFarSpans(regionX * RC * CS, regionZ * RC * CS, CS, RC, 7,
-                         /*cellUnits=*/true, /*quantize=*/true, col, lib, edits);
+                         /*cellUnits=*/true, /*quantize=*/true, col, lib, edits,
+                         nullptr, edits ? &base : nullptr);
 }
 
 ChunkMeshData ChunkMesher::buildSilhouette(const std::vector<BlockId>& blocks,

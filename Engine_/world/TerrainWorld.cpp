@@ -33,6 +33,8 @@ void TerrainWorld::setUpWorld() {
     renderDistanceChunks_  = config_.renderDistanceChunks;
     fullVoxelRadiusChunks_ = config_.fullVoxelRadiusChunks;
     chunkManager_.setLodBands(config_.lodBands);
+    chunkManager_.setDensityLattice(config_.densityLattice);
+    chunkManager_.setTerrainCurvature(config_.terrainCurvature);
 #ifdef GAME_DEV_LOD_COLORS
     development::chunkLodBands = config_.lodBands;
     development::chunkLodFullRadius = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);

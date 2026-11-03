@@ -8,7 +8,6 @@
 #include "world/TerrainWorld.h"
 #include <memory>
 #include <unordered_map>
-#include "../Player.h"
 
 
 class Player;
@@ -26,11 +25,6 @@ public:
     void reload() override;
 private:
     void loadChunks();
-
-    std::unique_ptr<Player> player;
-
-    glm::vec3 previousPlayerPosition = glm::vec3(0.0f);
-    std::vector<Entity> entities{};
 };
 
 

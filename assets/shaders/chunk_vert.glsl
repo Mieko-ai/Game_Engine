@@ -6,6 +6,7 @@ layout(location = 2) in uint inMorphY2; // Viertel-Blöcke; 0xFFFF = kein Ziel
 uniform mat4 uViewProj;
 uniform vec3 uChunkOrigin;
 uniform vec3 uCamPosRel;   // Kameraposition im rebase-relativen Raum (für Fog)
+uniform vec2 uTerrainCurveParams; // Sichtweite in Blöcken, relative Krümmungsstärke
 uniform int uDebugLod;
 // Ein-/Ausblenden per Alpha (0 = voll sichtbar, 1 = komplett weg). Pro Draw —
 // der Legacy-Pfad zeichnet ohnehin einen Chunk pro Call.
@@ -56,6 +57,9 @@ void main() {
         }
         wp.y = mix(y, float(inMorphY2) * 0.25, morph);
     }
+    vec2 fromCamera = wp.xz - uCamPosRel.xz;
+    wp.y -= uTerrainCurveParams.y * dot(fromCamera, fromCamera) /
+            max(uTerrainCurveParams.x, 1.0);
     gl_Position = uViewProj * vec4(wp, 1.0);
     vRelPos = wp - uCamPosRel;
     vNormal = face == 6 ? kFaceNormal[2] : kFaceNormal[min(face, 5)]; // 6 = adaptive +Y-Facette

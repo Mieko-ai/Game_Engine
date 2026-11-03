@@ -10,7 +10,7 @@
 #endif
 #include "resources/Audio/Audio.h"
 #include "Resources/video/Videoplayer.h"
-#include "Worlds/flecsSystemTest.h"
+#include "Worlds/testWorlds/flecsSystemTest.h"
 
 
 int main(int argc, char *argv[]) {

@@ -5,6 +5,7 @@ layout(location = 1) in vec3 inRegionOrigin; // pro MDI-Command via baseInstance
 
 uniform mat4 uViewProj;
 uniform vec3 uCamPosRel;       // Kameraposition im rebase-relativen Raum (für Fog)
+uniform vec2 uTerrainCurveParams; // Sichtweite in Blöcken, relative Krümmungsstärke
 uniform float uCoordScaleXZ;   // 8.0 — packed x/z steps represent 4 world blocks
 
 flat out int vTexId;
@@ -38,6 +39,9 @@ void main() {
     vLod = 7;
 
     vec3 wp = inRegionOrigin + vec3(x, y, z);
+    vec2 fromCamera = wp.xz - uCamPosRel.xz;
+    wp.y -= uTerrainCurveParams.y * dot(fromCamera, fromCamera) /
+            max(uTerrainCurveParams.x, 1.0);
     gl_Position = uViewProj * vec4(wp, 1.0);
     vRelPos = wp - uCamPosRel;
     vNormal = face == 6 ? kFaceNormal[2] : kFaceNormal[min(face, 5)];

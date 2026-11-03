@@ -142,6 +142,16 @@ private:
                 ColumnEditIndex editIndex;
                 for (const AreaEdit& e : cr.areaEdits)
                     editIndex[columnKey(e.wx, e.wz)].emplace_back(static_cast<int>(e.y), e.block);
+                for (const BlockEdit& e : cr.edits) {
+                    if (e.localIdx >= CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT) continue;
+                    const int y = e.localIdx / (CHUNK_SIZE * CHUNK_SIZE);
+                    const int rem = e.localIdx % (CHUNK_SIZE * CHUNK_SIZE);
+                    const int lz = rem / CHUNK_SIZE;
+                    const int lx = rem % CHUNK_SIZE;
+                    editIndex[columnKey(cr.chunkX * CHUNK_SIZE + lx,
+                                        cr.chunkZ * CHUNK_SIZE + lz)]
+                        .emplace_back(y, e.block);
+                }
                 const ColumnEditIndex* editIdxPtr = editIndex.empty() ? nullptr : &editIndex;
                 if (cr.generate && density) {
                     // Worker-Generierung (Density-Pyramide): Blöcke HIER füllen
@@ -154,8 +164,16 @@ private:
                     // Spieler-Edits über das prozedurale Terrain legen (autoritativ),
                     // BEVOR gemesht wird — sonst zeigte der Chunk kurz die Rohwelt.
                     EditStore::apply(genBlocks, genBlockData, cr.edits);
-                    meshData = ChunkMesher::build(genBlocks, lib, cr.lodLevel, cr.neighbors,
-                                                  &genBlockData);
+                    if (cr.lodLevel >= 4) {
+                        // Keep voxel blocks for collision, but render their distant
+                        // surface from the shared adaptive terrain representation.
+                        meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
+                                                         *densityFn_, lib, editIdxPtr,
+                                                         cr.genLattice);
+                    } else {
+                        meshData = ChunkMesher::build(genBlocks, lib, cr.lodLevel, cr.neighbors,
+                                                      &genBlockData);
+                    }
                 } else if (cr.regionTile && density) {
                     // Fern-Region (Phase 3): ein Mesh für die ganze 8×8-Region;
                     // chunkX/chunkZ sind der Region-Eck-Chunk → >>3 ergibt die Region.
@@ -163,15 +181,25 @@ private:
                                                            *densityFn_, lib, editIdxPtr);
                 } else if (cr.regionTile && column) {
                     meshData = ChunkMesher::buildFarRegion(cr.chunkX >> 3, cr.chunkZ >> 3,
-                                                           *columnFn_, lib);
+                                                           *columnFn_, lib, editIdxPtr);
                 } else if (cr.farTile && density) {
                     // Fernband: aus der Terrain-Quelle meshen (kein blocks-Snapshot);
                     // Dichte-Sampler gewinnt vor Spalten-Sampler (Migrations-Übergang).
                     meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
                                                      *densityFn_, lib, editIdxPtr);
+                } else if (!cr.regionTile && density && cr.lodLevel >= 4) {
+                    // LOD rebuild of a resident chunk: use the same continuous
+                    // density surface as its far-tile successor. The generated
+                    // voxel snapshot remains authoritative for collision only.
+                    meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
+                                                     *densityFn_, lib, editIdxPtr,
+                                                     cr.genLattice);
                 } else if (cr.farTile && column) {
                     meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
-                                                     *columnFn_, lib);
+                                                     *columnFn_, lib, editIdxPtr);
+                } else if (!cr.regionTile && column && cr.lodLevel >= 4) {
+                    meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
+                                                     *columnFn_, lib, editIdxPtr);
                 } else {
                     // Nahband aus Snapshot (Re-Mesh/Edit) — bzw. leeres Mesh, wenn
                     // ein generate-/Fern-Request ohne Sampler ankommt.

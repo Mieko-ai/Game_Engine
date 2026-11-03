@@ -75,7 +75,18 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
         if (msBudget > 0.0 && done > 0 &&
             (glfwGetTime() - tUploadStart) * 1000.0 >= msBudget) break;
         auto& req = pendingChunkUploads_[done];
-        if (req.vertices.empty()) continue;
+        if (req.vertices.empty()) {
+            // An empty LOD result is still a real replacement: release any
+            // previous opaque GPU mesh instead of keeping stale geometry on
+            // screen. The legacy library has no separate transparent pass.
+            const int64_t k = chunkKey(req.chunkX, req.chunkZ);
+            auto it = chunkMeshes_.find(k);
+            if (it != chunkMeshes_.end()) {
+                if (it->second.valid) deleteGpuBuffers(it->second);
+                chunkMeshes_.erase(it);
+            }
+            continue;
+        }
         bytesUploaded += (req.vertices.size() + req.indices.size()) * sizeof(uint32_t) +
                          req.morphY2.size() * sizeof(uint16_t);
 

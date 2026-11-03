@@ -7,11 +7,11 @@
 #include "loading/CreateEntity.h"
 #include <iostream>
 #include <resources/EcsComponents.h>
-#include "../../Engine_/resources/MeshLibary/MeshLibrary.h"
+#include "../../../Engine_/resources/MeshLibary/MeshLibrary.h"
 
 #include "TestTerrain.h"
 #include "loading/CreateEntity.h"
-#include "../../Engine_/render/LoadingScreen.h"
+#include "LoadingScreen.h"
 #include "render/GpuUploader.h"
 
 // Paritätstest (Migrations-Schritt 7, temporär): erzwingt fillChunkFromDensity
@@ -20,7 +20,7 @@
 // GRÜN GELAUFEN (User-Abnahme) — aus; Hook fliegt im Cleanup ganz raus.
 static constexpr bool kDensityParityCheck = true;
 
-flecsSystemTest::flecsSystemTest(Window &window) : TerrainWorld(window), player(nullptr) {
+flecsSystemTest::flecsSystemTest(Window &window) : TerrainWorld(window){
 }
 
 flecsSystemTest::~flecsSystemTest() = default;
@@ -71,9 +71,9 @@ void flecsSystemTest::setUpWorld() {
     //   waitForLoadedChunks(config_.preloadRadiusChunks);
 
     //--------------loading screen ---------------------
-    std::atomic_bool isLoading{false};
+    std::atomic_bool isLoading{true};
 
-    const SoundID ready_sound = Audio::load_sound("assets/audio/test.mp3");
+    const auto ready_sound = Audio::load_sound("assets/audio/test.mp3");
 
     LoadingScreen screen("assets/textures/img.png",
                          "assets/textures/img_2.png",
@@ -158,6 +158,9 @@ void flecsSystemTest::setUpWorld() {
     );
 }
 
+
+
+
 void flecsSystemTest::loadChunks() {
     // Nur diese drei Blöcke existieren (assets/MiekoEngine/blocks). Weitere
     // anzulegen bringt ohne neue Texturen nichts: die "color" im Block-JSON färbt
@@ -166,6 +169,7 @@ void flecsSystemTest::loadChunks() {
     const int grassId = blockLib_.getBlock("grass");
     const int dirtId = blockLib_.getBlock("dirt");
     const int stoneId = blockLib_.getBlock("stone");
+
 
     // Generierung selbst in TestTerrain.h (engine-frei, dadurch standalone prüfbar);
     // hier nur das Mapping abstraktes Material -> BlockId dieser Welt.
