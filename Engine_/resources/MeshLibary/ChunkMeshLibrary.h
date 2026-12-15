@@ -34,11 +34,21 @@ struct ChunkMeshUploadRequest {
     // anderer Look ⇒ überblenden) vom bloßen Re-Mesh desselben Chunks nach einem
     // Block-Edit (identische Quelle ⇒ sofort zeigen, nichts überblenden).
     bool farTile = false;
+    // Optionale morph target heights (half-block units), parallel zu vertices.
+    // 0xFFFF marks vertices that keep their original height.
+    std::vector<uint16_t> morphY2;
+    std::vector<uint16_t> morphY2T;
+    // Optionaler Vertex-Stream: Kantenmaske fuers Rand-Overlay (ChunkEdgeMask),
+    // parallel zu vertices/verticesT. Leer = keine Raender.
+    std::vector<uint8_t> edgeMask;
+    std::vector<uint8_t> edgeMaskT;
 };
 
 struct ChunkGpuMesh {
     unsigned vao         = 0;
     unsigned vbo         = 0;
+    unsigned morphVbo    = 0;
+    unsigned edgeVbo     = 0;   // Kantenmaske fuers Rand-Overlay (Attribut 3)
     unsigned ebo         = 0;
     int      indexCount  = 0;
     int      vertexCount = 0;   // for GL_POINTS draw (point-cloud LOD)
@@ -70,18 +80,11 @@ public:
     static void releaseChunkMesh(int cx, int cz);
     static const std::unordered_map<int64_t, ChunkGpuMesh> &getChunkMeshMap();
 
-    // Update-Thread-lesbar: fertige Meshes, die noch nicht auf der GPU sind
-    // (Queue + Budget-Überhang). Pendant zu RegionMeshStore::pendingUploadCount()
-    // und wie dieses APPROXIMATIV: ++ beim Enqueue, exakter Abgleich am Ende von
-    // handleChunkMeshUploads. Gate für ChunkManager::loadStatus im Legacy-Pfad.
-    static size_t pendingUploadCount() { return pendingCount_.load(std::memory_order_relaxed); }
-
 private:
     static ThreadSafeQueue<ChunkMeshUploadRequest> chunkUploadQueue_;
     static std::unordered_map<int64_t, ChunkGpuMesh> chunkMeshes_;
     // Über das Frame-Budget hinaus wartende Uploads (render thread only).
     static std::vector<ChunkMeshUploadRequest> pendingChunkUploads_;
-    static std::atomic<size_t>                 pendingCount_; // s. pendingUploadCount()
     static std::atomic<size_t> pendingUploadCount_;
 
     static void deleteGpuBuffers(ChunkGpuMesh &mesh);

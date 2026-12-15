@@ -13,19 +13,19 @@
 ThreadSafeQueue<ChunkMeshUploadRequest>   ChunkMeshLibrary::chunkUploadQueue_;
 std::unordered_map<int64_t, ChunkGpuMesh> ChunkMeshLibrary::chunkMeshes_;
 std::vector<ChunkMeshUploadRequest>       ChunkMeshLibrary::pendingChunkUploads_;
-std::atomic<size_t>                      ChunkMeshLibrary::pendingCount_{0};
 std::atomic<size_t>                        ChunkMeshLibrary::pendingUploadCount_{0};
 
 void ChunkMeshLibrary::deleteGpuBuffers(ChunkGpuMesh &mesh) {
     glDeleteVertexArrays(1, &mesh.vao);
     glDeleteBuffers(1, &mesh.vbo);
+    if (mesh.morphVbo) glDeleteBuffers(1, &mesh.morphVbo);
+    if (mesh.edgeVbo)  glDeleteBuffers(1, &mesh.edgeVbo);
     glDeleteBuffers(1, &mesh.ebo);
 }
 
 void ChunkMeshLibrary::enqueueChunkMeshUpload(ChunkMeshUploadRequest req) {
     pendingUploadCount_.fetch_add(1, std::memory_order_release);
     chunkUploadQueue_.push(std::move(req));
-    pendingCount_.fetch_add(1, std::memory_order_relaxed);
 }
 
 void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int camCZ) {
@@ -49,10 +49,7 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
             if (!replaced) pendingChunkUploads_.push_back(std::move(req));
         }
     }
-    if (pendingChunkUploads_.empty()) {
-        pendingCount_.store(0, std::memory_order_relaxed);
-        return;
-    }
+    if (pendingChunkUploads_.empty()) return;
 
     // Nah vor fern: bei knappem Budget zuerst die Chunks um die Kamera
     // (priorisiert damit automatisch auch Edits in Spielernähe).
@@ -79,8 +76,21 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
         if (msBudget > 0.0 && done > 0 &&
             (glfwGetTime() - tUploadStart) * 1000.0 >= msBudget) break;
         auto& req = pendingChunkUploads_[done];
-        if (req.vertices.empty()) continue;
-        bytesUploaded += (req.vertices.size() + req.indices.size()) * sizeof(uint32_t);
+        if (req.vertices.empty()) {
+            // An empty LOD result is still a real replacement: release any
+            // previous opaque GPU mesh instead of keeping stale geometry on
+            // screen. The legacy library has no separate transparent pass.
+            const int64_t k = chunkKey(req.chunkX, req.chunkZ);
+            auto it = chunkMeshes_.find(k);
+            if (it != chunkMeshes_.end()) {
+                if (it->second.valid) deleteGpuBuffers(it->second);
+                chunkMeshes_.erase(it);
+            }
+            continue;
+        }
+        bytesUploaded += (req.vertices.size() + req.indices.size()) * sizeof(uint32_t) +
+                         req.morphY2.size() * sizeof(uint16_t) +
+                         req.edgeMask.size();
 
         int64_t k = chunkKey(req.chunkX, req.chunkZ);
 
@@ -112,6 +122,43 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
         glEnableVertexAttribArray(0);
         glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, sizeof(uint32_t), nullptr);
 
+        if (req.morphY2.size() == req.vertices.size() && !req.morphY2.empty()) {
+            mesh.morphVbo = GpuBufferUtils::createVBO(req.morphY2.data(),
+                                req.morphY2.size() * sizeof(uint16_t), false);
+            glBindBuffer(GL_ARRAY_BUFFER, mesh.morphVbo);
+            glEnableVertexAttribArray(2);
+            glVertexAttribIPointer(2, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
+        } else if (req.lodLevel >= 3 && req.lodLevel <= 6) {
+            // These LODs evaluate the morph attribute in the shader even when
+            // this mesh has no safe target for a vertex (for example a mixed
+            // cave/island cell at LOD 3/4/5 or the near LOD-6 representation).
+            // A disabled integer attribute reads as zero, which would morph
+            // those vertices toward y=0 instead of preserving their source pose.
+            static std::vector<uint16_t> noMorphTargets;
+            noMorphTargets.assign(req.vertices.size(), 0xFFFFu);
+            mesh.morphVbo = GpuBufferUtils::createVBO(noMorphTargets.data(),
+                                noMorphTargets.size() * sizeof(uint16_t), false);
+            glBindBuffer(GL_ARRAY_BUFFER, mesh.morphVbo);
+            glEnableVertexAttribArray(2);
+            glVertexAttribIPointer(2, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
+        } else {
+            glDisableVertexAttribArray(2);
+        }
+
+        // Kantenmaske fuers Rand-Overlay (Attribut 3). Anders als beim Morph-
+        // Attribut ist 0 hier der korrekte Ruhewert ("keine Kante"), ein
+        // abgeschaltetes Integer-Attribut liest sich also richtig - der
+        // Null-Fallback-Zweig von oben entfaellt.
+        if (req.edgeMask.size() == req.vertices.size() && !req.edgeMask.empty()) {
+            mesh.edgeVbo = GpuBufferUtils::createVBO(req.edgeMask.data(),
+                                req.edgeMask.size(), false);
+            glBindBuffer(GL_ARRAY_BUFFER, mesh.edgeVbo);
+            glEnableVertexAttribArray(3);
+            glVertexAttribIPointer(3, 1, GL_UNSIGNED_BYTE, sizeof(uint8_t), nullptr);
+        } else {
+            glDisableVertexAttribArray(3);
+        }
+
         // EBO: uint32 indices (large chunk meshes can exceed 65535 verts).
         // Point-cloud LOD has no indices → drawn via glDrawArrays(GL_POINTS).
         if (!req.indices.empty())
@@ -126,7 +173,6 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
     // Hochgeladene Einträge entfernen; der Rest wartet aufs nächste Frame.
     pendingChunkUploads_.erase(pendingChunkUploads_.begin(),
                                pendingChunkUploads_.begin() + static_cast<std::ptrdiff_t>(done));
-    pendingCount_.store(pendingChunkUploads_.size(), std::memory_order_relaxed);
     if (done > 0)
         pendingUploadCount_.fetch_sub(done, std::memory_order_acq_rel);
 }

@@ -71,14 +71,48 @@ void ComponentBindings::registerAll(flecs::world& world) {
 
     // Importierter glTF-Charakter: CPU-Import im Lade-Worker, GPU-Upload im
     // Renderthread. Die Animationseinstellungen selbst bleiben am ECS-Objekt.
-    ComponentRegistry::add<ecs::ModelComponent, ecs::SkeletalAnimationComponent>(world, "model",
+    ComponentRegistry::add<ecs::ModelComponent, ecs::SkeletalAnimationComponent,
+                           ecs::SkeletalClipLibrary>(world, "model",
         [](const BindingContext& ctx, EntityResources& out) {
             const ModelHandle model = ModelParser(ctx.reader).parse();
-            const ecs::SkeletalAnimationComponent animation =
-                SkeletalAnimationParser(ctx.reader).parse();
-            out.components.push_back([model, animation](flecs::entity e) {
-                e.set<ecs::ModelComponent>({model});
-                e.set<ecs::SkeletalAnimationComponent>(animation);
+            const SkeletalAnimationParser animParser(ctx.reader);
+            const ecs::SkeletalAnimationComponent animation = animParser.parse();
+            // Die ganze Zustandstabelle des Animationsblatts. Ohne sie kaeme
+            // das Zustandssystem nicht an die Clipnamen und muesste sie
+            // wieder hartkodieren.
+            ecs::SkeletalClipLibrary clips = animParser.parseLibrary(ctx.map);
+            out.components.push_back(
+                [model, animation, clips = std::move(clips)](flecs::entity e) {
+                    e.set<ecs::ModelComponent>({model});
+                    e.set<ecs::SkeletalAnimationComponent>(animation);
+                    if (!clips.clips.empty())
+                        e.set<ecs::SkeletalClipLibrary>(clips);
+                    // Pose-Component gleich mitanlegen. Sie zur Laufzeit per
+                    // set() anzulegen wuerde die Entity in eine andere
+                    // flecs-Tabelle schieben und die Component-Referenzen der
+                    // laufenden System-Iteration entwerten.
+                    e.set<ecs::SkeletalPose>({});
+                });
+        });
+
+    // Fuss-IK (Beine an das Gelaende anpassen).
+    ComponentRegistry::add<ecs::FootIk>(world, "foot_ik",
+        [](const BindingContext& ctx, EntityResources& out) {
+            auto ik = FootIkParser(ctx.reader).parse();
+            if (!ik) return;
+            out.components.push_back([ik = *ik](flecs::entity e) {
+                e.set<ecs::FootIk>(ik);
+            });
+        });
+
+    // Layer und Gelenkmasken des Animationsblatts (getrennte Koerperteile).
+    ComponentRegistry::add<ecs::AnimationLayers>(world, "animation_layers",
+        [](const BindingContext& ctx, EntityResources& out) {
+            ecs::AnimationLayers layers =
+                AnimationLayersParser(ctx.reader).parse(ctx.map);
+            if (layers.layers.empty() && layers.masks.empty()) return;
+            out.components.push_back([layers = std::move(layers)](flecs::entity e) {
+                e.set<ecs::AnimationLayers>(layers);
             });
         });
 

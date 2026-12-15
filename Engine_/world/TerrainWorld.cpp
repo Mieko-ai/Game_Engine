@@ -10,12 +10,16 @@
 #include "render/DrawStats.h"
 #include "render/RegionMeshStore.h"
 #include "render/ReverseZ.h"
+#ifdef GAME_DEV_LOD_COLORS
+#include "core/DevelopmentTools.h"
+#endif
 #include "../loading/Loaderloop.h"
 
 #include <cmath>
 #include <fstream>
 #include <iostream>
 #include <sstream>
+
 
 
 void TerrainWorld::setUpWorld() {
@@ -27,9 +31,21 @@ void TerrainWorld::setUpWorld() {
     // Spiel-Konfiguration ZUERST — Far-Plane, Fog, Streaming und Layer-Distanzen
     // leiten sich daraus ab. Datei fehlt/kaputt ⇒ Defaults, Spiel läuft weiter.
     config_ = game::GameConfig::load("assets/MiekoEngine/config/game.json");
+    // setUpWorld laeuft noch auf dem Main-Thread mit aktuellem GL-Kontext,
+    // bevor GameLoop den Update-Thread startet — hier ist swapInterval erlaubt.
+    window.setVSync(config_.vsync);
     renderDistanceChunks_  = config_.renderDistanceChunks;
     fullVoxelRadiusChunks_ = config_.fullVoxelRadiusChunks;
     chunkManager_.setLodBands(config_.lodBands);
+    chunkManager_.setDensityLattice(config_.densityLattice);
+    chunkManager_.setTerrainCurvature(config_.terrainCurvature);
+#ifdef GAME_DEV_LOD_COLORS
+    development::chunkLodBands = config_.lodBands;
+    development::chunkLodFullRadius = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
+    development::chunkLodRenderDistance = renderDistanceChunks_;
+    development::chunkLodFarChunkBand = std::max(0, config_.farChunkBandChunks);
+    development::chunkLodRegionFarEnabled = kUseFarRegionTiles && kUseRegionRendering;
+#endif
     // Durchsatz-Regler (L5) aus game.json — ohne Rebuild justierbar.
     streamBudgetPerTick_  = config_.streamBudgetPerTick;
     gpuUploadBudgetBytes_ = static_cast<size_t>(config_.gpuUploadBudgetMB) * 1024 * 1024;
@@ -73,6 +89,7 @@ void TerrainWorld::setUpWorld() {
     // (Welten rufen erst die Basis, dann loadChunks o. Ä.).
     Loaderloop::setColumnSampler(&heightGen_);
     Loaderloop::setDensitySampler(&densityFn_);
+    Loaderloop::setBlockVolumeSampler(&blockVolumeFn_);
     render::RegionMeshStore::setEnabled(kUseRegionRendering);
     // VOR dem ersten Pool-Upload setzen (bestimmt das Pool-VAO-Layout).
     render::RegionMeshStore::setFarPoolMDI(kUseFarPoolMDI);
@@ -86,7 +103,10 @@ void TerrainWorld::setUpWorld() {
     ChunkMesher::setVolumeMaxLod(config_.blockVolumeMaxLod);
     ChunkManager::setDrawDistanceFactor(config_.renderDistanceDrawPct);
     ChunkManager::setTextureFadePct(config_.textureFadePct);
+    // Startwert des Rand-Overlays; das Debug-Menü schaltet denselben Schalter.
+    development::blockOverlayEnabled = config_.blockOverlayBorder;
     ChunkManager::setFarChunkBand(config_.farChunkBandChunks);
+    chunkManager_.setFarMorphBand(fullVoxelRadiusChunks_, config_.farMorphBandChunks);
     render::RegionMeshStore::setUploadMsBudget(config_.gpuUploadBudgetMs);
 }
 
@@ -97,7 +117,10 @@ void TerrainWorld::reload() {
 }
 
 void TerrainWorld::consumeChunkResults(std::vector<LoadResult>& results) {
-    chunkManager_.commitChunkResults(results);
+    const int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
+    const int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
+    const int fullRadius = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
+    chunkManager_.commitChunkResults(results, camCX, camCZ, fullRadius);
 }
 
 bool TerrainWorld::areStreamedChunksReady() const {
@@ -219,10 +242,11 @@ void TerrainWorld::fillChunkFromColumns(Chunk& chunk, const TerrainColumnFn& col
     }
 }
 
-void TerrainWorld::setTerrain(TerrainDensityFn fn) {
+void TerrainWorld::setTerrain(TerrainDensityFn fn, TerrainBlockVolumeFn blockVolumeFn) {
     densityFn_ = std::move(fn);
+    blockVolumeFn_ = std::move(blockVolumeFn);
     chunkGen_  = [this](Chunk& chunk) {
-        fillChunkFromDensity(chunk, densityFn_, config_.densityLattice);
+        fillChunkFromDensity(chunk, densityFn_, config_.densityLattice, blockVolumeFn_);
     };
 }
 
@@ -230,16 +254,23 @@ void TerrainWorld::setTerrain(TerrainDensityFn fn) {
 // Chunk-frei, damit die Loader-Worker die Generierung direkt ausführen können
 // (requestChunkGenerate). Dieser Wrapper läuft nur noch im Legacy-/Paritäts-
 // Pfad auf dem Update-Thread; die Umschaufel-Kosten sind dort egal.
-void TerrainWorld::fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn, int lattice) {
+void TerrainWorld::fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn, int lattice,
+                                        const TerrainBlockVolumeFn& blockVolumeFn) {
     std::vector<BlockId> blocks(
         static_cast<size_t>(CHUNK_SIZE) * CHUNK_SIZE * CHUNK_HEIGHT, 0);
     densityFillBlocks(blocks, chunk.getChunkX(), chunk.getChunkZ(), fn, lattice);
+    std::vector<Block_Data> blockData;
+    applyDensityBlockVolumes(blocks, blockData, chunk.getChunkX(), chunk.getChunkZ(), blockVolumeFn);
     for (int y = 0; y < CHUNK_HEIGHT; ++y)
         for (int z = 0; z < CHUNK_SIZE; ++z)
             for (int x = 0; x < CHUNK_SIZE; ++x) {
-                const BlockId b = blocks[static_cast<size_t>(y) * CHUNK_SIZE * CHUNK_SIZE
-                                         + static_cast<size_t>(z) * CHUNK_SIZE + x];
-                if (b) chunk.setBlock(x, y, z, b);
+                const size_t i = static_cast<size_t>(y) * CHUNK_SIZE * CHUNK_SIZE
+                               + static_cast<size_t>(z) * CHUNK_SIZE + x;
+                const BlockId b = blocks[i];
+                if (b) {
+                    chunk.setBlock(x, y, z, b);
+                    if (!blockData.empty()) chunk.setBlockVolume(x, y, z, blockData[i].blockVolume);
+                }
             }
 }
 
@@ -257,8 +288,8 @@ void TerrainWorld::handleBlockEditInput() {
         }
     }
 
-    const bool breakButtonPressed = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
-    const bool placeButtonPressed = inputManager.isMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT);
+    const bool breakButtonPressed = inputManager.isPressed(InputAction::Attack);
+    const bool placeButtonPressed = inputManager.isPressed(InputAction::Interact);
     if (!breakButtonPressed && !placeButtonPressed) return;
 
     int hitBlockX, hitBlockY, hitBlockZ;
@@ -287,9 +318,22 @@ void TerrainWorld::handleBlockEditInput() {
 }
 
 void TerrainWorld::updateTerrain(float deltaTime) {
-    // Bauen/Abbauen zuerst: markiert Chunks dirty, die checkDirtyChunks weiter
-    // unten im selben Tick einreiht.
+    // Bauen/Abbauen zuerst: die Debug-Ansicht soll Änderungen desselben Ticks
+    // bereits mit anzeigen.
     handleBlockEditInput();
+
+#ifdef GAME_DEV_TOOLS
+    auto& terrainDebugBoxes = terrainColliderDebugSnapshot_.getWriteBuffer();
+    if (colliderDebugSettings::showTerrain.load(std::memory_order_relaxed)) {
+        chunkManager_.collectColliderDebugBoxes(
+            camera.Position,
+            colliderDebugSettings::terrainRadius.load(std::memory_order_relaxed),
+            terrainDebugBoxes);
+    } else {
+        terrainDebugBoxes.clear();
+    }
+    terrainColliderDebugSnapshot_.publish();
+#endif
 
     // Kamerafolgendes Streaming (Update-Thread), zweistufig (Phase 2):
     //  - Nahband [0, fullR]: volle Voxel-Chunks (Edits/greedy), wie bisher.
@@ -298,11 +342,8 @@ void TerrainWorld::updateTerrain(float deltaTime) {
     int camCX = static_cast<int>(std::floor(camera.Position.x / CHUNK_SIZE));
     int camCZ = static_cast<int>(std::floor(camera.Position.z / CHUNK_SIZE));
     const int fullR = std::min(fullVoxelRadiusChunks_, renderDistanceChunks_);
-
-    // Tick-Slicing: die drei O(N)-Vollscans über chunks_ (LOD-Wechsel, Dirty,
-    // Unload) laufen je nur jeden 3. Tick, der O(r²)-Streaming-Ringscan jeden 2.
-    // Bei 120 Hz kostet das max. ~17 ms Zusatzlatenz (unmerklich), spart bei
-    // großen Radien aber Millionen Hash-Probes pro Sekunde auf dem Update-Thread.
+    // Tick-Slicing: LOD-Wechsel, Dirty-Rebuilds und Entladen laufen getrennt,
+    // der Ringscan ist ebenfalls getaktet.
     ++updateTick_;
     if (updateTick_ % 3 == 0) chunkManager_.updateChunkLods(camCX, camCZ);
     // Budget 128: rebuildAll/Nachbar-Dirty darf den Loader nicht in EINEM Tick

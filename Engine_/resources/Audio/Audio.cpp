@@ -2,7 +2,7 @@
 // audio.cpp  –  Implementierung des Audio-Systems
 //
 
-#include <resources/Audio/audio.h>
+#include <resources/Audio/Audio.h>
 
 #include <algorithm>   // std::remove
 #include <cassert>
@@ -27,17 +27,17 @@ static inline ma_bool32 ma_sound_is_ready(ma_sound* pSound)
 // ─────────────────────────────────────────────────────────────
 //  Statische Member
 // ─────────────────────────────────────────────────────────────
-bool                            audio::m_initialized = false;
-ma_engine                       audio::m_engine;
-std::mutex                      audio::m_mutex;
-std::deque<audio::SoundData>    audio::m_sounds;
-std::deque<audio::SoundSetData> audio::m_soundSets;
+bool                            Audio::m_initialized = false;
+ma_engine                       Audio::m_engine;
+std::mutex                      Audio::m_mutex;
+std::deque<Audio::SoundData>    Audio::m_sounds;
+std::deque<Audio::SoundSetData> Audio::m_soundSets;
 
 // ═════════════════════════════════════════════════════════════
 //  Lifecycle
 // ═════════════════════════════════════════════════════════════
 
-bool audio::init()
+bool Audio::init()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (m_initialized) return true;
@@ -50,7 +50,7 @@ bool audio::init()
     return true;
 }
 
-void audio::Shutdown()
+void Audio::Shutdown()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_initialized) return;
@@ -71,7 +71,7 @@ void audio::Shutdown()
 //  SoundSets
 // ═════════════════════════════════════════════════════════════
 
-SoundSet audio::create_sound_set()
+SoundSet Audio::create_sound_set()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     assert(m_initialized && "audio::init() muss zuerst aufgerufen werden");
@@ -94,12 +94,12 @@ SoundSet audio::create_sound_set()
 //  Laden
 // ═════════════════════════════════════════════════════════════
 
-SoundID audio::load_sound(const std::string& path)
+SoundID Audio::load_sound(const std::string& path)
 {
     return load_sound(path, INVALID_SOUND_SET);
 }
 
-SoundID audio::load_sound(const std::string& path, SoundSet set)
+SoundID Audio::load_sound(const std::string& path, SoundSet set)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     assert(m_initialized && "audio::init() muss zuerst aufgerufen werden");
@@ -129,7 +129,7 @@ SoundID audio::load_sound(const std::string& path, SoundSet set)
     return id;
 }
 
-void audio::unload_sound(SoundID id)
+void Audio::unload_sound(SoundID id)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (id >= m_sounds.size()) return;
@@ -146,7 +146,7 @@ void audio::unload_sound(SoundID id)
     }
 }
 
-void audio::unload_all()
+void Audio::unload_all()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
 
@@ -166,7 +166,7 @@ void audio::unload_all()
 /// Spielt den Sound sofort ab (nimmt selbst den Mutex).
 /// Gibt true zurück wenn der Sound bereits fertig geladen und gestartet wurde.
 /// Gibt false zurück wenn er noch nicht fertig ist.
-bool audio::_do_play(SoundID id, bool loop, bool spatial, glm::vec3 pos)
+bool Audio::_do_play(SoundID id, bool loop, bool spatial, glm::vec3 pos)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (id >= m_sounds.size() || !m_sounds[id].valid) return false;
@@ -188,15 +188,15 @@ bool audio::_do_play(SoundID id, bool loop, bool spatial, glm::vec3 pos)
 
 /// Startet einen detached Watcher-Thread:
 /// Wartet bis der Sound fertig geladen ist, spielt ihn dann automatisch ab.
-void audio::_defer_play(SoundID id, bool loop, bool spatial, glm::vec3 pos)
+void Audio::_defer_play(SoundID id, bool loop, bool spatial, glm::vec3 pos)
 {
     std::thread([id, loop, spatial, pos]()
     {
         // Pollen bis der Sound bereit ist (5 ms Intervall = vernachlässigbar)
-        while (!audio::is_sound_ready(id))
+        while (!Audio::is_sound_ready(id))
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
 
-        audio::_do_play(id, loop, spatial, pos);
+        Audio::_do_play(id, loop, spatial, pos);
     }).detach();
 }
 
@@ -204,7 +204,7 @@ void audio::_defer_play(SoundID id, bool loop, bool spatial, glm::vec3 pos)
 //  Wiedergabe  (öffentliche API)
 // ═════════════════════════════════════════════════════════════
 
-bool audio::play_sound(SoundID id, bool loop)
+bool Audio::play_sound(SoundID id, bool loop)
 {
     // Sofort prüfen ob der Sound gültig ist (schneller Fail-Check ohne Warten)
     {
@@ -219,7 +219,7 @@ bool audio::play_sound(SoundID id, bool loop)
     return true;
 }
 
-bool audio::play_sound_at(SoundID id, glm::vec3 pos, bool loop)
+bool Audio::play_sound_at(SoundID id, glm::vec3 pos, bool loop)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -232,14 +232,14 @@ bool audio::play_sound_at(SoundID id, glm::vec3 pos, bool loop)
     return true;
 }
 
-void audio::stop_sound(SoundID id)
+void Audio::stop_sound(SoundID id)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (id >= m_sounds.size() || !m_sounds[id].valid) return;
     ma_sound_stop(&m_sounds[id].sound);
 }
 
-void audio::stop_all()
+void Audio::stop_all()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     for (auto& sd : m_sounds)
@@ -250,15 +250,15 @@ void audio::stop_all()
 //  3-D Listener
 // ═════════════════════════════════════════════════════════════
 
-void audio::set_listener_position(glm::vec3 pos) {
+void Audio::set_listener_position(glm::vec3 pos) {
     ma_engine_listener_set_position(&m_engine, 0, pos.x, pos.y, pos.z);
 }
 
-void audio::set_listener_direction(glm::vec3 dir) {
+void Audio::set_listener_direction(glm::vec3 dir) {
     ma_engine_listener_set_direction(&m_engine, 0, dir.x, dir.y, dir.z);
 }
 
-void audio::set_listener_world_up(glm::vec3 up) {
+void Audio::set_listener_world_up(glm::vec3 up) {
     ma_engine_listener_set_world_up(&m_engine, 0, up.x, up.y, up.z);
 }
 
@@ -266,35 +266,35 @@ void audio::set_listener_world_up(glm::vec3 up) {
 //  Lautstärke / Effekte
 // ═════════════════════════════════════════════════════════════
 
-void audio::set_master_volume(float volume) {
+void Audio::set_master_volume(float volume) {
     ma_engine_set_volume(&m_engine, volume);
 }
 
-void audio::set_sound_set_volume(SoundSet set, float volume) {
+void Audio::set_sound_set_volume(SoundSet set, float volume) {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (set >= m_soundSets.size() || !m_soundSets[set].valid) return;
     ma_sound_group_set_volume(&m_soundSets[set].group, volume);
 }
 
-void audio::set_volume(SoundID id, float volume) {
+void Audio::set_volume(SoundID id, float volume) {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (id >= m_sounds.size() || !m_sounds[id].valid) return;
     ma_sound_set_volume(&m_sounds[id].sound, volume);
 }
 
-void audio::set_pitch(SoundID id, float pitch) {
+void Audio::set_pitch(SoundID id, float pitch) {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (id >= m_sounds.size() || !m_sounds[id].valid) return;
     ma_sound_set_pitch(&m_sounds[id].sound, pitch);
 }
 
-void audio::set_pan(SoundID id, float pan) {
+void Audio::set_pan(SoundID id, float pan) {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (id >= m_sounds.size() || !m_sounds[id].valid) return;
     ma_sound_set_pan(&m_sounds[id].sound, pan);
 }
 
-void audio::set_sound_position(SoundID id, glm::vec3 pos) {
+void Audio::set_sound_position(SoundID id, glm::vec3 pos) {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (id >= m_sounds.size() || !m_sounds[id].valid) return;
     ma_sound_set_position(&m_sounds[id].sound, pos.x, pos.y, pos.z);
@@ -304,13 +304,13 @@ void audio::set_sound_position(SoundID id, glm::vec3 pos) {
 //  Status-Abfragen
 // ═════════════════════════════════════════════════════════════
 
-bool audio::_is_ready_nolock(SoundID id)
+bool Audio::_is_ready_nolock(SoundID id)
 {
     if (id >= m_sounds.size() || !m_sounds[id].valid) return false;
     return ma_sound_is_ready(&m_sounds[id].sound) == MA_TRUE;
 }
 
-bool audio::_is_set_ready_nolock(SoundSet set)
+bool Audio::_is_set_ready_nolock(SoundSet set)
 {
     if (set >= m_soundSets.size() || !m_soundSets[set].valid) return false;
     for (SoundID id : m_soundSets[set].soundIds)
@@ -318,26 +318,26 @@ bool audio::_is_set_ready_nolock(SoundSet set)
     return true;
 }
 
-bool audio::is_sound_ready(SoundID id)
+bool Audio::is_sound_ready(SoundID id)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     return _is_ready_nolock(id);
 }
 
-bool audio::is_sound_playing(SoundID id)
+bool Audio::is_sound_playing(SoundID id)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (id >= m_sounds.size() || !m_sounds[id].valid) return false;
     return ma_sound_is_playing(&m_sounds[id].sound) == MA_TRUE;
 }
 
-bool audio::is_sound_set_ready(SoundSet set)
+bool Audio::is_sound_set_ready(SoundSet set)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     return _is_set_ready_nolock(set);
 }
 
-void audio::wait_for_sound_set(SoundSet set)
+void Audio::wait_for_sound_set(SoundSet set)
 {
     while (!is_sound_set_ready(set))
         std::this_thread::sleep_for(std::chrono::milliseconds(5));

@@ -10,6 +10,7 @@
 #include <vector>
 #include <algorithm>
 #include <cstdlib>
+#include <cmath>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -19,6 +20,7 @@
 #include "loading/LoadTypes.h"
 #include "../loading/Loaderloop.h"
 #include "render/FogParams.h"
+#include "render/ColliderDebug.h"
 
 class Camera;
 class Window;
@@ -57,19 +59,28 @@ public:
 
     // Called from updateLoader() (update thread): commit chunk results, enqueue GPU uploads,
     // and re-enqueue dirty chunk rebuilds at their distance-based LOD.
-    void commitChunkResults(std::vector<LoadResult>& results);
+    void commitChunkResults(std::vector<LoadResult>& results, int camCX, int camCZ,
+                            int fullRadius);
     // Update-thread query: true when every currently tracked near/far chunk request
     // has committed, no tracked chunk is dirty/in-flight, and all chunk GPU uploads
     // have completed. Chunks that the streaming scan has not requested yet are not
     // included.
     bool areStreamedChunksReady() const;
+    // Update-Thread-Abfrage für chunkgebundene Inhalte. Ein Chunk ist bereit,
+    // wenn sein Mesh hochgeladen wurde und gerade kein Neuaufbau läuft.
+    bool isChunkReady(int cx, int cz) const {
+        const int64_t chunkKey = key(cx, cz);
+        const auto found = chunks_.find(chunkKey);
+        return found != chunks_.end() && !inFlight_.count(chunkKey) &&
+               !found->second->isDirty() && found->second->uploadedLod >= 0;
+    }
     // budget = max. Re-Mesh-Enqueues pro Aufruf (< 0 = unbegrenzt). Der Live-Pfad
     // deckelt (rebuildAll/Nachbar-Dirty darf nicht in EINEM Tick den Loader fluten
     // → Worker-/Upload-Burst); der Preload lässt unbegrenzt konvergieren.
     void checkDirtyChunks(int camCX, int camCZ, int budget = -1);
 
-    // Update thread: pick the LOD each loaded chunk should have for its current
-    // distance to the camera and re-mesh chunks whose band changed (with hysteresis).
+    // Update thread: rebuild already loaded chunks when camera distance crosses
+    // an LOD band, with hysteresis to avoid toggling around its boundary.
     void updateChunkLods(int camCX, int camCZ);
 
     // Map a Chebyshev distance (in chunks) to a build LOD. Nearer = finer.
@@ -78,6 +89,16 @@ public:
     // LOD-Band-Obergrenzen aus game.json (vor startUpdateLoop setzen — die
     // Streaming-Seite läuft ausschließlich auf dem Update-Thread).
     void setLodBands(const std::array<int, 5>& bands) { lodBands_ = bands; }
+    // Geomorph-Zone vor der Übernahme durch die gebündelten LOD-7-Regionen.
+    void setFarMorphBand(int fullRadius, int bandChunks) {
+        fullVoxelRadiusChunks_ = std::max(0, fullRadius);
+        farMorphBandChunks_ = std::max(1, bandChunks);
+    }
+    // Retain the configured density lattice as the minimum source step for LOD
+    // surfaces and subsequent edit/LOD remeshes.
+    void setDensityLattice(int lattice) { densityLattice_ = std::clamp(lattice, 1, 8); }
+    // Camera-relative curvature for terrain shaders; 0 disables the effect.
+    void setTerrainCurvature(float v) { terrainCurvature_ = std::clamp(v, 0.f, 0.05f); }
 
     // Mip-LOD-Bias des Nahband-Textur-Samplers (Anti-Moiré). Vor dem ersten Draw
     // aus game.json setzen; chunkSampler() liest ihn bei der (lazy) Erzeugung.
@@ -85,11 +106,10 @@ public:
 
     // ── Textur → Flat-Farbe überblenden (Anti-Pop an der LOD-Bandgrenze) ───
     // Ab lodBands[2] wechselt ein Chunk vom texturierten in den flat-gefärbten
-    // Mesh-Bucket (buildGreedy → buildMerged, uRenderMode 0 → 1). Das war ein
-    // harter Schnitt MITTEN im ungenebelten Bild: Textur weg, Farbe springt,
-    // Umriss wird 2×2-grob — alles in einem Frame, als sichtbarer Ring um die
-    // Kamera. Der Shader mischt jetzt schon davor auf exakt die Palette-Farbe des
-    // Flat-Pfads, sodass an der Grenze selbst nichts mehr springt.
+    // Mesh-Bucket (uRenderMode 0 → 1). Der Shader mischt schon davor auf exakt
+    // die Palette-Farbe des Flat-Pfads, sodass an der Grenze selbst nichts mehr
+    // springt; TerrainWorlds mit Höhen-/Dichtequelle nutzen dort den adaptiven
+    // Heightfield-Mesher statt buildMerged.
     // pct = Startpunkt des Fensters als Anteil der Bandgrenze (0..1); >= 1
     // schaltet die Überblendung ab (altes Verhalten).
     static void setTextureFadePct(float pct);
@@ -107,13 +127,11 @@ public:
     // bei großen Radien O(r³) pro Durchlauf). Returns Anzahl neuer Requests.
     int streamFarAround(int camCX, int camCZ, int fullRadius, int farRadius, int maxNewPerCall);
 
-    // Update-Thread: Fern-Tiles aufräumen (zu fern / vom Nahband übernommen) und
-    // LOD-Wechsel re-requesten (Hysterese wie updateChunkLods). budget begrenzt
-    // nur die Re-Requests, nicht das Aufräumen.
+    // Update-Thread: Fern-Tiles aufräumen, LOD-Wechsel und invalidierte Tiles neu bauen.
     void updateFarTiles(int camCX, int camCZ, int fullRadius, int farRadius, int budget);
 
-    // Fern-LOD: Basis = LOD des äußersten Nahrings (Bandgrenze dadurch nahtlos
-    // per Ableitung), sehr weit draußen 1 Zelle/Chunk.
+    // Fern-LOD: Chunk-Tiles folgen den Stufen 4–6; jenseits des chunk-granularen
+    // Rings übernehmen die gebündelten Region-Tiles mit LOD 7.
     int desiredFarLodForDistance(int dist, int fullRadius) const;
 
     // ── Fern-Regionen (Phase 3) — 1 Mesh pro 8×8-Region jenseits des Chunk-Tile-Rings ──
@@ -219,14 +237,23 @@ public:
     // Update-Thread: Block in Weltkoordinaten lesen. 0 = Luft ODER nicht geladen
     // (jenseits des Nahbands gibt es keine Voxel) — für Raycast/Kollision gedacht.
     int getBlockWorld(int wx, int wy, int wz);
+    // Update-Thread: 2×2×2-Unterblockmaske eines Weltblocks. Nicht geladene
+    // Chunks liefern 0 (keine belegten Teilwürfel).
+    uint8_t getBlockVolumeWorld(int wx, int wy, int wz);
+
+    // Update-Thread: baut Debug-AABBs der belegten Teilwürfel im Kamerabereich.
+    void collectColliderDebugBoxes(const glm::vec3& center, int radius,
+                                   std::vector<ColliderDebugBox>& out);
 
     // Update-Thread: Voxel-Raycast (Amanatides-Woo) für Bauen/Abbauen.
     // Läuft entlang dir bis maxDist Blöcke. true = Treffer; out[XYZ] = getroffener
     // Block, outN[XYZ] = Normale der getroffenen Fläche (Platzierungsposition =
-    // Treffer + Normale). Trifft nur echte Voxel, also nur im Nahband.
+    // Treffer + Normale). outDistance ist optional die Entfernung zum Treffer.
+    // Trifft nur echte Voxel, also nur im Nahband.
     bool raycastBlock(const glm::vec3& origin, const glm::vec3& dir, float maxDist,
                       int& outX, int& outY, int& outZ,
-                      int& outNX, int& outNY, int& outNZ);
+                      int& outNX, int& outNY, int& outNZ,
+                      float* outDistance = nullptr);
 
 private:
     static int64_t key(int cx, int cz) {
@@ -235,6 +262,7 @@ private:
 
     // Cross-chunk culling helpers (update thread only — touch chunks_).
     NeighborMasks gatherNeighborMasks(int cx, int cz);
+    uint8_t gatherTerrainTransitionMask(int cx, int cz, int lod);
     void markNeighborsDirty(int cx, int cz);
 
     // Region-Batching-Pfad (RegionMeshStore::enabled()): ein MultiDraw pro
@@ -249,7 +277,6 @@ private:
     struct FarTile {
         int8_t  lod        = -1;
         bool    inFlight   = false;
-        int16_t anchorDist = -1; // Distanz beim letzten LOD-Entscheid (Hysterese)
     };
     bool enqueueFarRequest(int cx, int cz, int lod);
 
@@ -288,9 +315,27 @@ private:
     // uTexFade-Uniform: x = Startdistanz in Blöcken, y = 1/(Ende-Start). Ende ist
     // die LOD3→LOD4-Bandgrenze (lodBands_[2]), ab der der Flat-Bucket übernimmt.
     glm::vec2 texFadeParams() const;
+    glm::vec2 lodMorphRangeChunks(int boundaryIndex) const;
+    glm::vec2 farMorphRangeChunks(const glm::vec3& camPos) const {
+        const int innerR = farRegionInnerRadius(fullVoxelRadiusChunks_);
+        const int regionMinCX = (static_cast<int>(std::floor(camPos.x / CHUNK_SIZE)) >> 3) * 8;
+        const int regionMinCZ = (static_cast<int>(std::floor(camPos.z / CHUNK_SIZE)) >> 3) * 8;
+        const float offsetX = camPos.x / static_cast<float>(CHUNK_SIZE) - regionMinCX;
+        const float offsetZ = camPos.z / static_cast<float>(CHUNK_SIZE) - regionMinCZ;
+        const float edgeX = std::min(innerR * 8.0f - offsetX,
+                                     (innerR - 1) * 8.0f + offsetX);
+        const float edgeZ = std::min(innerR * 8.0f - offsetZ,
+                                     (innerR - 1) * 8.0f + offsetZ);
+        const float end = std::max(1.0f, std::min(edgeX, edgeZ));
+        return {std::max(0.0f, end - static_cast<float>(farMorphBandChunks_)), end};
+    }
 
     // LOD-Band-Obergrenzen (Distanz-Chebyshev) für LOD 0/1/3/4/5; dahinter LOD 6.
     std::array<int, 5> lodBands_{2, 5, 9, 15, 21};
+    int fullVoxelRadiusChunks_ = 24;
+    int farMorphBandChunks_ = 8;
+    int densityLattice_ = 4;
+    float terrainCurvature_ = 0.01f;
 
     // s. setFarChunkBand — static, weil farChunkRadius/farRegionInnerRadius
     // static sind (TerrainWorld ruft sie ohne Instanz).
@@ -319,6 +364,7 @@ void ChunkManager::requestChunkLoad(int cx, int cz, int lod, FillFn fillFn) {
     if (lod <= ChunkMesher::volumeMaxLod()) // s. requestMeshRebuild
         req.chunkRequest->blockDataCopy = chunk.blockData;
     req.chunkRequest->neighbors = gatherNeighborMasks(cx, cz);
+    req.chunkRequest->terrainTransitionMask = gatherTerrainTransitionMask(cx, cz, lod);
     if (Loaderloop::enqueue_request(req)) {
         inFlight_.insert(k);
         chunk.clearDirty();

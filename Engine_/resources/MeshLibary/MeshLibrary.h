@@ -64,6 +64,18 @@ struct Instance3D {
     int useTexture;
     int bonePaletteOffset = 0;
     int bonePaletteCount = 0;
+    // Lage im VORIGEN Update-Tick. Der Render-Thread laeuft frei (ohne VSync
+    // ~1000 FPS) und bekommt denselben 120-Hz-Snapshot acht bis neun Frames
+    // lang; ohne eine zweite Lage kann er nicht interpolieren und die Bewegung
+    // zeigt harte Tick-Stufen. Instanz-Indizes taugen nicht zur Zuordnung, weil
+    // submitBatches jeden Frame neu sortiert — darum reist der Vorzustand mit.
+    float prevWorldPosX = 0.0f;
+    float prevWorldPosY = 0.0f;
+    float prevWorldPosZ = 0.0f;
+    float prevQuatX = 0.0f;
+    float prevQuatY = 0.0f;
+    float prevQuatZ = 0.0f;
+    float prevQuatW = 0.0f;
 };
 
 

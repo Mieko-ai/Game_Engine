@@ -76,6 +76,9 @@ struct ChunkLoadRequest {
     // Snapshot of per-block state. Appended so existing aggregate initializers
     // keep their field positions; the mesher needs blockVolume on the worker.
     std::vector<Block_Data> blockDataCopy;
+    // LOD 3 adaptive surface bordering finer voxel geometry: only these sides
+    // need a transition wall. Appended to preserve aggregate initializer layout.
+    uint8_t terrainTransitionMask = 0;
 };
 
 struct ChunkMeshResult {

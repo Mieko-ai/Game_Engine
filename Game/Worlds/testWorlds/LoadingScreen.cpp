@@ -257,18 +257,16 @@ void LoadingScreen::drawLoadingScreen(unsigned int shader, unsigned int vao,
     const GLint screenSizeLocation = glGetUniformLocation(shader, "uScreenSize");
     const GLint drawImageLocation = glGetUniformLocation(shader, "uDrawImage");
     const GLint samplerLocation = glGetUniformLocation(shader, "uBackground");
+    const GLint vColorLocation = glGetUniformLocation(shader, "uColor");
+
+    glUniform4f(vColorLocation, 1.0f, 1.0f,1.0f, 1.0f);
 
     glUniform2f(screenSizeLocation, static_cast<float>(screenWidth),
                 static_cast<float>(screenHeight));
     glUniform1i(samplerLocation, 0);
-    glUniform1i(drawImageLocation, GL_TRUE);
 
-    glBindTexture(GL_TEXTURE_2D, backgroundTexture);
-    glUniform4f(rectLocation, 0.0f, 0.0f,
-                static_cast<float>(screenWidth), static_cast<float>(screenHeight));
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-
-    constexpr float desiredBarHeight = 64.0f;
+//------------------------
+    constexpr float desiredBarHeight = 128.0f;
     float barHeight = std::min(desiredBarHeight, static_cast<float>(screenHeight));
     float barWidth = barHeight * static_cast<float>(loadingBarWidth) /
                      static_cast<float>(loadingBarHeight);
@@ -284,8 +282,19 @@ void LoadingScreen::drawLoadingScreen(unsigned int shader, unsigned int vao,
 
     const float x = nx * std::max(0.0f, screenWidth  - barWidth);
     const float y = ny * std::max(0.0f, screenHeight - barHeight);
+    glUniform1i(drawImageLocation, GL_FALSE);
+
     glBindTexture(GL_TEXTURE_2D, loadingBarTexture);
-    glUniform4f(rectLocation, x, y, barWidth, barHeight);
+    glUniform4f(rectLocation, 0, y, barWidth + x, barHeight);
+  //  glUniform4f(rectLocation, x, y, barWidth, barHeight);
+
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    //-----------------------
+    glUniform1i(drawImageLocation, GL_TRUE);
+
+    glBindTexture(GL_TEXTURE_2D, backgroundTexture);
+    glUniform4f(rectLocation, 0.0f, 0.0f,
+                static_cast<float>(screenWidth), static_cast<float>(screenHeight));
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
     restoreState();

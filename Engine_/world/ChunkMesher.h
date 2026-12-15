@@ -7,10 +7,16 @@
 
 class ChunkMesher {
 public:
-    // Build a chunk mesh from a block snapshot.
+    // Experimenteller Fernpfad: LOD-7-Zellen werden als Höhenfeld trianguliert;
+    // adaptive Mittelpunkte kommen nur an Gipfeln und steilen Zellen hinzu.
+    // false stellt die bisherigen flachen Maximalzellen wieder her.
+    static constexpr bool kUseAdaptiveFarTriangles = true;
+
+    // Build a chunk mesh from a block snapshot. Used for close-range voxels and
+    // as a fallback when a world has no continuous terrain sampler.
     // lod 0   → full greedy mesh
-    // lod 1-3 → greedy, skip buried interior slices
-    // lod 4-6 → block-merged (NxN cells, N = 2^(lod-3))
+    // lod 1-4 → greedy, skip buried interior slices (LOD 4 carries LOD-5 morph targets)
+    // lod 5-6 → block-merged fallback (terrain worlds route these through buildFar)
     // lod 7-8 → silhouette (6 quads)
     // lod 9   → point cloud (one point per surface block)
     static ChunkMeshData build(const std::vector<BlockId>& blocks,
@@ -30,33 +36,40 @@ public:
     static void setVolumeMaxLod(int lod) { volumeMaxLod_ = lod; }
     static int  volumeMaxLod() { return volumeMaxLod_; }
 
-    // Fernband (Phase 2): Mesh direkt aus der Spaltenfunktion — ohne blocks-Array.
-    // Zellsemantik spiegelt buildMerged (N×N-Zellen in X/Z mit EXAKTER Deckhöhe,
-    // N = 2^(lod-3), bei lod 7 auf 16 = 1 Zelle/Chunk geklemmt), damit die
-    // Nahband→Fernband-Grenze nahtlos ist. Nachbarzellen werden über Welt-
-    // koordinaten gesampelt (auch über Chunk-Grenzen hinweg) → keine
-    // NeighborMasks nötig. Worker-thread-safe.
+    // Terrain mesh directly from the continuous column/density source. Ground
+    // uses globally aligned, filtered height samples and adaptive triangles;
+    // floating spans and edits remain span geometry. Resident LOD-4..6 chunks
+    // and far tiles share this path. Worker-thread-safe.
     static ChunkMeshData buildFar(int chunkX, int chunkZ, int lod,
-                                  const TerrainColumnFn& col, const BlockLib& lib);
+                                  const TerrainColumnFn& col, const BlockLib& lib,
+                                  const ColumnEditIndex* edits = nullptr,
+                                  const NeighborMasks* transitionNeighbors = nullptr,
+                                  uint8_t transitionMask = 0);
 
-    // Fern-Region (Phase 3): EIN Mesh pro 8×8-Chunk-Region in lod-7-Zellsemantik
-    // (Zelle = 16 Blöcke, Höhen = ceil(maxH/16)·16 wie buildFar bei lod 7 → die
-    // Chunk-Tile↔Region-Tile-Grenze bleibt fugenlos). Vertices tragen x/z in
-    // ZELL-Einheiten (0..8) — der Region-Shader skaliert mit uCoordScaleXZ=16 —
-    // y bleibt in Blöcken. Worker-thread-safe.
+    // Fern-Region (Phase 3): EIN Mesh pro 8×8-Chunk-Region mit 16-Block-Basisraster.
+    // Der experimentelle LOD-7-Pfad trianguliert die gemeinsame Höhenquelle und
+    // ergänzt Mittelpunkte nur bei Gipfeln/steilen Zellen. Vertices tragen x/z in
+    // 4-Block-Einheiten — der Fern-Region-Shader skaliert mit uCoordScaleXZ=8 — y bleibt
+    // in Blöcken. Worker-thread-safe.
     static ChunkMeshData buildFarRegion(int regionX, int regionZ,
-                                        const TerrainColumnFn& col, const BlockLib& lib);
+                                        const TerrainColumnFn& col, const BlockLib& lib,
+                                        const ColumnEditIndex* edits = nullptr);
 
     // Fernband aus der vereinheitlichten Dichte-Quelle (Density-Pyramide):
     // dünne Adapter — Zellsemantik identisch zu den ColumnFn-Varianten, die
-    // Spalten kommen aus densityColumn(fn, wx, wz, N); fn sieht step = N und
-    // kann damit band-limiten (siehe TerrainSource.h). Worker-thread-safe.
+    // Spalten kommen aus densityColumn(fn, wx, wz, N); optional kann sourceStep
+    // für residente Chunks auf das Kollisions-Lattice angehoben werden. fn sieht
+    // diesen Schritt und kann damit band-limiten (siehe TerrainSource.h).
+    // Worker-thread-safe.
     // edits (optional): Spieler-Edits des abgedeckten Bereichs, indiziert nach
     // Weltspalte. Werden über die dichte-abgeleiteten Spans gelegt, damit gebaute
     // Strukturen auch in der Ferne sichtbar sind. nullptr = reine Prozedural-Welt.
     static ChunkMeshData buildFar(int chunkX, int chunkZ, int lod,
                                   const TerrainDensityFn& fn, const BlockLib& lib,
-                                  const ColumnEditIndex* edits = nullptr);
+                                  const ColumnEditIndex* edits = nullptr,
+                                  int sourceStep = 0,
+                                  const NeighborMasks* transitionNeighbors = nullptr,
+                                  uint8_t transitionMask = 0);
     static ChunkMeshData buildFarRegion(int regionX, int regionZ,
                                         const TerrainDensityFn& fn, const BlockLib& lib,
                                         const ColumnEditIndex* edits = nullptr);
@@ -75,12 +88,22 @@ private:
     static ChunkMeshData buildFarSpans(int baseX, int baseZ, int N, int C, int lod,
                                        bool cellUnits, bool quantize,
                                        const TerrainColumnSpansFn& col, const BlockLib& lib,
-                                       const ColumnEditIndex* edits);
+                                       const ColumnEditIndex* edits,
+                                       const TerrainColumnSpansFn* morphParent = nullptr,
+                                       const TerrainColumnSpansFn* editBase = nullptr,
+                                       const NeighborMasks* transitionNeighbors = nullptr,
+                                       uint8_t transitionMask = 0);
 
+    // wantEdges: zusaetzlich die Kantenmaske fuers Rand-Overlay erzeugen
+    // (ChunkMeshData::edgeMask). Keyt den Greedy-Merge mit, bricht also Quads am
+    // 1 Block breiten Rand jeder Materialflaeche auf - deshalb nur einschalten,
+    // wenn die Welt ueberhaupt Overlays benutzt und das LOD texturiert wird.
     static ChunkMeshData buildGreedy(const std::vector<BlockId>& blocks,
                                      const BlockLib& lib,
                                      bool skipBuriedSlices,
-                                     const NeighborMasks& nb);
+                                     const NeighborMasks& nb,
+                                     int horizontalMorphGrid = 0,
+                                     bool wantEdges = false);
 
     // Greedy mesher on a 2×2×2 subvoxel grid. It is selected only when at least
     // one non-air block has a volume mask other than 0xFF.

@@ -1,0 +1,11 @@
+{
+  "color": "#ada59d",
+  "textures": [
+    { "slot": 0, "path": "assets/resources/blocks/stone_v1.png", "size": 64 },
+    { "slot": 1, "path": "assets/resources/blocks/stone_v1.png", "size": 64 },
+    { "slot": 2, "path": "assets/resources/blocks/stone_v1.png", "size": 64 },
+    { "slot": 3, "path": "assets/resources/blocks/stone_v1.png", "size": 64 },
+    { "slot": 4, "path": "assets/resources/blocks/stone_v1.png", "size": 64 },
+    { "slot": 5, "path": "assets/resources/blocks/stone_v1.png", "size": 64 }
+  ]
+}

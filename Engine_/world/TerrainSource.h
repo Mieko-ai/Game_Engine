@@ -49,6 +49,10 @@ struct DensitySample {
 // wy kann 0..CHUNK_HEIGHT einschließlich sein (Gitter-Abschlussebene).
 using TerrainDensityFn = std::function<DensitySample(int wx, int wy, int wz, int step)>;
 
+// Optionale zweite Abfrage für die acht Halbraum-Zellen eines generierten Voxels.
+// Welten ohne halbe Terrainblöcke lassen den Rückruf leer.
+using TerrainBlockVolumeFn = std::function<uint8_t(int wx, int wy, int wz)>;
+
 // Leitet die Spalten-Sicht aus der Dichte ab (Fernband-Adapter): Grob-Scan von
 // oben in stepY-Schritten bis zum ersten soliden Sample, dann Binärsuche zwischen
 // Fund und letzter Luft-Ebene → EXAKTE Oberfläche in O(log stepY) Zusatz-Samples.
@@ -118,6 +122,24 @@ struct ColumnSpans {
     }
 };
 
+// Spans arrive from top to bottom. If the fixed cap is reached, keep the three
+// highest runs plus the newest lower run. Replacing the last run preserves the
+// ground when it arrives; extending its y0 would fill the air gap below a floating
+// island and make the far heightfield mistake that island for the ground.
+inline void addSpanKeepingGround(ColumnSpans& out, const ColumnSpan& span) {
+    if (span.y1 <= span.y0) return;
+    const ColumnSpan normalized{span.y0, span.y1, span.top,
+                                span.side ? span.side : span.top};
+    if (out.count < kMaxColumnSpans) {
+        out.add(normalized.y0, normalized.y1, normalized.top, normalized.side);
+        return;
+    }
+
+    ColumnSpan& lowest = out.s[out.count - 1];
+    if (normalized.y0 <= 0 || normalized.y0 < lowest.y0)
+        lowest = normalized;
+}
+
 using TerrainColumnSpansFn = std::function<ColumnSpans(int wx, int wz)>;
 
 // Adapter: eine klassische Spalte ist genau EIN Span [0, height). Damit läuft der
@@ -166,15 +188,11 @@ inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz
         sb = ySide >= 0 ? fn(wx, ySide, wz, stepY).blockHint : tb;
     };
 
-    // Spans entstehen von OBEN nach unten. Ist das Limit erreicht, darf der neue
-    // (tiefere) Lauf NICHT verworfen werden — sonst fiele ausgerechnet der GRUND-
-    // Span weg und es entstünde ein Loch im Boden. Stattdessen in den bisher
-    // untersten Span einschmelzen: die Spalte wird dadurch solider als die Realität,
-    // und "zu solide" ist im Fernband höchstens verdeckter Overdraw, nie ein Loch.
-    auto addOrMerge = [&out](int y0, int y1, BlockId top, BlockId side) {
-        if (out.count < kMaxColumnSpans) { out.add(y0, y1, top, side); return; }
-        ColumnSpan& lowest = out.s[out.count - 1];
-        if (y0 < lowest.y0) lowest.y0 = y0;
+    // Spans entstehen von OBEN nach unten. Bei Überlauf wird der bisher unterste
+    // gespeicherte Lauf durch den neueren, tieferen ersetzt. So bleibt der Grund
+    // erhalten, ohne die Luft zwischen Grund und Insel als Festkörper zu füllen.
+    auto addSpan = [&out](int y0, int y1, BlockId top, BlockId side) {
+        addSpanKeepingGround(out, ColumnSpan{y0, y1, top, side});
     };
 
     int  prevY     = CH;    // zuletzt betrachtete Ebene (oberhalb: Luft)
@@ -188,7 +206,7 @@ inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz
             runTopExcl = refineTop(y, prevY);
             runMaterial(runTopExcl, runTop, runSide);
         } else if (!solid && prevSolid) {
-            addOrMerge(refineBottom(y, prevY), runTopExcl, runTop, runSide);
+            addSpan(refineBottom(y, prevY), runTopExcl, runTop, runSide);
         }
         prevSolid = solid;
         prevY     = y;
@@ -196,7 +214,7 @@ inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz
     if (prevSolid) {
         // Bis zum Weltboden durchgehend solide (bzw. unterhalb des letzten
         // Gitterpunkts ungesampelt) → konservativ bis 0 ziehen: nie ein Loch.
-        addOrMerge(0, runTopExcl, runTop, runSide);
+        addSpan(0, runTopExcl, runTop, runSide);
     } else if (stepY > 1) {
         // Tail wie in densityColumn: Boden-Spalten unterhalb des tiefsten
         // Gitterpunkts nicht verpassen.
@@ -204,7 +222,7 @@ inline ColumnSpans densityColumnSpans(const TerrainDensityFn& fn, int wx, int wz
             const int topExcl = refineTop(0, prevY);
             BlockId tb, sb;
             runMaterial(topExcl, tb, sb);
-            out.add(0, topExcl, tb, sb);
+            addSpan(0, topExcl, tb, sb);
         }
     }
     return out;
@@ -244,14 +262,8 @@ inline ColumnSpans applyColumnEdits(const ColumnSpans& base,
         const int y1 = y + 1;                    // exklusive Oberkante
         while (y >= 0 && mat[y] != 0) --y;
         const int y0 = y + 1;
-        if (out.count < kMaxColumnSpans) {
-            out.add(y0, y1, mat[y1 - 1], mat[std::max(y0, y1 - 3)]);
-        } else {
-            // Limit erreicht: NICHT verwerfen (sonst fehlt der Grund-Span → Loch),
-            // sondern in den untersten Span einschmelzen. Konservativ solider.
-            ColumnSpan& lowest = out.s[out.count - 1];
-            if (y0 < lowest.y0) lowest.y0 = y0;
-        }
+        addSpanKeepingGround(out, ColumnSpan{
+            y0, y1, mat[y1 - 1], mat[std::max(y0, y1 - 3)]});
     }
     return out;
 }
@@ -351,6 +363,49 @@ inline void densityFillBlocks(std::vector<BlockId>& blocks, int chunkX, int chun
                 const DensitySample s = fn(baseX + x, topY, baseZ + z, 1);
                 if (s.density > 0.f && s.blockHint != 0)
                     blocks[bi(x, topY, z)] = s.blockHint;
+            }
+        }
+    }
+}
+
+// Gibt Randblöcken des Terrains ihre 2×2×2-Form. Blöcke im Inneren bleiben voll.
+// Läuft im Chunk-Worker, bevor Spieleränderungen angewendet werden.
+inline void applyDensityBlockVolumes(std::vector<BlockId>& blocks,
+                                     std::vector<Block_Data>& blockData,
+                                     int chunkX, int chunkZ,
+                                     const TerrainBlockVolumeFn& volumeAt) {
+    if (!volumeAt) return;
+
+    const int CS = CHUNK_SIZE, CH = CHUNK_HEIGHT;
+    const int baseX = chunkX * CS;
+    const int baseZ = chunkZ * CS;
+    auto index = [CS](int x, int y, int z) {
+        return static_cast<size_t>(y) * CS * CS + static_cast<size_t>(z) * CS + x;
+    };
+
+    for (int y = 0; y < CH; ++y) {
+        for (int z = 0; z < CS; ++z) {
+            for (int x = 0; x < CS; ++x) {
+                const size_t i = index(x, y, z);
+                if (blocks[i] == Air) continue;
+
+                const bool surface = x == 0 || x == CS - 1 || z == 0 || z == CS - 1 ||
+                                     y == 0 || y == CH - 1 ||
+                                     blocks[index(std::max(0, x - 1), y, z)] == Air ||
+                                     blocks[index(std::min(CS - 1, x + 1), y, z)] == Air ||
+                                     blocks[index(x, y, std::max(0, z - 1))] == Air ||
+                                     blocks[index(x, y, std::min(CS - 1, z + 1))] == Air ||
+                                     (y > 0 && blocks[index(x, y - 1, z)] == Air) ||
+                                     (y + 1 < CH && blocks[index(x, y + 1, z)] == Air);
+                if (!surface) continue;
+
+                const uint8_t volume = volumeAt(baseX + x, y, baseZ + z);
+                if (volume == 0) {
+                    blocks[i] = Air;
+                } else if (volume != 0xFF) {
+                    if (blockData.empty()) blockData.assign(blocks.size(), Block_Data{});
+                    blockData[i].blockVolume = volume;
+                }
             }
         }
     }

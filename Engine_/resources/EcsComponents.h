@@ -3,6 +3,7 @@
 #include <functional>
 #include <stack>
 #include <string>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 #include <glm/vec2.hpp>
@@ -140,6 +141,216 @@ namespace ecs {
         float timeSeconds = 0.0f;
         float playbackSpeed = 1.0f;
         bool loop = true;
+        // Dauer des Cross-Fades IN diesen Clip. Setzt das Zustandssystem beim
+        // Wechsel aus der Clip-Bibliothek; vorher war das global hart 0,18 s.
+        float fadeSeconds = 0.18f;
+        // Name des Zustands aus SkeletalClipLibrary (z.B. "jog"), nicht des
+        // glTF-Clips. Leer, solange kein Zustandssystem die Entity steuert.
+        std::string state;
+    };
+
+    // Ein benannter Zustand des Animationsblatts. Die Clips selbst liegen im
+    // glTF; dieses Blatt waehlt sie aus und beschreibt die Wiedergabe.
+    struct SkeletalClipDef {
+        std::string clip;          // Animationsname im glTF, z.B. "Walk_Loop"
+        float speed = 1.0f;
+        bool  loop = true;
+        float fadeSeconds = 0.18f; // Uebergangsdauer in DIESEN Zustand
+        // Vorwaertsgeschwindigkeit in m/s, fuer die der Clip gebaut wurde.
+        // > 0 schaltet die Tempoanpassung ein (playbackSpeed = v / groundSpeed),
+        // damit die Fuesse nicht ueber den Boden rutschen. 0 = festes Tempo.
+        float groundSpeed = 0.0f;
+        // Schrittphase vom vorigen Zustand uebernehmen. Ohne das zuckt der
+        // Schritt beim Uebergang Walk -> Jog -> Sprint.
+        bool  syncPhase = false;
+        // Wofuer dieser Zustand zustaendig ist. Das Zustandssystem waehlt nach
+        // Rolle, nicht nach Namen — so bleibt die Tabelle erweiterbar, ohne
+        // Code anzufassen. Bekannt: "idle", "ground", "crouch_idle",
+        // "crouch_ground", "jump_start", "jump_loop", "jump_land".
+        // Leer = das System waehlt diesen Zustand nie selbst (nur manuell).
+        std::string role;
+    };
+
+    // Alle Zustaende eines Entitys, aus dem Animationsblatt geladen. Ersetzt
+    // die hartkodierten Clipnamen im Spielcode.
+    struct SkeletalClipLibrary {
+        std::unordered_map<std::string, SkeletalClipDef> clips;
+        std::string defaultState;
+
+        const SkeletalClipDef* find(const std::string& state) const {
+            const auto it = clips.find(state);
+            return it == clips.end() ? nullptr : &it->second;
+        }
+    };
+
+    // Was der Spielcode (oder eine KI) der Animation mitteilt. Alles andere
+    // leitet das Zustandssystem aus Rigidbody und Zeit selbst ab.
+    struct LocomotionIntent {
+        bool crouch = false;
+        bool jumpRequested = false;
+    };
+
+    enum class AnimationBlendMode : uint8_t {
+        Override, // ersetzt die Basispose in der Maske
+        Additive  // legt die Differenz zur Referenzpose obendrauf
+    };
+
+    // Gewichtsmaske ueber die Gelenke, im Asset ueber GELENKNAMEN beschrieben.
+    // Die Auflösung in Indizes passiert erst, wenn das Modell geladen ist —
+    // der Lade-Worker kennt das Rig noch nicht.
+    struct AnimationMask {
+        std::string name;
+        std::vector<std::string> roots;   // z.B. {"spine_01"} oder {"thigh_l","thigh_r"}
+        bool  includeChildren = true;
+        // Gewichtsabfall je Hierarchieebene OBERHALB der Wurzel. 0 = harte
+        // Kante; ~0,25 laesst einen Oberkoerper-Layer weich auslaufen, statt
+        // den Rumpf an der Taille zu knicken.
+        float falloff = 0.0f;
+        std::vector<float> nodeWeight;    // aufgeloest; leer = unbrauchbar
+        bool  resolved = false;
+    };
+
+    // Ein Animations-Layer ueber der Basis-Locomotion. Damit laufen Beine und
+    // Oberkoerper getrennt: Laufzyklus unten, Geraet bedienen oder Waffe
+    // halten oben.
+    struct AnimationLayer {
+        std::string name;
+        std::string clip;       // glTF-Clipname; leer = Layer tut nichts
+        std::string reference;  // Referenzclip fuer additiv; leer = Bindpose
+        std::string mask;       // Name einer AnimationMask; leer = ganzer Koerper
+        // Wer das Zielgewicht bestimmt. Leer = niemand (Spiellogik/Debug-UI).
+        // "idle" = das Zustandssystem blendet den Layer im Stand ein und beim
+        // Losgehen aus (dezente Atem-/Scanbewegung).
+        std::string driver;
+        int   maskIndex = -2;   // -2 = unaufgeloest, -1 = ganzer Koerper
+        AnimationBlendMode mode = AnimationBlendMode::Override;
+        float weight = 0.0f;           // aktuelles, gefahrenes Gewicht
+        float targetWeight = 0.0f;     // Ziel; Treiber oder Spiellogik setzt es
+        float configuredWeight = 0.0f; // Gewicht aus dem Blatt = Obergrenze
+        float fadeSeconds = 0.15f;     // Zeit fuer den Weg zum Zielgewicht
+        float timeSeconds = 0.0f;
+        float speed = 1.0f;
+        bool  loop = true;
+    };
+
+    struct AnimationLayers {
+        std::vector<AnimationMask>  masks;
+        std::vector<AnimationLayer> layers;
+
+        AnimationLayer* find(const std::string& layerName) {
+            for (AnimationLayer& layer : layers)
+                if (layer.name == layerName) return &layer;
+            return nullptr;
+        }
+    };
+
+    // Fuss-IK: setzt die Fuesse auf unebenes Terrain und gleicht die Huefte
+    // aus, damit das andere Bein nicht ueberstreckt. Zwei-Bone-IK pro Bein.
+    //
+    // Die Gelenknamen kommen aus dem Animationsblatt; die *Node-Indizes*
+    // werden erst aufgeloest, wenn das Modell geladen ist (der Lade-Worker
+    // kennt das Rig noch nicht).
+    struct FootIk {
+        bool enabled = true;
+        std::string hip = "pelvis";
+        std::string thigh[2]{"thigh_l", "thigh_r"};
+        std::string calf[2]{"calf_l", "calf_r"};
+        std::string foot[2]{"foot_l", "foot_r"};
+
+        float probeUp = 0.6f;    // Start des Suchstrahls ueber dem Fuss (m)
+        float maxDrop = 0.8f;    // wie weit ein Fuss nach UNTEN folgen darf (m)
+        float maxRise = 0.5f;    // wie weit nach OBEN (Stufe, Halbblock) (m)
+        float footOffset = 0.0f; // Feinkorrektur der Sohlenhoehe (m)
+        // Das Rig besteht aus STARREN Teilen (kein Vertex-Skinning). Bei zu
+        // starker Kniebeuge klaffen zwischen Ober- und Unterschenkel Luecken,
+        // die die Player_Knee_*-Kugeln nicht mehr verdecken.
+        float maxKneeBendDeg = 110.0f;
+        float maxFootRollDeg = 25.0f; // Fussneigung an die Flaechennormale
+        float blendSeconds = 0.12f;   // Reaktionszeit der Glaettung
+        float weight = 1.0f;          // Gesamtstaerke; 0 = aus
+
+        // ── Laufzeit ───────────────────────────────────────────────────────
+        int   hipNode = -2;           // -2 = noch nicht aufgeloest
+        int   thighNode[2]{-2, -2};
+        int   calfNode[2]{-2, -2};
+        int   footNode[2]{-2, -2};
+        bool  resolveFailed = false;  // Rig passt nicht; IK bleibt aus
+        float legTargetY[2]{0.0f, 0.0f};
+        bool  legPrimed[2]{false, false};
+        glm::vec3 legNormal[2]{glm::vec3(0.0f, 1.0f, 0.0f),
+                               glm::vec3(0.0f, 1.0f, 0.0f)};
+        float hipOffset = 0.0f;       // geglaetteter Hueftversatz (Welt-Y)
+        float activeWeight = 0.0f;    // eingeblendet; 0 in der Luft
+    };
+
+    // Kopf schaut zu etwas Interessantem und kehrt sonst in die Ruhelage
+    // zurueck. Greift NACH der Animation in die Pose ein, ueberlagert also
+    // jeden Clip.
+    struct HeadLookAt {
+        bool enabled = true;
+        std::string head = "Head";
+        std::string neck = "neck_01";
+        // Wie sich die Drehung auf Hals und Kopf verteilt. Wird intern auf
+        // Summe 1 normiert; ein Teil im Hals laesst die Drehung natuerlicher
+        // aussehen als ein allein verdrehter Kopf.
+        float neckShare = 0.35f;
+        float maxYawDeg = 70.0f;
+        float maxPitchDeg = 35.0f;
+        float smoothSeconds = 0.25f;
+        float radius = 14.0f; // Suchradius fuer Ziele (m)
+        float weight = 1.0f;
+
+        int   headNode = -2;  // -2 = unaufgeloest
+        int   neckNode = -2;
+        bool  resolveFailed = false;
+        // Blickachse des Kopfes in SEINEM eigenen Gelenkraum, aus der Bindpose
+        // abgeleitet (das Modell schaut im Modellraum nach +Z).
+        glm::vec3 localForward{0.0f, 0.0f, 1.0f};
+        glm::vec3 aimModel{0.0f, 0.0f, 1.0f}; // geglaettete Zielrichtung
+        bool  primed = false;
+        float activeWeight = 0.0f;
+    };
+
+    // Oberkoerper neigt sich beim Rennen in die Kurve.
+    struct TorsoLean {
+        bool enabled = true;
+        std::string spine[3]{"spine_01", "spine_02", "spine_03"};
+        float maxLeanDeg = 12.0f;
+        // Grad Neigung pro (rad/s Gierrate * m/s Geschwindigkeit). Negativ
+        // dreht die Neigungsrichtung um, falls sie am Rig verkehrt wirkt.
+        float degPerYawRate = 1.6f;
+        float smoothSeconds = 0.18f;
+        float weight = 1.0f;
+
+        int   spineNode[3]{-2, -2, -2};
+        bool  resolveFailed = false;
+        // Neigungsachse je Wirbel in dessen Gelenkraum (aus der Bindpose).
+        glm::vec3 localAxis[3]{glm::vec3(0.0f, 0.0f, 1.0f),
+                               glm::vec3(0.0f, 0.0f, 1.0f),
+                               glm::vec3(0.0f, 0.0f, 1.0f)};
+        float lean = 0.0f;  // geglaetteter Winkel in Grad
+        glm::quat lastRotation{1.0f, 0.0f, 0.0f, 0.0f};
+        bool  primed = false;
+    };
+
+    // Die fertig ausgewertete Gelenkpose einer Entity: Ergebnis der
+    // Animationskette, Eingang fuer die Matrixpalette im RenderSnapshot.
+    //
+    // Liegt bewusst als Component vor und wird vom "model"-Binding gleich
+    // mitangelegt. Wuerde sie erst zur Laufzeit per set() entstehen, schoebe
+    // flecs die Entity dabei in eine andere Tabelle und entwertete die
+    // Component-Referenzen der laufenden Iteration.
+    struct SkeletalPose {
+        ModelPoseScratch pose;    // lokale TRS + globale Matrizen
+        ModelLocalPose   current; // zuletzt gezeigte lokale Pose (fuer Cross-Fade)
+        ModelLocalPose   from;    // Startpose des laufenden Uebergangs
+        ModelHandle      model = kInvalidModel;
+        std::string      clip;         // Clip, auf den der Blend-Zustand passt
+        float            fadeElapsed = 0.0f;
+        bool             transitioning = false;
+        // Erst wenn das hier true ist, enthaelt pose.globalMatrices einen in
+        // diesem Frame gueltigen Stand.
+        bool             valid = false;
     };
 
 
@@ -155,6 +366,14 @@ namespace ecs {
 
         glm::vec3 movement{0.0f};
         bool isGrounded = false;
+        bool wasGrounded = false;
+
+        // Temporärer vertikaler Lift für geglättetes Voxel-Step-up.
+        bool stepActive = false;
+        float stepTargetHeight = 0.0f;
+        float stepElapsed = 0.0f;
+        float stepDuration = 0.18f;
+        float ledgeGraceRemaining = 0.0f;
 
         static Rigidbody Dynamic(float m = 1.0f) {
             Rigidbody rb;

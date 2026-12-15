@@ -25,7 +25,7 @@ constexpr SoundSet INVALID_SOUND_SET = static_cast<SoundSet>(-1);
 // ═════════════════════════════════════════════════════════════
 //  audio  –  statisches Audio-System (miniaudio-basiert)
 // ═════════════════════════════════════════════════════════════
-class audio
+class Audio
 {
 public:
     // ── Lifecycle ───────────────────────────────────────────

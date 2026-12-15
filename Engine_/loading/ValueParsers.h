@@ -48,6 +48,31 @@ class SkeletalAnimationParser {
 public:
     explicit SkeletalAnimationParser(StyleValueReader reader);
     ecs::SkeletalAnimationComponent parse() const;
+    // Die ganze Zustandstabelle aus "skeletalAnimation.clips.<state>.<feld>".
+    // Braucht die rohe Map, weil die Zustandsnamen erst daraus hervorgehen.
+    ecs::SkeletalClipLibrary parseLibrary(const StyleMap& styleMap) const;
+private:
+    StyleValueReader m_reader;
+};
+
+
+// Fuss-IK-Einstellungen des Animationsblatts (Gelenknamen + Regler).
+class FootIkParser {
+public:
+    explicit FootIkParser(StyleValueReader reader);
+    // nullopt, wenn das Blatt keinen foot_ik-Abschnitt hat.
+    std::optional<ecs::FootIk> parse() const;
+private:
+    StyleValueReader m_reader;
+};
+
+
+// Masken und Layer des Animationsblatts. Braucht die rohe Map, weil Masken-
+// und Layernamen erst aus den Keys hervorgehen.
+class AnimationLayersParser {
+public:
+    explicit AnimationLayersParser(StyleValueReader reader);
+    ecs::AnimationLayers parse(const StyleMap& styleMap) const;
 private:
     StyleValueReader m_reader;
 };

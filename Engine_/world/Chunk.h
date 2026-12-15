@@ -11,8 +11,8 @@
 
 static const int CHUNK_SIZE = 16;
 // Vertical extent of a chunk column. Kept well within the packed-vertex 9-bit Y
-// range (0..511). Lowered from 511 → 128: terrain only uses the lower slices, so the
-// old value wasted ~75% of every chunk's block memory.
+// range (0..511). Lowered from 511 so the unused upper slices stop costing block
+// memory; a chunk is therefore 16 × 16 × 255 = 65280 blocks = 63.75 KiB.
 static const int CHUNK_HEIGHT = 255;
 
 // Block IDs fit in a byte (0 = air). Storing the chunk volume as uint8_t instead of
@@ -23,6 +23,7 @@ public:
     Chunk(int cx, int cz);
 
     BlockId getBlock(int x, int y, int z) const;
+    uint8_t getBlockVolume(int x, int y, int z) const;
 
     void setBlock(int x, int y, int z, int blockId);
     void setBlockVolume(int x, int y, int z, uint8_t blockVolume);
@@ -67,11 +68,6 @@ public:
     unsigned gpuEbo = 0;
     int gpuIndexCount = 0;
     int uploadedLod = -1;
-    // Update-thread only: Chebyshev distance (in chunks) at which the current mesh
-    // LOD was last (re)built. Drives the distance-LOD hysteresis in
-    // ChunkManager::updateChunkLods so a chunk only re-meshes after the camera has
-    // moved far enough, not every time it sits on a LOD-band boundary.
-    int lodAnchorDist = -1;
 
 private:
     int index(int x, int y, int z) const;
@@ -87,11 +83,17 @@ private:
     int chunkZ;
     std::vector<BlockId> blocks; // Block-IDs (z.B. 0 = Air, 1 = Stein, etc.)
     // Zustand je Blockposition. LEER heißt "überall Default" — erst der erste
-    // schreibende Zugriff legt das Array an. Sonst trüge JEDER Chunk 96 KB
-    // (32768 × 3 B, das Dreifache des Block-Arrays selbst) mit sich herum, in
-    // aller Regel komplett gefüllt mit Default-Werten: bei 16641 Nahband-Chunks
-    // rund 1,6 GB. Der Mesher behandelt eine leere/kurze blockData ohnehin als
-    // Default (s. volumeAt in ChunkMesher.cpp), die Semantik bleibt identisch.
+    // schreibende Zugriff legt das Array an. Sonst trüge JEDER Chunk 191,25 KiB
+    // (65280 × 3 B, das Dreifache des Block-Arrays selbst) mit sich herum, in
+    // aller Regel komplett gefüllt mit Default-Werten. Der Mesher behandelt eine
+    // leere/kurze blockData ohnehin als Default (s. volumeAt in ChunkMesher.cpp),
+    // die Semantik bleibt identisch.
+    // ACHTUNG: In GreenFlora greift die Lazy-Regel kaum. Sobald die Welt ein
+    // blockVolumeFn setzt, materialisiert applyDensityBlockVolumes das Array für
+    // jeden Chunk, dessen Oberfläche einen Teilblock liefert — bei einer 255er-
+    // Säule also für fast jeden. Bei den gemessenen ~4600 residenten Chunks sind
+    // das bis zu ~860 MiB, und abweichen tun davon nur die wenigen hundert
+    // Oberflächen-Voxel. Spärliche Darstellung wäre der Ausweg.
     std::vector<Block_Data> blockData;
     std::unordered_map<int, std::vector<int>> inventories; // Nur Container-Blöcke
     std::atomic<bool> meshDirty_{true};

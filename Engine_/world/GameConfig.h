@@ -24,6 +24,13 @@ struct LayerConfig {
 };
 
 struct GameConfig {
+    // Bildsynchronisation. Der Render-Thread lief bisher ungebremst (~1000 FPS
+    // bei 120 Hz Simulation), was Tearing erzeugt und Strom verheizt, ohne die
+    // Bewegung glatter zu machen — glatt wird sie durch die Interpolation im
+    // Entity-Shader. Mit VSync ist das Frame-Pacing zusaetzlich gleichmaessig.
+    // ACHTUNG beim Messen: drawstats' frametime-mean zeigt dann die
+    // Bildwiederholzeit (~16,6 ms bei 60 Hz), nicht mehr die Renderarbeit.
+    bool vsync = true;
     int renderDistanceChunks  = 100;
     int fullVoxelRadiusChunks = 24;
     // Obergrenzen der LOD-Bänder 0/1/3/4/5 (dahinter LOD 6) — desiredLodForDistance.
@@ -58,6 +65,11 @@ struct GameConfig {
     // sehen. Kleiner = längeres, weicheres Fenster (Textur endet früher);
     // 1.0 = aus (harter Wechsel wie vorher).
     float textureFadePct = 0.55f;
+    // Rand-Overlay der Blöcke (block.json "overlay"): Startwert des Schalters,
+    // zur Laufzeit im Debug-Menü umschaltbar. Reiner Fragment-Shader-Schalter —
+    // aus kostet nichts extra, die Kantenmaske steckt trotzdem im Mesh, sobald
+    // irgendein Blocktyp der Welt ein Overlay trägt.
+    bool blockOverlayBorder = true;
     // ── Nahtlose LOD-Übergänge / Fernfeld-Kaschierung ────────────────────────
     // Fog-Grenzen in Chunks (Chebyshev-Distanz). -1 = aus renderDistanceChunks
     // ableiten (end = 0,95·rd, start = 0,6·end — altes Verhalten). Explizit
@@ -74,11 +86,11 @@ struct GameConfig {
     float fogHazeEndChunks   = -1.f;
     float fogHazeMax         = 0.f;
     // Cross-Fade-Fensterlänge (Sekunden) für diskrete LOD-Swaps im Nahband.
-    float lodFadeSeconds = 0.35f;
+    float lodFadeSeconds = 1.0f;
     // Einblend-Fensterlänge (Sekunden) für NEU erscheinende Chunks: sie blenden
     // per Alpha von 0 auf 1 ein, statt hart aufzupoppen. Gilt auch für den
     // LOD-Cross-Fade-Partner. 0 = aus (altes Sofort-Erscheinen).
-    float chunkAppearFadeSeconds = 0.5f;
+    float chunkAppearFadeSeconds = 0.8f;
     // Breite der Geomorph-Zone pro Fern-Stufe in Chunks (Fernband-CDLOD).
     int   farMorphBandChunks = 8;
     // Höchstes LOD, in dem Sub-Block-Formen (Block_Data::blockVolume, z.B. Half
@@ -92,6 +104,9 @@ struct GameConfig {
     // Ring beim Vorwärtsfliegen fertig ist, bevor er sichtbar wird (kein Pop-in
     // an der Sichtgrenze). 1.0 = zeichnen bis zur Ladegrenze (altes Verhalten).
     float renderDistanceDrawPct = 0.95f;
+    // Relative terrain curvature: 0.01 lowers the visible horizon by about 1%
+    // of the view radius; 0 disables the effect.
+    float terrainCurvature = 0.01f;
     // Breite des chunk-granularen Fernband-Rings in Chunks (hinter dem Nahband).
     // Jedes Tile darin kostet einen eigenen Sub-Draw; dahinter zeichnet EIN
     // Indirect-Call alle Region-Tiles. Kleiner = weniger Draw-Calls, aber die
@@ -150,6 +165,14 @@ inline GameConfig GameConfig::load(const std::string& path) {
     cfg.streamBudgetPerTick = std::max(1, numOr("streamBudgetPerTick", cfg.streamBudgetPerTick));
     cfg.gpuUploadBudgetMB   = std::max(1, numOr("gpuUploadBudgetMB", cfg.gpuUploadBudgetMB));
 
+    auto boolOr = [&](const char* key, bool fallback) {
+        auto it = root->obj.find(key);
+        return (it != root->obj.end() && it->second->kind == json::Node::Kind::Bool)
+                   ? it->second->b
+                   : fallback;
+    };
+    cfg.vsync = boolOr("vsync", cfg.vsync);
+
     auto fnumOr = [&](const char* key, float fallback) {
         auto it = root->obj.find(key);
         return (it != root->obj.end() && it->second->kind == json::Node::Kind::Num)
@@ -167,6 +190,8 @@ inline GameConfig GameConfig::load(const std::string& path) {
     cfg.blockVolumeMaxLod  = numOr("blockVolumeMaxLod", cfg.blockVolumeMaxLod);
     cfg.renderDistanceDrawPct = std::clamp(
         fnumOr("renderDistanceDrawPct", cfg.renderDistanceDrawPct), 0.1f, 1.0f);
+    cfg.terrainCurvature = std::clamp(
+        fnumOr("terrainCurvature", cfg.terrainCurvature), 0.f, 0.05f);
     cfg.farChunkBandChunks = std::max(0, numOr("farChunkBandChunks",
                                                cfg.farChunkBandChunks));
     cfg.gpuUploadBudgetMs  = std::max(0.f, fnumOr("gpuUploadBudgetMs",
@@ -174,6 +199,7 @@ inline GameConfig GameConfig::load(const std::string& path) {
     cfg.farMorphBandChunks = std::max(0, numOr("farMorphBandChunks", cfg.farMorphBandChunks));
     cfg.chunkTextureLodBias = std::clamp(fnumOr("chunkTextureLodBias", cfg.chunkTextureLodBias), 0.f, 4.f);
     cfg.textureFadePct      = std::clamp(fnumOr("textureFadePct", cfg.textureFadePct), 0.f, 1.f);
+    cfg.blockOverlayBorder  = boolOr("blockOverlayBorder", cfg.blockOverlayBorder);
 
     if (auto it = root->obj.find("lodBands");
         it != root->obj.end() && it->second->kind == json::Node::Kind::Array) {

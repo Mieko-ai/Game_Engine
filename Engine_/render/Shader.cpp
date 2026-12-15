@@ -98,6 +98,11 @@ void Shader::setFloat(const std::string &name, float value) const
     glUniform1f(loc(name), value);
 }
 
+void Shader::setIntArray(const std::string &name, int count, const int *values) const
+{
+    glUniform1iv(loc(name), count, values);
+}
+
 void Shader::setFloatArray(const std::string &name, int count, const float *values) const
 {
     glUniform1fv(loc(name), count, values);

@@ -20,7 +20,7 @@ ThreadSafeQueue<ChunkMeshUploadRequest> RegionMeshStore::uploadQueue_;
 std::vector<ChunkMeshUploadRequest>     RegionMeshStore::pending_;
 std::atomic<size_t>                     RegionMeshStore::pendingCount_{0};
 std::unordered_map<int64_t, Region>     RegionMeshStore::regions_;
-std::vector<uint8_t>                    RegionMeshStore::slotScratch_;
+std::vector<uint16_t>                   RegionMeshStore::slotLodScratch_;
 size_t                                  RegionMeshStore::compactCursor_ = 0;
 size_t                                  RegionMeshStore::frameCopyBytes_ = 0;
 int                                     RegionMeshStore::frameGrowths_   = 0;
@@ -161,11 +161,20 @@ void RegionMeshStore::rebuildVao(RegionBucket& b) {
     glEnableVertexAttribArray(0);
     glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, sizeof(uint32_t), nullptr);
 
-    // Slot-Stream: MUSS IPointer sein (Integer-Attribut), sonst konvertiert GL
-    // still zu float und inSlot ist kaputt.
+    // Slot/LOD-Stream: beide Werte sind pro Vertex gespeichert, damit ein
+    // auslaufendes Same-Bucket-Mesh seinen eigenen LOD-Morph behält.
     glBindBuffer(GL_ARRAY_BUFFER, b.vboSlots);
     glEnableVertexAttribArray(1);
-    glVertexAttribIPointer(1, 1, GL_UNSIGNED_BYTE, sizeof(uint8_t), nullptr);
+    glVertexAttribIPointer(1, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
+
+    glBindBuffer(GL_ARRAY_BUFFER, b.vboMorphY2);
+    glEnableVertexAttribArray(2);
+    glVertexAttribIPointer(2, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
+
+    // Kantenmaske fuers Rand-Overlay: 1 Byte pro Vertex, 0 = kein Rand.
+    glBindBuffer(GL_ARRAY_BUFFER, b.vboEdge);
+    glEnableVertexAttribArray(3);
+    glVertexAttribIPointer(3, 1, GL_UNSIGNED_BYTE, sizeof(uint8_t), nullptr);
 
     if (b.ebo) glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b.ebo);
     glBindVertexArray(0);
@@ -176,7 +185,9 @@ void RegionMeshStore::ensureBucketInit(RegionBucket& b, BucketKind kind) {
     int vCap = initialVertCap(kind);
     int iCap = initialIdxCap(kind);
     b.vboVerts = makeBuffer(static_cast<size_t>(vCap) * sizeof(uint32_t));
-    b.vboSlots = makeBuffer(static_cast<size_t>(vCap) * sizeof(uint8_t));
+    b.vboSlots = makeBuffer(static_cast<size_t>(vCap) * sizeof(uint16_t));
+    b.vboMorphY2 = makeBuffer(static_cast<size_t>(vCap) * sizeof(uint16_t));
+    b.vboEdge    = makeBuffer(static_cast<size_t>(vCap) * sizeof(uint8_t));
     b.vertAlloc.reset(vCap);
     if (iCap > 0) {
         b.ebo = makeBuffer(static_cast<size_t>(iCap) * sizeof(uint32_t));
@@ -191,16 +202,26 @@ void RegionMeshStore::growBuffer(RegionBucket& b, bool vertexSide, int neededEle
         int newCap = std::max(oldCap * 2, oldCap + roundUpTo(neededElems, PAD_VERTS));
         // Vertex- und Slot-Buffer wachsen gemeinsam (gleiche Element-Indizes).
         GLuint newVerts = makeBuffer(static_cast<size_t>(newCap) * sizeof(uint32_t));
-        GLuint newSlots = makeBuffer(static_cast<size_t>(newCap) * sizeof(uint8_t));
+        GLuint newSlots = makeBuffer(static_cast<size_t>(newCap) * sizeof(uint16_t));
+        GLuint newMorph = makeBuffer(static_cast<size_t>(newCap) * sizeof(uint16_t));
+        GLuint newEdge  = makeBuffer(static_cast<size_t>(newCap) * sizeof(uint8_t));
         copyBuffer(b.vboVerts, newVerts, 0, 0, static_cast<size_t>(oldCap) * sizeof(uint32_t));
-        copyBuffer(b.vboSlots, newSlots, 0, 0, static_cast<size_t>(oldCap) * sizeof(uint8_t));
+        copyBuffer(b.vboSlots, newSlots, 0, 0, static_cast<size_t>(oldCap) * sizeof(uint16_t));
+        copyBuffer(b.vboMorphY2, newMorph, 0, 0, static_cast<size_t>(oldCap) * sizeof(uint16_t));
+        copyBuffer(b.vboEdge, newEdge, 0, 0, static_cast<size_t>(oldCap) * sizeof(uint8_t));
         glDeleteBuffers(1, &b.vboVerts);
         glDeleteBuffers(1, &b.vboSlots);
+        glDeleteBuffers(1, &b.vboMorphY2);
+        glDeleteBuffers(1, &b.vboEdge);
         b.vboVerts = newVerts;
         b.vboSlots = newSlots;
+        b.vboMorphY2 = newMorph;
+        b.vboEdge  = newEdge;
         b.vertAlloc.onGrown(newCap);
-        frameCopyBytes_ += static_cast<size_t>(oldCap) * (sizeof(uint32_t) + sizeof(uint8_t));
-        drawstats::frameUploadBytes += static_cast<size_t>(oldCap) * (sizeof(uint32_t) + sizeof(uint8_t));
+        constexpr size_t kVertexStreamBytes =
+            sizeof(uint32_t) + 2 * sizeof(uint16_t) + sizeof(uint8_t);
+        frameCopyBytes_ += static_cast<size_t>(oldCap) * kVertexStreamBytes;
+        drawstats::frameUploadBytes += static_cast<size_t>(oldCap) * kVertexStreamBytes;
     } else {
         int oldCap = b.idxAlloc.capacity;
         int newCap = std::max(std::max(oldCap * 2, oldCap + roundUpTo(neededElems, PAD_IDX)), PAD_IDX);
@@ -310,7 +331,7 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
         // LOD-Wechsel über eine Bucket-Grenze (z. B. textured → flat): der alte
         // Eintrag im bisherigen Opaque-Bucket wird bei aktivem Cross-Fade NICHT
         // sofort freigegeben, sondern als Fade-OUT weitergezeichnet, bis der neue
-        // LOD eingedithert ist (advanceFades gibt ihn dann frei).
+        // LOD eingeblendet ist (advanceFades gibt ihn dann frei).
         // War der Chunk vor diesem Upload überhaupt sichtbar? Muss VOR den
         // Release-/Fade-Out-Schleifen stehen und über ALLE Opaque-Buckets laufen:
         // ein LOD-Wechsel wandert zwischen Buckets, ist aber kein Neu-Erscheinen.
@@ -324,7 +345,7 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
             SlotAlloc& old = region.buckets[k].slots[slot];
             if (!old.live) continue;
             if (crossFade_ && fadeSeconds_ > 0.f && old.fadeDir >= 0) {
-                old.fadeDir   = -1;               // alten LOD ausdithern
+                old.fadeDir   = -1;               // alten LOD bis zum Ende stehen lassen
                 old.fadeStart = glfwGetTime();
                 haveFadeOut = true;
             } else {
@@ -353,7 +374,8 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
             haveFadeOut = true;
         }
         uploadIntoSlot(region, region.buckets[ki], kind, slot,
-                       req.vertices, req.indices, req.lodLevel, req.minY, req.maxY,
+                       req.vertices, req.morphY2, req.edgeMask, req.indices,
+                       req.lodLevel, req.minY, req.maxY,
                        sameBucketSwap);
         // Nur einblenden, wenn ein Vorgänger darunter liegt (reiner Neu-Load ohne
         // Vorgänger läuft über appearStart, s. unten).
@@ -373,7 +395,8 @@ void RegionMeshStore::uploadOne(ChunkMeshUploadRequest& req) {
         RegionBucket& tb = region.buckets[static_cast<int>(BucketKind::TransparentTri)];
         const bool tWasVisible = tb.slots[slot].live;
         uploadIntoSlot(region, tb, BucketKind::TransparentTri, slot,
-                       req.verticesT, req.indicesT, req.lodLevel, req.minYT, req.maxYT,
+                       req.verticesT, req.morphY2T, req.edgeMaskT, req.indicesT,
+                       req.lodLevel, req.minYT, req.maxYT,
                        false);
         tb.slots[slot].appearStart =
             (!tWasVisible && appearSeconds_ > 0.f) ? glfwGetTime() : 0.0;
@@ -432,6 +455,8 @@ void RegionMeshStore::advanceFades(double now) {
 
 void RegionMeshStore::uploadIntoSlot(Region& region, RegionBucket& b, BucketKind kind,
                                      int slot, const std::vector<uint32_t>& verts,
+                                     const std::vector<uint16_t>& morphY2,
+                                     const std::vector<uint8_t>& edgeMask,
                                      const std::vector<uint32_t>& indices,
                                      int lodLevel, int minY, int maxY, bool keepOld) {
     ensureBucketInit(b, kind);
@@ -476,9 +501,32 @@ void RegionMeshStore::uploadIntoSlot(Region& region, RegionBucket& b, BucketKind
 
     subData(b.vboVerts, static_cast<size_t>(sa.verts.first) * sizeof(uint32_t),
             static_cast<size_t>(nv) * sizeof(uint32_t), verts.data());
-    slotScratch_.assign(static_cast<size_t>(nv), static_cast<uint8_t>(slot));
-    subData(b.vboSlots, static_cast<size_t>(sa.verts.first) * sizeof(uint8_t),
-            static_cast<size_t>(nv) * sizeof(uint8_t), slotScratch_.data());
+    // Bits 0..5 = Slot (0..63), Bits 6..15 = LOD (0..1023). Per-Vertex-Werte
+    // bleiben auch für Outgoing-Meshes gültig, wenn der Live-Slot schon wechselt.
+    const uint16_t packedSlotLod = static_cast<uint16_t>((lodLevel << 6) | slot);
+    slotLodScratch_.assign(static_cast<size_t>(nv), packedSlotLod);
+    subData(b.vboSlots, static_cast<size_t>(sa.verts.first) * sizeof(uint16_t),
+            static_cast<size_t>(nv) * sizeof(uint16_t), slotLodScratch_.data());
+    static std::vector<uint16_t> noMorphScratch;
+    const std::vector<uint16_t>* morph = &morphY2;
+    if (morphY2.size() != verts.size()) {
+        noMorphScratch.assign(static_cast<size_t>(nv), 0xFFFFu);
+        morph = &noMorphScratch;
+    }
+    if (nv > 0)
+        subData(b.vboMorphY2, static_cast<size_t>(sa.verts.first) * sizeof(uint16_t),
+                static_cast<size_t>(nv) * sizeof(uint16_t), morph->data());
+    // Kantenmaske: 0 ist der korrekte Ruhewert ("kein Rand"), der Fallback ist
+    // also schlicht ein Null-Block - anders als beim Morph-Sentinel 0xFFFF.
+    static std::vector<uint8_t> noEdgeScratch;
+    const std::vector<uint8_t>* edges = &edgeMask;
+    if (edgeMask.size() != verts.size()) {
+        if (noEdgeScratch.size() < static_cast<size_t>(nv)) noEdgeScratch.assign(nv, 0u);
+        edges = &noEdgeScratch;
+    }
+    if (nv > 0)
+        subData(b.vboEdge, static_cast<size_t>(sa.verts.first) * sizeof(uint8_t),
+                static_cast<size_t>(nv) * sizeof(uint8_t), edges->data());
     if (ni > 0)
         subData(b.ebo, static_cast<size_t>(sa.idx.first) * sizeof(uint32_t),
                 static_cast<size_t>(ni) * sizeof(uint32_t), indices.data());
@@ -588,7 +636,8 @@ void RegionMeshStore::processUploads(size_t maxBytes, int camCX, int camCZ) {
             auto& req = pending_[done];
             bytesUploaded += (req.vertices.size() + req.indices.size() +
                               req.verticesT.size() + req.indicesT.size()) * sizeof(uint32_t)
-                           + (req.vertices.size() + req.verticesT.size()) * sizeof(uint8_t);
+                           + (req.vertices.size() + req.verticesT.size()) *
+                               (2 * sizeof(uint16_t) + sizeof(uint8_t));
             uploadOne(req);
         }
         pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(done));
@@ -636,7 +685,9 @@ void RegionMeshStore::compactBucket(RegionBucket& b) {
     const int newICap = liveI > 0 ? std::max(roundUpTo(liveI + liveI / 4, PAD_IDX), PAD_IDX) : b.idxAlloc.capacity;
 
     GLuint newVerts = makeBuffer(static_cast<size_t>(newVCap) * sizeof(uint32_t));
-    GLuint newSlots = makeBuffer(static_cast<size_t>(newVCap) * sizeof(uint8_t));
+    GLuint newSlots = makeBuffer(static_cast<size_t>(newVCap) * sizeof(uint16_t));
+    GLuint newMorph = makeBuffer(static_cast<size_t>(newVCap) * sizeof(uint16_t));
+    GLuint newEdge  = makeBuffer(static_cast<size_t>(newVCap) * sizeof(uint8_t));
     GLuint newEbo   = b.ebo ? makeBuffer(static_cast<size_t>(newICap) * sizeof(uint32_t)) : 0;
 
     int vWrite = 0, iWrite = 0;
@@ -648,6 +699,14 @@ void RegionMeshStore::compactBucket(RegionBucket& b) {
                    static_cast<size_t>(vWrite) * sizeof(uint32_t),
                    static_cast<size_t>(sa.usedVerts) * sizeof(uint32_t));
         copyBuffer(b.vboSlots, newSlots,
+                   static_cast<size_t>(sa.verts.first) * sizeof(uint16_t),
+                   static_cast<size_t>(vWrite) * sizeof(uint16_t),
+                   static_cast<size_t>(sa.usedVerts) * sizeof(uint16_t));
+        copyBuffer(b.vboMorphY2, newMorph,
+                   static_cast<size_t>(sa.verts.first) * sizeof(uint16_t),
+                   static_cast<size_t>(vWrite) * sizeof(uint16_t),
+                   static_cast<size_t>(sa.usedVerts) * sizeof(uint16_t));
+        copyBuffer(b.vboEdge, newEdge,
                    static_cast<size_t>(sa.verts.first) * sizeof(uint8_t),
                    static_cast<size_t>(vWrite) * sizeof(uint8_t),
                    static_cast<size_t>(sa.usedVerts) * sizeof(uint8_t));
@@ -667,9 +726,13 @@ void RegionMeshStore::compactBucket(RegionBucket& b) {
 
     glDeleteBuffers(1, &b.vboVerts);
     glDeleteBuffers(1, &b.vboSlots);
+    glDeleteBuffers(1, &b.vboMorphY2);
+    glDeleteBuffers(1, &b.vboEdge);
     if (b.ebo) glDeleteBuffers(1, &b.ebo);
     b.vboVerts = newVerts;
     b.vboSlots = newSlots;
+    b.vboMorphY2 = newMorph;
+    b.vboEdge  = newEdge;
     b.ebo      = newEbo;
 
     b.vertAlloc.reset(newVCap);
@@ -690,7 +753,9 @@ void RegionMeshStore::maybeCompactSome() {
     std::advance(it, static_cast<std::ptrdiff_t>(compactCursor_ % regions_.size()));
     while (checked < maxCheck && checked < regions_.size()) {
         for (RegionBucket& b : it->second.buckets) {
-            if (b.vertAlloc.capacity >= COMPACT_MIN_CAP_ELEMS &&
+            // Same-Bucket-Cross-Fade-Vorgänger liegen außerhalb der Live-Slots.
+            // Kompaktierung würde sie freigeben und mitten im Übergang entfernen.
+            if (b.outgoing.empty() && b.vertAlloc.capacity >= COMPACT_MIN_CAP_ELEMS &&
                 b.vertAlloc.freeTotal() > b.vertAlloc.capacity / 2) {
                 compactBucket(b);
                 compactCursor_ += checked + 1;
@@ -868,6 +933,8 @@ void RegionMeshStore::destroyBucketGL(RegionBucket& b) {
     if (b.vao)      glDeleteVertexArrays(1, &b.vao);
     if (b.vboVerts) glDeleteBuffers(1, &b.vboVerts);
     if (b.vboSlots) glDeleteBuffers(1, &b.vboSlots);
+    if (b.vboMorphY2) glDeleteBuffers(1, &b.vboMorphY2);
+    if (b.vboEdge)    glDeleteBuffers(1, &b.vboEdge);
     if (b.ebo)      glDeleteBuffers(1, &b.ebo);
     b = RegionBucket{};
 }
@@ -897,7 +964,8 @@ size_t RegionMeshStore::gpuBytes() {
     size_t total = 0;
     for (const auto& [k, region] : regions_)
         for (const RegionBucket& b : region.buckets)
-            total += static_cast<size_t>(b.vertAlloc.capacity) * (sizeof(uint32_t) + sizeof(uint8_t))
+            total += static_cast<size_t>(b.vertAlloc.capacity) *
+                         (sizeof(uint32_t) + 2 * sizeof(uint16_t) + sizeof(uint8_t))
                    + static_cast<size_t>(b.idxAlloc.capacity) * sizeof(uint32_t);
     // Fern-Region-Pool (Origins/Indirect sind transiente Stream-Buffer, ~KB).
     total += static_cast<size_t>(farVertAlloc_.capacity) * sizeof(uint32_t)

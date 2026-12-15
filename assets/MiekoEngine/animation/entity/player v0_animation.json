@@ -1,0 +1,116 @@
+{
+  "default": "idle",
+
+  "skeletal_clips": {
+    "idle": {
+      "clip": "Idle_Loop",
+      "role": "idle",
+      "speed": 1.0,
+      "loop": true,
+      "fade": 0.22
+    },
+
+    "walk": {
+      "clip": "Walk_Loop",
+      "role": "ground",
+      "groundSpeed": 1.7,
+      "syncPhase": true,
+      "loop": true,
+      "fade": 0.16
+    },
+    "jog": {
+      "clip": "Jog_Fwd_Loop",
+      "role": "ground",
+      "groundSpeed": 4.5,
+      "syncPhase": true,
+      "loop": true,
+      "fade": 0.16
+    },
+    "sprint": {
+      "clip": "Sprint_Loop",
+      "role": "ground",
+      "groundSpeed": 8.0,
+      "syncPhase": true,
+      "loop": true,
+      "fade": 0.16
+    },
+
+    "crouch_idle": {
+      "clip": "Crouch_Idle_Loop",
+      "role": "crouch_idle",
+      "loop": true,
+      "fade": 0.2
+    },
+    "crouch_walk": {
+      "clip": "Crouch_Fwd_Loop",
+      "role": "crouch_ground",
+      "groundSpeed": 1.5,
+      "syncPhase": true,
+      "loop": true,
+      "fade": 0.18
+    },
+
+    "jump_start": {
+      "clip": "Jump_Start",
+      "role": "jump_start",
+      "loop": false,
+      "fade": 0.06
+    },
+    "jump_loop": {
+      "clip": "Jump_Loop",
+      "role": "jump_loop",
+      "loop": true,
+      "fade": 0.12
+    },
+    "jump_land": {
+      "clip": "Jump_Land",
+      "role": "jump_land",
+      "loop": false,
+      "fade": 0.06
+    }
+  },
+
+  "foot_ik": {
+    "enabled": true,
+    "hip": "pelvis",
+    "legs": [
+      { "thigh": "thigh_l", "calf": "calf_l", "foot": "foot_l" },
+      { "thigh": "thigh_r", "calf": "calf_r", "foot": "foot_r" }
+    ],
+    "probeUp": 0.6,
+    "maxDrop": 0.7,
+    "maxRise": 0.55,
+    "footOffset": 0.0,
+    "maxKneeBendDeg": 105,
+    "maxFootRollDeg": 20,
+    "blendSeconds": 0.12,
+    "weight": 1.0
+  },
+
+  "bone_masks": {
+    "upper_body": { "roots": ["spine_01"], "children": true, "falloff": 0.3 },
+    "head":       { "roots": ["neck_01"],  "children": true },
+    "arms":       { "roots": ["clavicle_l", "clavicle_r"], "children": true }
+  },
+
+  "layers": [
+    {
+      "name": "breath",
+      "mask": "upper_body",
+      "blend": "additive",
+      "clip": "Idle_Loop",
+      "reference": "Idle_Loop",
+      "speed": 0.4,
+      "weight": 0.0,
+      "fade": 0.9
+    },
+    {
+      "name": "upper",
+      "mask": "upper_body",
+      "blend": "override",
+      "clip": "Pistol_Idle_Loop",
+      "weight": 0.0,
+      "fade": 0.25
+    }
+  ]
+}

@@ -34,9 +34,8 @@ enum class BlockFacing : uint8_t {
 // Fester, kompakter Zustand pro Blockposition. Große bzw. variable Daten wie
 // Inventare liegen separat im Chunk, damit nicht jeder Block einen vector trägt.
 struct Block_Data {
-    // Integration-test default: every non-air block is a lower half slab.
-    // Use 0b11111111 for a full block, or combine binary_block_volume bits for
-    // stairs, corners, and other 2×2×2 voxel shapes.
+    // 0b11111111 = voller Block. Einzelne Bits belegen je einen der acht
+    // 0,5³-Teilwürfel und erlauben so Halbblöcke, Ecken und Treppenformen.
     uint8_t blockVolume = 0xFF;
     BlockFacing facing = BlockFacing::PosX;
     uint8_t flags = 0;

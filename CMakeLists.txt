@@ -5,6 +5,11 @@ project(Game_Engine)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Laufzeit-Entwicklungswerkzeuge sind unabhängig vom Spiel-Build abschaltbar.
+# Für einen schlanken Build beide Optionen auf OFF setzen.
+option(GAME_DEV_TOOLS "ImGui-basierte Entwicklungswerkzeuge mitbauen" ON)
+option(GAME_DEV_LOD_COLORS "Optionale Chunk-LOD-Farbvisualisierung mitbauen" ON)
+
 # Schnellere Builds: mehrere .cpp werden zu einer Translation Unit zusammengefasst
 set(CMAKE_UNITY_BUILD ON)
 
@@ -63,32 +68,34 @@ target_include_directories(fastNoise PUBLIC
 )
 
 
-# -------- ImGui --------
-set(IMGUI_DIR lib/ImGUI/imgui-master)
+# -------- ImGui: nur im Entwicklungs-Build --------
+if (GAME_DEV_TOOLS)
+    set(IMGUI_DIR lib/ImGUI/imgui-master)
 
-add_library(imgui STATIC
-        ${IMGUI_DIR}/imgui.cpp
-        ${IMGUI_DIR}/imgui_draw.cpp
-        ${IMGUI_DIR}/imgui_tables.cpp
-        ${IMGUI_DIR}/imgui_widgets.cpp
-        ${IMGUI_DIR}/imgui_demo.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
-)
+    add_library(imgui STATIC
+            ${IMGUI_DIR}/imgui.cpp
+            ${IMGUI_DIR}/imgui_draw.cpp
+            ${IMGUI_DIR}/imgui_tables.cpp
+            ${IMGUI_DIR}/imgui_widgets.cpp
+            ${IMGUI_DIR}/imgui_demo.cpp
+            ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
+            ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+    )
 
-target_include_directories(imgui PUBLIC
-        ${IMGUI_DIR}
-        ${IMGUI_DIR}/backends
-)
+    target_include_directories(imgui PUBLIC
+            ${IMGUI_DIR}
+            ${IMGUI_DIR}/backends
+    )
 
-target_link_libraries(imgui
-        glfw
-        glad
-        magic_enum
-)
+    target_link_libraries(imgui
+            glfw
+            glad
+            magic_enum
+    )
 
-# ImGui hat einen eigenen internen OpenGL-Loader der mit glad im Unity-Build kollidiert
-set_target_properties(imgui PROPERTIES UNITY_BUILD OFF)
+    # ImGui hat einen eigenen internen OpenGL-Loader der mit glad im Unity-Build kollidiert
+    set_target_properties(imgui PROPERTIES UNITY_BUILD OFF)
+endif ()
 
 # -------- FFmpeg --------
 set(FFMPEG_DIR "${CMAKE_SOURCE_DIR}/lib/ffmpeg")
@@ -143,7 +150,6 @@ add_library(GameEngine
         Engine_/render/Window.cpp
 
         # Resources
-        Engine_/resources/ImGUIManager.cpp
         Engine_/resources/InputManager.cpp
         Engine_/resources/MeshLibary/MeshLibrary.cpp
         Engine_/resources/MeshLibary/ModelLibrary.cpp
@@ -156,8 +162,6 @@ add_library(GameEngine
 
         # Video
         Engine_/resources/Video/VideoPlayer.cpp
-
-
 
 
         # World
@@ -173,6 +177,8 @@ add_library(GameEngine
         Engine_/Game-Engine.h
         Engine_/ecs/ecs_rendersnapshot.cpp
         Engine_/ecs/ecs_rendersnapshot.h
+        Engine_/ecs/ecs_animation.cpp
+        Engine_/ecs/ecs_animation.h
         Engine_/render/render_drawEntities.cpp
         Engine_/render/render_drawEntities.h
         Engine_/render/RegionMeshStore.cpp
@@ -207,10 +213,11 @@ add_library(GameEngine
         Engine_/resources/MeshLibary/ChunkMeshLibrary.cpp
         Engine_/resources/MeshLibary/ChunkMeshLibrary.h
         Engine_/resources/MeshLibary/GpuBufferUtils.h
+        Engine_/resources/MeshLibary/TwoBoneIK.h
         Engine_/world/Block_Data.cpp
         Engine_/world/Block_Data.h
-        Engine_/render/LoadingScreen.cpp
-        Engine_/render/LoadingScreen.h
+        Game/Worlds/testWorlds/LoadingScreen.cpp
+        Game/Worlds/testWorlds/LoadingScreen.h
         Engine_/core/FrameLimiter.h
 )
 
@@ -218,6 +225,16 @@ target_include_directories(GameEngine
         PUBLIC
         Engine_
 )
+
+if (GAME_DEV_TOOLS)
+    target_sources(GameEngine PRIVATE Engine_/resources/ImGUIManager.cpp)
+    target_compile_definitions(GameEngine PUBLIC GAME_DEV_TOOLS=1)
+    target_link_libraries(GameEngine PUBLIC imgui)
+endif ()
+
+if (GAME_DEV_LOD_COLORS)
+    target_compile_definitions(GameEngine PUBLIC GAME_DEV_LOD_COLORS=1)
+endif ()
 
 target_precompile_headers(GameEngine PRIVATE
         # Stdlib
@@ -243,7 +260,6 @@ target_link_libraries(GameEngine
         glm                  # Game braucht glm
         glfw
         glad
-        imgui
         stb
         magic_enum
         ffmpeg
@@ -258,10 +274,17 @@ target_link_libraries(GameEngine
 # =========================================================
 add_executable(Game
         Game/Game.cpp
-        Game/Worlds/flecsSystemTest.cpp
-        Game/Worlds/flecsSystemTest.h
-
-
+        Game/Worlds/GreenFlora.cpp
+        Game/Worlds/GreenFlora.h
+        Game/Worlds/GreenFloraRuntime.cpp
+        Game/Worlds/GreenFloraRuntime.h
+        Game/Worlds/GreenFloraChunkObjects.cpp
+        Game/Worlds/GreenFloraChunkObjects.h
+        Game/Worlds/GreenFloraTerrain.h
+        Game/player.cpp
+        Game/player.h
+        Game/Worlds/GreenFloraBiom.cpp
+        Game/Worlds/GreenFloraBiom.h
 )
 
 target_link_libraries(Game
@@ -284,6 +307,7 @@ add_custom_command(TARGET Game POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:Game>/assets"
-)
 
+        COMMENT "Kopiere Game Assets..."
+)
 

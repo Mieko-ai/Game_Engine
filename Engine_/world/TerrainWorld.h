@@ -119,9 +119,8 @@ protected:
     // A/B-Toggle, bis die Migration abgenommen ist (danach entfällt der alte Pfad).
     static constexpr bool kUseUnifiedDensity = true;
 
-    // LOD-Cross-Fade (Nahband, Screen-Door): ein diskreter LOD-Swap (bes. der harte
-    // Textur→Flat-Wechsel) wird ~lodFadeSeconds lang dither-übergeblendet statt hart
-    // getauscht → der Spieler bemerkt den Detailwechsel nicht. Laufzeit-Toggle: Taste L.
+    // LOD-Cross-Fade (Nahband, Alpha): ein diskreter LOD-Swap wird für
+    // lodFadeSeconds überblendet statt in einem Frame getauscht. Laufzeit-Toggle: Taste L.
     static constexpr bool kUseLodCrossFade = true;
 
     // Occlusion-Culling (Region-Queries, nur Nahband bis fullVoxelRadiusChunks_).
@@ -166,14 +165,16 @@ protected:
     // (fillChunkFromDensity) und Fernband-Meshes (densityColumn im Mesher)
     // stammen beide hieraus. Loaderloop zeigt auf dieses stabile Member.
     TerrainDensityFn densityFn_;
+    TerrainBlockVolumeFn blockVolumeFn_;
 
     // Setzt densityFn_ und leitet chunkGen_ daraus ab (Dichte-Eintrittspunkt).
-    void setTerrain(TerrainDensityFn fn);
+    void setTerrain(TerrainDensityFn fn, TerrainBlockVolumeFn blockVolumeFn = {});
 
     // Füllt einen Chunk aus der Dichtefunktion: dünner Wrapper über
     // densityFillBlocks (nur noch Legacy-/Paritäts-Pfad; live generiert der
     // Loader-Worker via requestChunkGenerate).
-    static void fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn, int lattice);
+    static void fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn, int lattice,
+                                     const TerrainBlockVolumeFn& blockVolumeFn = {});
 
     // Per-Frame-Byte-Budget für Chunk-GPU-Uploads (0 = unbegrenzt) — verhindert
     // Frame-Spikes, wenn viele Meshes gleichzeitig fertig werden.

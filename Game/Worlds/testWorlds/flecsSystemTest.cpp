@@ -4,15 +4,13 @@
 
 #include "flecsSystemTest.h"
 
-#include "loading/CreateEntity.h"
 #include <iostream>
-#include <resources/EcsComponents.h>
-#include "../../Engine_/resources/MeshLibary/MeshLibrary.h"
 
-#include "TestTerrain.h"
-#include "loading/CreateEntity.h"
-#include "../../Engine_/render/LoadingScreen.h"
+#include "../GreenFloraTerrain.h"
+
+#include "LoadingScreen.h"
 #include "render/GpuUploader.h"
+#include "resources/Audio/Audio.h"
 
 // Paritätstest (Migrations-Schritt 7, temporär): erzwingt fillChunkFromDensity
 // mit Gitter 1 und vergleicht jeden Chunk voxelweise gegen die alte manuelle
@@ -20,7 +18,7 @@
 // GRÜN GELAUFEN (User-Abnahme) — aus; Hook fliegt im Cleanup ganz raus.
 static constexpr bool kDensityParityCheck = true;
 
-flecsSystemTest::flecsSystemTest(Window &window) : TerrainWorld(window), player(nullptr) {
+flecsSystemTest::flecsSystemTest(Window &window) : TerrainWorld(window){
 }
 
 flecsSystemTest::~flecsSystemTest() = default;
@@ -29,31 +27,21 @@ void flecsSystemTest::setUpWorld() {
     TerrainWorld::setUpWorld();
 
 
-    // Über dem Terrain spawnen. Gemessen über eine Kachel: Boden p50 33, p99 68,
-    // Maximum 117 (Turmspitzen); Inseln liegen bei y 104..116. y = 85 sitzt über
-    // dem Gelände, unter den Inseln, und lässt die Türme aufragen.
-    camera.Position = glm::vec3(20.0f, 90.0f, 0.0f);
-#ifndef NDEBUG
+    // Die Startposition liegt in der Mitte der fest verankerten Startinsel.
+    const int playerX = 0;
+    const int playerZ = 0;
+    const float playerGroundY =
+            static_cast<float>(greenFlora::groundSurfaceY(playerX, playerZ));
+    camera.Position = glm::vec3(static_cast<float>(playerX),
+                                playerGroundY + 48.0f,
+                                static_cast<float>(playerZ));
     camera.setMovable(true);
-#else
-    camera.setMovable(false);
-#endif
-
-    camera.setMovable(true);
+    // Kamera zum Start leicht nach unten neigen, damit das Terrain sichtbar ist.
+    camera.ProcessMouseMovement(0.0f, -250.0f);
     // Start with the cursor captured for FPS-style camera control (press X to free it).
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
-    flecs::entity player_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/robot.json",
-                                                     glm::vec3(20, 80, 0), "player");
-    flecs::entity block_entity = CreateEntity::load(world, "assets/MiekoEngine/style/entity/block.json",
-                                                    glm::vec3(30, 80, 0), "block");
-    forceLoad();
-    std::cout << "[setup] ShaderId=" << player_entity.has<ecs::ShaderId>()
-            << " MeshHandle=" << player_entity.has<MeshHandle>()
-            << " TextureComponent=" << player_entity.has<ecs::TextureComponent>()
-            << " Transformation=" << player_entity.has<ecs::Transformation>() << "\n";
-    std::cout << "[setup block] MultiTexture=" << block_entity.has<ecs::MultiTextureComponent>()
-            << " MeshHandle=" << block_entity.has<MeshHandle>() << "\n";
+    // TODO: Flecs-Objekte später hier aus einer eigenen Objekt-Palette erzeugen.
 
     // Terrain wird um die Kamera gestreamt (Dichte-Funktion in loadChunks),
     // statt vorab als großes statisches Gitter zu laden.
@@ -64,7 +52,9 @@ void flecsSystemTest::setUpWorld() {
     //   waitForLoadedChunks(config_.preloadRadiusChunks);
 
     //--------------loading screen ---------------------
-    std::atomic_bool isLoading{true};
+    std::atomic_bool isLoading{false};
+
+    const auto ready_sound = Audio::load_sound("assets/audio/test.mp3");
 
     LoadingScreen screen("assets/textures/img.png",
                          "assets/textures/img_2.png",
@@ -109,6 +99,7 @@ void flecsSystemTest::setUpWorld() {
                 if (isLoading.exchange(false)) {
                     const float loadSeconds =
                             std::chrono::duration<float>(Clock::now() - chunkLoadingStart).count();
+                    Audio::play_sound(ready_sound, false);
                     std::cout << "[LoadingScreen] chunks ready after "
                             << loadSeconds << " seconds\n";
                 }
@@ -148,37 +139,30 @@ void flecsSystemTest::setUpWorld() {
     );
 }
 
+
+
+
 void flecsSystemTest::loadChunks() {
-    // Nur diese drei Blöcke existieren (assets/MiekoEngine/blocks). Weitere
-    // anzulegen bringt ohne neue Texturen nichts: die "color" im Block-JSON färbt
-    // nur das Fern-LOD ein — ein "Schnee"-Block mit smooth_stone.png wäre nah grau
-    // und fern weiß. Also die drei nach Tiefe UND Hangneigung verteilen.
-    const int grassId = blockLib_.getBlock("grass");
-    const int dirtId = blockLib_.getBlock("dirt");
+    // Greenflora nutzt für das ganze Terrain nur Stein. Weitere Blöcke können
+    // später hier als eigene Palette-Regel ergänzt werden.
     const int stoneId = blockLib_.getBlock("stone");
 
-    // Generierung selbst in TestTerrain.h (engine-frei, dadurch standalone prüfbar);
-    // hier nur das Mapping abstraktes Material -> BlockId dieser Welt.
     setTerrain(TerrainDensityFn(
-        [grassId, dirtId, stoneId](int wx, int wy, int wz, int step) -> DensitySample {
-            const testterrain::Sample s = testterrain::sampleAt(wx, wy, wz, step);
-            int id = stoneId;
-            switch (s.material) {
-                case testterrain::Material::Grass: id = grassId;
-                    break;
-                case testterrain::Material::Dirt: id = dirtId;
-                    break;
-                case testterrain::Material::Stone: id = stoneId;
-                    break;
-            }
-            return DensitySample{s.density, static_cast<BlockId>(id)};
+        [stoneId](int wx, int wy, int wz, int step) -> DensitySample {
+            const greenFlora::Sample sample = greenFlora::sampleAt(wx, wy, wz, step);
+            return DensitySample{sample.density, static_cast<BlockId>(stoneId)};
         }));
 }
 
 void flecsSystemTest::reload() {
-    // Full chunk reload: drop every chunk; streaming regenerates them around the camera.
+    // Laufende Worker abschließen, damit sich der Noise-Cache nicht ändert,
+    // während ein Chunk ihn gerade liest.
+    Loaderloop::waitUntilDone();
+    updateLoader();
+
+    greenFlora::reloadNoiseLayers();
     chunkManager_.clearAll();
-    std::cout << "[reload] clearing chunks; streaming will regenerate them\n";
+    std::cout << "[reload] world configuration reloaded; chunks are regenerating\n";
 }
 
 void flecsSystemTest::onUpdate(float deltaTime) {

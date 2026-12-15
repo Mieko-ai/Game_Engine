@@ -5,7 +5,9 @@
 #include "Engine_Game.h"
 #include <thread>
 
+#ifdef GAME_DEV_TOOLS
 #include "../resources/ImGUIManager.h"
+#endif
 #include "../resources/TexturLibary/TextureManager.h"
 #include "../resources/ShaderLibary/ShaderLibary.h"
 #include "resources/Video/VideoPlayer.h"
@@ -116,7 +118,9 @@ void Engine_Game::loop() {
             }
         }
         VideoPlayer::renderAll();
+#ifdef GAME_DEV_TOOLS
         ImGUIManager::UpdateRenderFrame();
+#endif
         window.swapBuffers();
 
     }
