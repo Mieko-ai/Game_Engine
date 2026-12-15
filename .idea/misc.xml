@@ -4,4 +4,11 @@
     <option name="pythonIntegrationState" value="YES" />
   </component>
   <component name="CMakeWorkspace" PROJECT_DIR="$PROJECT_DIR$" />
+  <component name="CidrRootsConfiguration">
+    <excludeRoots>
+      <file path="$PROJECT_DIR$/$CMakeCurrentBuildDir$" />
+      <file path="$PROJECT_DIR$/.claude" />
+      <file path="$PROJECT_DIR$/.codex" />
+    </excludeRoots>
+  </component>
 </project>

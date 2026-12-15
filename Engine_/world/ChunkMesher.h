@@ -42,7 +42,9 @@ public:
     // and far tiles share this path. Worker-thread-safe.
     static ChunkMeshData buildFar(int chunkX, int chunkZ, int lod,
                                   const TerrainColumnFn& col, const BlockLib& lib,
-                                  const ColumnEditIndex* edits = nullptr);
+                                  const ColumnEditIndex* edits = nullptr,
+                                  const NeighborMasks* transitionNeighbors = nullptr,
+                                  uint8_t transitionMask = 0);
 
     // Fern-Region (Phase 3): EIN Mesh pro 8×8-Chunk-Region mit 16-Block-Basisraster.
     // Der experimentelle LOD-7-Pfad trianguliert die gemeinsame Höhenquelle und
@@ -65,7 +67,9 @@ public:
     static ChunkMeshData buildFar(int chunkX, int chunkZ, int lod,
                                   const TerrainDensityFn& fn, const BlockLib& lib,
                                   const ColumnEditIndex* edits = nullptr,
-                                  int sourceStep = 0);
+                                  int sourceStep = 0,
+                                  const NeighborMasks* transitionNeighbors = nullptr,
+                                  uint8_t transitionMask = 0);
     static ChunkMeshData buildFarRegion(int regionX, int regionZ,
                                         const TerrainDensityFn& fn, const BlockLib& lib,
                                         const ColumnEditIndex* edits = nullptr);
@@ -86,13 +90,20 @@ private:
                                        const TerrainColumnSpansFn& col, const BlockLib& lib,
                                        const ColumnEditIndex* edits,
                                        const TerrainColumnSpansFn* morphParent = nullptr,
-                                       const TerrainColumnSpansFn* editBase = nullptr);
+                                       const TerrainColumnSpansFn* editBase = nullptr,
+                                       const NeighborMasks* transitionNeighbors = nullptr,
+                                       uint8_t transitionMask = 0);
 
+    // wantEdges: zusaetzlich die Kantenmaske fuers Rand-Overlay erzeugen
+    // (ChunkMeshData::edgeMask). Keyt den Greedy-Merge mit, bricht also Quads am
+    // 1 Block breiten Rand jeder Materialflaeche auf - deshalb nur einschalten,
+    // wenn die Welt ueberhaupt Overlays benutzt und das LOD texturiert wird.
     static ChunkMeshData buildGreedy(const std::vector<BlockId>& blocks,
                                      const BlockLib& lib,
                                      bool skipBuriedSlices,
                                      const NeighborMasks& nb,
-                                     int horizontalMorphGrid = 0);
+                                     int horizontalMorphGrid = 0,
+                                     bool wantEdges = false);
 
     // Greedy mesher on a 2×2×2 subvoxel grid. It is selected only when at least
     // one non-air block has a volume mask other than 0xFF.

@@ -25,7 +25,7 @@ static bool transparentBlock(const BlockLib& lib, int blockId) {
 }
 
 static const int CS  = CHUNK_SIZE;   // 16
-static const int CH  = CHUNK_HEIGHT; // 128
+static const int CH  = CHUNK_HEIGHT; // 255
 static constexpr uint16_t kNoMorph = 0xFFFFu;
 static constexpr int kMorphYQuarterMax = 1023;
 
@@ -117,13 +117,29 @@ ChunkMeshData ChunkMesher::build(const std::vector<BlockId>& blocks,
 
     // Layer-Distanz-Culling (game.json maxDistanceChunks): Blöcke, deren Render-
     // Layer ab diesem LOD unsichtbar ist, wie Luft behandeln — EINE gefilterte
-    // Kopie statt Sonderfällen in allen Meshern (65k-Scan « Meshing-Kosten).
+    // Kopie statt Sonderfällen in allen Meshern.
+    // ACHTUNG, das ist KEIN Sonderfall: cullFromLod wird aus maxDistanceChunks auf
+    // den Start des nächsten LOD-Bands gesnappt, CUTOUT(12) landet damit bei LOD 1
+    // — der Zweig greift also bei JEDEM Build ab LOD 1, d. h. für die große
+    // Mehrheit aller Chunks. Zwei verhaltensgleiche Änderungen:
+    //   1. Der Scratch-Puffer lebt thread_local weiter. Vorher war das pro Build
+    //      eine 64-KiB-Allokation samt Freigabe, auf 6 Worker-Threads parallel
+    //      (genau die Allokations-Last, wegen der Loaderloop::init die Worker-Zahl
+    //      deckelt). assign() behält die Kapazität bei.
+    //   2. Die Layer-Abfrage wird in eine 256-Byte-Tabelle vorgezogen. blockCulledAt
+    //      kostet pro Aufruf zwei Array-Indirektionen (blocks_[id].renderLayer →
+    //      layerCullFromLod_[layer]) plus Bounds-Checks; als Tabelle ist es ein
+    //      L1-Lookup, und die Schleife wird vektorisierbar.
     const std::vector<BlockId>* src = &blocks;
-    std::vector<BlockId> filtered;
     if (lib.anyLayerCulledAt(lod)) {
-        filtered = blocks;
+        thread_local std::vector<BlockId> filtered;
+        std::array<bool, 256> culled{};            // Index 0 (Luft) bleibt false
+        const int idCount = std::min(lib.blockCount(), 256);
+        for (int id = 1; id < idCount; ++id)
+            culled[static_cast<std::size_t>(id)] = lib.blockCulledAt(id, lod);
+        filtered.assign(blocks.begin(), blocks.end());
         for (BlockId& id : filtered)
-            if (id && lib.blockCulledAt(id, lod)) id = 0;
+            if (culled[id]) id = 0;
         src = &filtered;
     }
 
@@ -131,6 +147,15 @@ ChunkMeshData ChunkMesher::build(const std::vector<BlockId>& blocks,
     // Scan läuft dank Short-Circuit nur dort, wo buildVolume überhaupt in Frage
     // kommt — für die große Mehrheit der Chunks (LOD 2+) entfällt er ganz.
     auto hasPartialVolume = [&] {
+        // Ohne Block_Data-Snapshot liefert volumeAt konstant DEFAULT_BLOCK_VOLUME.
+        // Ist das der Vollblock, kann die Bedingung unten für KEINEN Index zutreffen
+        // — der 65k-Scan hat dasselbe Ergebnis nur teurer ermittelt. Greift bei jedem
+        // Rebuild eines Chunks ohne Teilblöcke. Die if-constexpr-Klammer hält die
+        // Abkürzung an die Gleichheit der beiden Konstanten gebunden: ändert sich
+        // Block_Data{}.blockVolume, fällt sie automatisch weg.
+        if constexpr (DEFAULT_BLOCK_VOLUME == FULL_BLOCK_VOLUME) {
+            if (!blockData || blockData->empty()) return false;
+        }
         for (std::size_t i = 0; i < src->size(); ++i)
             if ((*src)[i] != Air && volumeAt(blockData, i) != FULL_BLOCK_VOLUME)
                 return true;
@@ -155,7 +180,14 @@ ChunkMeshData ChunkMesher::build(const std::vector<BlockId>& blocks,
     }
     else if (lod >= 4)               d = buildMerged(*src, lib, 1 << (lod - 3));
     else if (wantVolume)             d = buildVolume(*src, blockData, lib, nb);
-    else                             d = buildGreedy(*src, lib, lod >= 1, nb);
+    else {
+        // Rand-Overlay nur im texturierten Nahband (LOD 0..3). Ab LOD 4 zeichnet
+        // der Shader ohnehin Flat-Farben, und der Rand wuerde dort nur Quads
+        // aufbrechen. Das ganze Band statt nur LOD 0, damit die Kontur beim
+        // LOD-Wechsel innerhalb des Nahbands nicht aufpoppt.
+        const bool wantEdges = lib.anyOverlay() && lod <= CHUNK_TEXTURE_MAX_LOD;
+        d = buildGreedy(*src, lib, lod >= 1, nb, 0, wantEdges);
+    }
     d.lodLevel = lod; // exact requested lod drives render style/primitive in drawChunks
 
 
@@ -197,18 +229,23 @@ ChunkMeshData ChunkMesher::build(const std::vector<BlockId>& blocks,
 }
 
 // Helper: emit one quad into out, updating vertexBase
+// edge: Kantenmaske fuers Rand-Overlay (s. ChunkEdgeMask) oder -1 = dieser Mesh
+// fuehrt keinen Kanten-Strom. Entweder ALLE Quads eines Meshes geben eine Maske
+// mit oder keines - sonst laeuft edgeMask gegen vertices aus dem Takt.
 static void emitQuad(ChunkMeshData& out,
                      int x0, int y0, int z0,
                      int x1, int y1, int z1,
                      int x2, int y2, int z2,
                      int x3, int y3, int z3,
-                     int face, int texId)
+                     int face, int texId, int edge = -1)
 {
     uint32_t base = static_cast<uint32_t>(out.vertices.size());
     out.vertices.push_back(packVertex(x0 * 2, y0 * 2, z0 * 2, face, texId));
     out.vertices.push_back(packVertex(x1 * 2, y1 * 2, z1 * 2, face, texId));
     out.vertices.push_back(packVertex(x2 * 2, y2 * 2, z2 * 2, face, texId));
     out.vertices.push_back(packVertex(x3 * 2, y3 * 2, z3 * 2, face, texId));
+    if (edge >= 0) out.edgeMask.insert(out.edgeMask.end(), 4,
+                                       static_cast<uint8_t>(edge));
     out.indices.push_back(base + 0);
     out.indices.push_back(base + 1);
     out.indices.push_back(base + 2);
@@ -545,7 +582,8 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                                         const BlockLib& lib,
                                         bool skipBuriedSlices,
                                         const NeighborMasks& nb,
-                                        int horizontalMorphGrid) {
+                                        int horizontalMorphGrid,
+                                        bool wantEdges) {
     ChunkMeshData out;
     out.lodLevel = skipBuriedSlices ? 1 : 0;
 
@@ -568,6 +606,56 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
         if (horizontalMorphGrid <= 0) return CS;
         return std::min(CS, (start / horizontalMorphGrid + 1) * horizontalMorphGrid);
     };
+
+    // ── Rand-Overlay: Kantenmaske pro Flaechenzelle ─────────────────────────
+    // Ein Rand wird gezeichnet, wo die Flaeche ENDET. Sie geht weiter, wenn die
+    // Nachbarzelle in der Ebene denselben Blocktyp hat UND deren Flaeche in
+    // Normalenrichtung ebenfalls frei liegt. Gleicher Blocktyp ist Absicht:
+    // Materialgrenzen behalten ihre Kontur.
+
+    // Block-ID an einer chunk-lokalen Koordinate. Genau einen Schritt ueber die
+    // ±X/±Z-Grenze aus den Nachbar-ID-Ebenen (nur befuellt, wenn die Welt
+    // Overlays benutzt), Ecken und alles weiter draussen = Luft.
+    auto idWorld = [&](int x, int y, int z) -> int {
+        if (y < 0 || y >= CH) return 0;
+        if (x >= 0 && x < CS && z >= 0 && z < CS)
+            return blocks[y * CS * CS + z * CS + x];
+        if (x == CS && z >= 0 && z < CS) return nb.idPX.empty() ? 0 : nb.idPX[y * CS + z];
+        if (x == -1 && z >= 0 && z < CS) return nb.idNX.empty() ? 0 : nb.idNX[y * CS + z];
+        if (z == CS && x >= 0 && x < CS) return nb.idPZ.empty() ? 0 : nb.idPZ[y * CS + x];
+        if (z == -1 && x >= 0 && x < CS) return nb.idNZ.empty() ? 0 : nb.idNZ[y * CS + x];
+        return 0;
+    };
+
+    // Setzt sich die Flaeche mit Normale (nx,ny,nz) in die Nachbarzelle fort?
+    auto surfaceContinues = [&](int id, int lx, int ly, int lz,
+                                int nx, int ny, int nz) -> bool {
+        if (idWorld(lx, ly, lz) != id) return false;
+        const int fx = lx + nx, fy = ly + ny, fz = lz + nz;
+        const bool inside = fx >= 0 && fx < CS && fz >= 0 && fz < CS;
+        // Innerhalb des Chunks kennt der Mesher die echte Nachbar-ID und kann
+        // dieselbe Sichtbarkeitsregel anwenden wie beim Face-Culling; ueber der
+        // Grenze bleibt nur die Soliditaetsmaske.
+        return inside ? faceVisible(id, blockAt(blocks, fx, fy, fz), false)
+                      : faceVisible(id, 0, isSolidWorld(blocks, nb, fx, fy, fz));
+    };
+
+    // (u*) und (v*) sind die In-Plane-Achsen der Flaeche, passend zur
+    // vUV-Zuweisung im Vertex-Shader; (n*) ist die Flaechennormale.
+    auto edgeMaskAt = [&](int id, int x, int y, int z,
+                          int ux, int uy, int uz,
+                          int vx, int vy, int vz,
+                          int nx, int ny, int nz) -> uint8_t {
+        uint8_t e = 0;
+        if (!surfaceContinues(id, x - ux, y - uy, z - uz, nx, ny, nz)) e |= EDGE_NEG_U;
+        if (!surfaceContinues(id, x + ux, y + uy, z + uz, nx, ny, nz)) e |= EDGE_POS_U;
+        if (!surfaceContinues(id, x - vx, y - vy, z - vz, nx, ny, nz)) e |= EDGE_NEG_V;
+        if (!surfaceContinues(id, x + vx, y + vy, z + vz, nx, ny, nz)) e |= EDGE_POS_V;
+        return e;
+    };
+    // -1 = kein Kanten-Strom (s. emitQuad). Die edge-Arrays bleiben dann auf 0,
+    // die Merge-Vergleiche darauf sind damit immer wahr -> Verhalten wie frueher.
+    const int edgeTag = wantEdges ? 0 : -1;
 
     // For each axis (0=X, 1=Y, 2=Z) and direction (+/-):
     // We iterate "slices" perpendicular to that axis, build a 2D mask,
@@ -594,6 +682,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
     {
         std::array<bool, CS * CS> mask{};
         std::array<int,  CS * CS> idMask{};
+        std::array<uint8_t, CS * CS> edge{}; // Rand-Overlay, 0 wenn abgeschaltet
         for (int y = 0; y < CH; y++) {
             // LOD 1-3: skip slices that have no exposed top face (all solid above)
             if (skipBuriedSlices && y < CH - 1) {
@@ -614,20 +703,30 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         idMask[z*CS+x] = id;
                     }
                 }
+            // Kantenmaske VOR dem Merge, der raeumt mask[] naemlich leer.
+            if (wantEdges)
+                for (int z = 0; z < CS; z++)
+                    for (int x = 0; x < CS; x++)
+                        if (mask[z*CS+x])
+                            edge[z*CS+x] = edgeMaskAt(idMask[z*CS+x], x, y, z,
+                                                      1,0,0,  0,0,1,  0,1,0);
             for (int z = 0; z < CS; z++) {
                 for (int x = 0; x < CS; ) {
                     if (!mask[z*CS+x]) { x++; continue; }
                     int id = idMask[z*CS+x];
+                    const uint8_t e = edge[z*CS+x];
                     int texId = safeTexId(lib, id, FACE_PY);
                     int w = 1;
                     const int xStop = mergeStop(x);
-                    while (x+w < xStop && mask[z*CS+x+w] && idMask[z*CS+x+w] == id) w++;
+                    while (x+w < xStop && mask[z*CS+x+w] && idMask[z*CS+x+w] == id
+                           && edge[z*CS+x+w] == e) w++;
                     int h = 1;
                     bool ok = true;
                     const int zStop = mergeStop(z);
                     while (ok && z+h < zStop) {
                         for (int dx = 0; dx < w; dx++)
-                            if (!mask[(z+h)*CS+x+dx] || idMask[(z+h)*CS+x+dx] != id) { ok=false; break; }
+                            if (!mask[(z+h)*CS+x+dx] || idMask[(z+h)*CS+x+dx] != id
+                                || edge[(z+h)*CS+x+dx] != e) { ok=false; break; }
                         if (ok) h++;
                     }
                     // top face winding: CCW from above
@@ -636,7 +735,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         x+w, y+1, z,
                         x+w, y+1, z+h,
                         x,   y+1, z+h,
-                        FACE_PY, texId);
+                        FACE_PY, texId, edgeTag | e);
                     for (int dz = 0; dz < h; dz++)
                         for (int dx = 0; dx < w; dx++)
                             mask[(z+dz)*CS+x+dx] = false;
@@ -650,6 +749,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
     {
         std::array<bool, CS * CS> mask{};
         std::array<int,  CS * CS> idMask{};
+        std::array<uint8_t, CS * CS> edge{};
         for (int y = 0; y < CH; y++) {
             mask.fill(false);
             for (int z = 0; z < CS; z++)
@@ -660,19 +760,28 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         idMask[z*CS+x] = id;
                     }
                 }
+            if (wantEdges)
+                for (int z = 0; z < CS; z++)
+                    for (int x = 0; x < CS; x++)
+                        if (mask[z*CS+x])
+                            edge[z*CS+x] = edgeMaskAt(idMask[z*CS+x], x, y, z,
+                                                      1,0,0,  0,0,1,  0,-1,0);
             for (int z = 0; z < CS; z++) {
                 for (int x = 0; x < CS; ) {
                     if (!mask[z*CS+x]) { x++; continue; }
                     int id = idMask[z*CS+x];
+                    const uint8_t e = edge[z*CS+x];
                     int texId = safeTexId(lib, id, FACE_NY);
                     int w = 1;
-                    while (x+w < CS && mask[z*CS+x+w] && idMask[z*CS+x+w] == id) w++;
+                    while (x+w < CS && mask[z*CS+x+w] && idMask[z*CS+x+w] == id
+                           && edge[z*CS+x+w] == e) w++;
                     int h = 1;
 
                     bool ok = true;
                     while (ok && z+h < CS) {
                         for (int dx = 0; dx < w; dx++)
-                            if (!mask[(z+h)*CS+x+dx] || idMask[(z+h)*CS+x+dx] != id) { ok=false; break; }
+                            if (!mask[(z+h)*CS+x+dx] || idMask[(z+h)*CS+x+dx] != id
+                                || edge[(z+h)*CS+x+dx] != e) { ok=false; break; }
                         if (ok) h++;
                     }
                     emitQuad(dstFor(id),
@@ -680,7 +789,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         x+w, y, z+h,
                         x+w, y, z,
                         x,   y, z,
-                        FACE_NY, texId);
+                        FACE_NY, texId, edgeTag | e);
                     for (int dz = 0; dz < h; dz++)
                         for (int dx = 0; dx < w; dx++)
                             mask[(z+dz)*CS+x+dx] = false;
@@ -694,6 +803,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
     {
         std::array<bool, CS * CH> mask{};
         std::array<int,  CS * CH> idMask{};
+        std::array<uint8_t, CS * CH> edge{};
         for (int x = 0; x < CS; x++) {
             mask.fill(false);
             for (int y = 0; y < CH; y++)
@@ -705,19 +815,28 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         idMask[y*CS+z] = id;
                     }
                 }
+            if (wantEdges)
+                for (int y = 0; y < CH; y++)
+                    for (int z = 0; z < CS; z++)
+                        if (mask[y*CS+z])
+                            edge[y*CS+z] = edgeMaskAt(idMask[y*CS+z], x, y, z,
+                                                      0,0,1,  0,1,0,  1,0,0);
             for (int y = 0; y < CH; y++) {
                 for (int z = 0; z < CS; ) {
                     if (!mask[y*CS+z]) { z++; continue; }
                     int id = idMask[y*CS+z];
+                    const uint8_t e = edge[y*CS+z];
                     int texId = safeTexId(lib, id, FACE_PX);
                     int w = 1; // along Z
                     const int zStop = mergeStop(z);
-                    while (z+w < zStop && mask[y*CS+z+w] && idMask[y*CS+z+w] == id) w++;
+                    while (z+w < zStop && mask[y*CS+z+w] && idMask[y*CS+z+w] == id
+                           && edge[y*CS+z+w] == e) w++;
                     int h = 1; // along Y
                     bool ok = true;
                     while (ok && y+h < CH) {
                         for (int dz = 0; dz < w; dz++)
-                            if (!mask[(y+h)*CS+z+dz] || idMask[(y+h)*CS+z+dz] != id) { ok=false; break; }
+                            if (!mask[(y+h)*CS+z+dz] || idMask[(y+h)*CS+z+dz] != id
+                                || edge[(y+h)*CS+z+dz] != e) { ok=false; break; }
                         if (ok) h++;
                     }
                     emitQuad(dstFor(id),
@@ -725,7 +844,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         x+1, y,   z+w,
                         x+1, y+h, z+w,
                         x+1, y+h, z,
-                        FACE_PX, texId);
+                        FACE_PX, texId, edgeTag | e);
                     for (int dy = 0; dy < h; dy++)
                         for (int dz = 0; dz < w; dz++)
                             mask[(y+dy)*CS+z+dz] = false;
@@ -739,6 +858,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
     {
         std::array<bool, CS * CH> mask{};
         std::array<int,  CS * CH> idMask{};
+        std::array<uint8_t, CS * CH> edge{};
         for (int x = 0; x < CS; x++) {
             mask.fill(false);
             for (int y = 0; y < CH; y++)
@@ -750,19 +870,28 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         idMask[y*CS+z] = id;
                     }
                 }
+            if (wantEdges)
+                for (int y = 0; y < CH; y++)
+                    for (int z = 0; z < CS; z++)
+                        if (mask[y*CS+z])
+                            edge[y*CS+z] = edgeMaskAt(idMask[y*CS+z], x, y, z,
+                                                      0,0,1,  0,1,0,  -1,0,0);
             for (int y = 0; y < CH; y++) {
                 for (int z = 0; z < CS; ) {
                     if (!mask[y*CS+z]) { z++; continue; }
                     int id = idMask[y*CS+z];
+                    const uint8_t e = edge[y*CS+z];
                     int texId = safeTexId(lib, id, FACE_NX);
                     int w = 1;
                     const int zStop = mergeStop(z);
-                    while (z+w < zStop && mask[y*CS+z+w] && idMask[y*CS+z+w] == id) w++;
+                    while (z+w < zStop && mask[y*CS+z+w] && idMask[y*CS+z+w] == id
+                           && edge[y*CS+z+w] == e) w++;
                     int h = 1;
                     bool ok = true;
                     while (ok && y+h < CH) {
                         for (int dz = 0; dz < w; dz++)
-                            if (!mask[(y+h)*CS+z+dz] || idMask[(y+h)*CS+z+dz] != id) { ok=false; break; }
+                            if (!mask[(y+h)*CS+z+dz] || idMask[(y+h)*CS+z+dz] != id
+                                || edge[(y+h)*CS+z+dz] != e) { ok=false; break; }
                         if (ok) h++;
                     }
                     emitQuad(dstFor(id),
@@ -770,7 +899,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         x, y,   z,
                         x, y+h, z,
                         x, y+h, z+w,
-                        FACE_NX, texId);
+                        FACE_NX, texId, edgeTag | e);
                     for (int dy = 0; dy < h; dy++)
                         for (int dz = 0; dz < w; dz++)
                             mask[(y+dy)*CS+z+dz] = false;
@@ -784,6 +913,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
     {
         std::array<bool, CS * CH> mask{};
         std::array<int,  CS * CH> idMask{};
+        std::array<uint8_t, CS * CH> edge{};
         for (int z = 0; z < CS; z++) {
             mask.fill(false);
             for (int y = 0; y < CH; y++)
@@ -795,19 +925,28 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         idMask[y*CS+x] = id;
                     }
                 }
+            if (wantEdges)
+                for (int y = 0; y < CH; y++)
+                    for (int x = 0; x < CS; x++)
+                        if (mask[y*CS+x])
+                            edge[y*CS+x] = edgeMaskAt(idMask[y*CS+x], x, y, z,
+                                                      1,0,0,  0,1,0,  0,0,1);
             for (int y = 0; y < CH; y++) {
                 for (int x = 0; x < CS; ) {
                     if (!mask[y*CS+x]) { x++; continue; }
                     int id = idMask[y*CS+x];
+                    const uint8_t e = edge[y*CS+x];
                     int texId = safeTexId(lib, id, FACE_PZ);
                     int w = 1;
                     const int xStop = mergeStop(x);
-                    while (x+w < xStop && mask[y*CS+x+w] && idMask[y*CS+x+w] == id) w++;
+                    while (x+w < xStop && mask[y*CS+x+w] && idMask[y*CS+x+w] == id
+                           && edge[y*CS+x+w] == e) w++;
                     int h = 1;
                     bool ok = true;
                     while (ok && y+h < CH) {
                         for (int dx = 0; dx < w; dx++)
-                            if (!mask[(y+h)*CS+x+dx] || idMask[(y+h)*CS+x+dx] != id) { ok=false; break; }
+                            if (!mask[(y+h)*CS+x+dx] || idMask[(y+h)*CS+x+dx] != id
+                                || edge[(y+h)*CS+x+dx] != e) { ok=false; break; }
                         if (ok) h++;
                     }
                     emitQuad(dstFor(id),
@@ -815,7 +954,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         x,   y,   z+1,
                         x,   y+h, z+1,
                         x+w, y+h, z+1,
-                        FACE_PZ, texId);
+                        FACE_PZ, texId, edgeTag | e);
                     for (int dy = 0; dy < h; dy++)
                         for (int dx = 0; dx < w; dx++)
                             mask[(y+dy)*CS+x+dx] = false;
@@ -829,6 +968,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
     {
         std::array<bool, CS * CH> mask{};
         std::array<int,  CS * CH> idMask{};
+        std::array<uint8_t, CS * CH> edge{};
         for (int z = 0; z < CS; z++) {
             mask.fill(false);
             for (int y = 0; y < CH; y++)
@@ -840,19 +980,28 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         idMask[y*CS+x] = id;
                     }
                 }
+            if (wantEdges)
+                for (int y = 0; y < CH; y++)
+                    for (int x = 0; x < CS; x++)
+                        if (mask[y*CS+x])
+                            edge[y*CS+x] = edgeMaskAt(idMask[y*CS+x], x, y, z,
+                                                      1,0,0,  0,1,0,  0,0,-1);
             for (int y = 0; y < CH; y++) {
                 for (int x = 0; x < CS; ) {
                     if (!mask[y*CS+x]) { x++; continue; }
                     int id = idMask[y*CS+x];
+                    const uint8_t e = edge[y*CS+x];
                     int texId = safeTexId(lib, id, FACE_NZ);
                     int w = 1;
                     const int xStop = mergeStop(x);
-                    while (x+w < xStop && mask[y*CS+x+w] && idMask[y*CS+x+w] == id) w++;
+                    while (x+w < xStop && mask[y*CS+x+w] && idMask[y*CS+x+w] == id
+                           && edge[y*CS+x+w] == e) w++;
                     int h = 1;
                     bool ok = true;
                     while (ok && y+h < CH) {
                         for (int dx = 0; dx < w; dx++)
-                            if (!mask[(y+h)*CS+x+dx] || idMask[(y+h)*CS+x+dx] != id) { ok=false; break; }
+                            if (!mask[(y+h)*CS+x+dx] || idMask[(y+h)*CS+x+dx] != id
+                                || edge[(y+h)*CS+x+dx] != e) { ok=false; break; }
                         if (ok) h++;
                     }
                     emitQuad(dstFor(id),
@@ -860,7 +1009,7 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
                         x+w, y,   z,
                         x+w, y+h, z,
                         x,   y+h, z,
-                        FACE_NZ, texId);
+                        FACE_NZ, texId, edgeTag | e);
                     for (int dy = 0; dy < h; dy++)
                         for (int dx = 0; dx < w; dx++)
                             mask[(y+dy)*CS+x+dx] = false;
@@ -871,8 +1020,9 @@ ChunkMeshData ChunkMesher::buildGreedy(const std::vector<BlockId>& blocks,
     }
 
     // Transparent-Strom in die Ergebnis-Struktur übernehmen (Pass T).
-    out.verticesT = std::move(tOut.vertices);
-    out.indicesT  = std::move(tOut.indices);
+    out.verticesT  = std::move(tOut.vertices);
+    out.indicesT   = std::move(tOut.indices);
+    out.edgeMaskT  = std::move(tOut.edgeMask);
     return out;
 }
 
@@ -1309,7 +1459,9 @@ ChunkMeshData ChunkMesher::buildMerged(const std::vector<BlockId>& blocks,
 
 ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
                                     const TerrainColumnFn& col, const BlockLib& lib,
-                                    const ColumnEditIndex* edits) {
+                                    const ColumnEditIndex* edits,
+                                    const NeighborMasks* transitionNeighbors,
+                                    uint8_t transitionMask) {
     // Terrain mesh from a height source. The adaptive path keeps the exact sampled
     // surface heights and globally aligned neighbor samples; the legacy fallback
     // below still emits flat max-height cells and skirts.
@@ -1330,7 +1482,8 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
         return buildFarSpans(chunkX * CS, chunkZ * CS, N, CS / N, lod,
                              /*cellUnits=*/false, /*quantize=*/(N == CS), spans, lib, edits,
                              (lod >= 4 && lod <= 6) ? &spans : nullptr,
-                             edits ? &baseSpans : nullptr);
+                             edits ? &baseSpans : nullptr,
+                             transitionNeighbors, transitionMask);
     }
     const int C = CS / N;                       // Zellen pro Achse
     const int baseX = chunkX * CS;
@@ -1644,7 +1797,9 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
                                          const TerrainColumnSpansFn& col, const BlockLib& lib,
                                          const ColumnEditIndex* edits,
                                          const TerrainColumnSpansFn* morphParent,
-                                         const TerrainColumnSpansFn* editBase) {
+                                         const TerrainColumnSpansFn* editBase,
+                                         const NeighborMasks* transitionNeighbors,
+                                         uint8_t transitionMask) {
     ChunkMeshData out;
     out.lodLevel = lod;
 
@@ -1842,6 +1997,28 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
     const int parentFallbackStep2 = std::max(1, parentStep / 2);
     const int parentLod = lod + 1;
     const bool parentQuantize = parentStep == CS;
+    // Adjacent adaptive chunks share globally aligned edge samples. Their
+    // conservative vertical skirts are redundant and show up as parallel dark
+    // stripes on gently sloped terrain. Keep skirts for edited chunks, whose
+    // sharp geometry deliberately does not morph. LOD 6 still needs skirts only
+    // at the outer edge of its LOD-7 region, where the region tile has its wall.
+    auto floorMod = [](int value, int divisor) {
+        const int remainder = value % divisor;
+        return remainder < 0 ? remainder + divisor : remainder;
+    };
+    auto keepPerimeterSkirt = [&](int face) {
+        if (!canMorphToParent || (edits && !edits->empty())) return true;
+        if (lod <= 5) return false;
+        if (lod != 6 || parentLod != 7 || !parentQuantize) return true;
+        constexpr int regionSize = CS * 8;
+        switch (face) {
+            case FACE_NX: return floorMod(baseX, regionSize) == 0;
+            case FACE_PX: return floorMod(baseX + CS, regionSize) == 0;
+            case FACE_NZ: return floorMod(baseZ, regionSize) == 0;
+            case FACE_PZ: return floorMod(baseZ + CS, regionSize) == 0;
+            default: return true;
+        }
+    };
     if (triangulateGround) {
         struct GroundPoint {
             int y = 0;
@@ -2145,6 +2322,89 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
             emitTriangle(x0,y0,z0, x2,y2,z2, x3,y3,z3, face,texId);
         };
 
+        auto transitionBit = [](int face) -> uint8_t {
+            switch (face) {
+                case FACE_NX: return TERRAIN_TRANSITION_NX;
+                case FACE_PX: return TERRAIN_TRANSITION_PX;
+                case FACE_NZ: return TERRAIN_TRANSITION_NZ;
+                case FACE_PZ: return TERRAIN_TRANSITION_PZ;
+                default: return 0;
+            }
+        };
+        auto neighborBoundaryPlane = [&](int face) -> const std::vector<uint8_t>* {
+            if (!transitionNeighbors) return nullptr;
+            switch (face) {
+                case FACE_NX: return &transitionNeighbors->nX;
+                case FACE_PX: return &transitionNeighbors->pX;
+                case FACE_NZ: return &transitionNeighbors->nZ;
+                case FACE_PZ: return &transitionNeighbors->pZ;
+                default: return nullptr;
+            }
+        };
+        auto neighborTopAt = [&](int face, int along) {
+            const std::vector<uint8_t>* plane = neighborBoundaryPlane(face);
+            if (!plane || plane->size() != static_cast<size_t>(CH) * CS) return -1;
+            const int column = std::clamp(along, 0, CS - 1);
+            for (int y = CH - 1; y >= 0; --y)
+                if ((*plane)[static_cast<size_t>(y) * CS + column] != 0) return y + 1;
+            return 0;
+        };
+        auto emitTransitionWall = [&](int face, int along0, int along1,
+                                      int surfaceY0, int surfaceY1, int texId) {
+            const uint8_t bit = transitionBit(face);
+            const std::vector<uint8_t>* plane = neighborBoundaryPlane(face);
+            if (!bit || !(transitionMask & bit) || !plane ||
+                plane->size() != static_cast<size_t>(CH) * CS || along1 <= along0)
+                return;
+
+            const int span = along1 - along0;
+            auto surfaceAt = [&](int offset) {
+                const float t = static_cast<float>(offset) / static_cast<float>(span);
+                return static_cast<int>(std::lround(
+                    static_cast<float>(surfaceY0) +
+                    static_cast<float>(surfaceY1 - surfaceY0) * t));
+            };
+            for (int offset = 0; offset < span; ++offset) {
+                const int alongA = along0 + offset;
+                const int alongB = alongA + 1;
+                const int neighborA = neighborTopAt(face, alongA);
+                const int neighborB = neighborTopAt(face, alongB);
+                if (neighborA < 0 || neighborB < 0) continue;
+
+                const int surfaceA = surfaceAt(offset);
+                const int surfaceB = surfaceAt(offset + 1);
+                const int lowA = std::min(surfaceA, neighborA);
+                const int highA = std::max(surfaceA, neighborA);
+                const int lowB = std::min(surfaceB, neighborB);
+                const int highB = std::max(surfaceB, neighborB);
+                if (lowA == highA && lowB == highB) continue;
+
+                switch (face) {
+                    case FACE_NX:
+                        emitQuad(0,lowB,alongB, 0,lowA,alongA,
+                                 0,highA,alongA, 0,highB,alongB, face,texId);
+                        break;
+                    case FACE_PX:
+                        emitQuad(CS,lowA,alongA, CS,lowB,alongB,
+                                 CS,highB,alongB, CS,highA,alongA, face,texId);
+                        break;
+                    case FACE_NZ:
+                        emitQuad(along0 + offset,lowA,0,
+                                 along0 + offset + 1,lowB,0,
+                                 along0 + offset + 1,highB,0,
+                                 along0 + offset,highA,0, face,texId);
+                        break;
+                    case FACE_PZ:
+                        emitQuad(along0 + offset + 1,lowB,CS,
+                                 along0 + offset,lowA,CS,
+                                 along0 + offset,highA,CS,
+                                 along0 + offset + 1,highB,CS, face,texId);
+                        break;
+                    default: break;
+                }
+            }
+        };
+
         constexpr int kSteepCellHeightRange = 8;
         constexpr int kSurfaceErrorThreshold = 4;
         for (int gz = 0; gz < surfaceCells; ++gz) {
@@ -2306,24 +2566,40 @@ ChunkMeshData ChunkMesher::buildFarSpans(int baseX, int baseZ, int N, int C, int
                 };
                 const int sideTex = safeTexId(lib, ground->side, FACE_PX);
                 if (gx == 0 && p00.valid && p01.valid) {
-                    const int f = std::min({skirtFloorAt(-1,coarseZ), p00.y, p01.y});
-                    if (f < std::max(p00.y,p01.y))
-                        emitQuad(x0,f,z1, x0,f,z0, x0,p00.y,z0, x0,p01.y,z1, FACE_NX,sideTex);
+                    if (keepPerimeterSkirt(FACE_NX)) {
+                        const int f = std::min({skirtFloorAt(-1,coarseZ), p00.y, p01.y});
+                        if (f < std::max(p00.y,p01.y))
+                            emitQuad(x0,f,z1, x0,f,z0, x0,p00.y,z0, x0,p01.y,z1,
+                                     FACE_NX,sideTex);
+                    }
+                    emitTransitionWall(FACE_NX, z0, z1, p00.y, p01.y, sideTex);
                 }
                 if (gx == surfaceCells - 1 && p10.valid && p11.valid) {
-                    const int f = std::min({skirtFloorAt(C,coarseZ), p10.y, p11.y});
-                    if (f < std::max(p10.y,p11.y))
-                        emitQuad(x1,f,z0, x1,f,z1, x1,p11.y,z1, x1,p10.y,z0, FACE_PX,sideTex);
+                    if (keepPerimeterSkirt(FACE_PX)) {
+                        const int f = std::min({skirtFloorAt(C,coarseZ), p10.y, p11.y});
+                        if (f < std::max(p10.y,p11.y))
+                            emitQuad(x1,f,z0, x1,f,z1, x1,p11.y,z1, x1,p10.y,z0,
+                                     FACE_PX,sideTex);
+                    }
+                    emitTransitionWall(FACE_PX, z0, z1, p10.y, p11.y, sideTex);
                 }
                 if (gz == 0 && p00.valid && p10.valid) {
-                    const int f = std::min({skirtFloorAt(coarseX,-1), p00.y, p10.y});
-                    if (f < std::max(p00.y,p10.y))
-                        emitQuad(x0,f,z0, x1,f,z0, x1,p10.y,z0, x0,p00.y,z0, FACE_NZ,sideTex);
+                    if (keepPerimeterSkirt(FACE_NZ)) {
+                        const int f = std::min({skirtFloorAt(coarseX,-1), p00.y, p10.y});
+                        if (f < std::max(p00.y,p10.y))
+                            emitQuad(x0,f,z0, x1,f,z0, x1,p10.y,z0, x0,p00.y,z0,
+                                     FACE_NZ,sideTex);
+                    }
+                    emitTransitionWall(FACE_NZ, x0, x1, p00.y, p10.y, sideTex);
                 }
                 if (gz == surfaceCells - 1 && p01.valid && p11.valid) {
-                    const int f = std::min({skirtFloorAt(coarseX,C), p01.y, p11.y});
-                    if (f < std::max(p01.y,p11.y))
-                        emitQuad(x1,f,z1, x0,f,z1, x0,p01.y,z1, x1,p11.y,z1, FACE_PZ,sideTex);
+                    if (keepPerimeterSkirt(FACE_PZ)) {
+                        const int f = std::min({skirtFloorAt(coarseX,C), p01.y, p11.y});
+                        if (f < std::max(p01.y,p11.y))
+                            emitQuad(x1,f,z1, x0,f,z1, x0,p01.y,z1, x1,p11.y,z1,
+                                     FACE_PZ,sideTex);
+                    }
+                    emitTransitionWall(FACE_PZ, x0, x1, p01.y, p11.y, sideTex);
                 }
             }
         }
@@ -2735,7 +3011,9 @@ TerrainColumnSpansFn makeSpanSampler(const TerrainDensityFn& fn, int step,
 
 ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
                                     const TerrainDensityFn& fn, const BlockLib& lib,
-                                    const ColumnEditIndex* edits, int sourceStep) {
+                                    const ColumnEditIndex* edits, int sourceStep,
+                                    const NeighborMasks* transitionNeighbors,
+                                    uint8_t transitionMask) {
     const int N = std::min(1 << (lod - 3), CS); // Zellgröße: lod4→2, 5→4, 6→8, 7→16
     // Near chunks still keep voxel data for collision and edits. Their visible
     // LOD-4..6 surface uses this same adaptive heightfield path as the far band,
@@ -2750,7 +3028,8 @@ ChunkMeshData ChunkMesher::buildFar(int chunkX, int chunkZ, int lod,
     return buildFarSpans(chunkX * CS, chunkZ * CS, N, CS / N, lod,
                          /*cellUnits=*/false, /*quantize=*/(N == CS), col, lib, edits,
                          (lod >= 4 && lod <= 6) ? &parent : nullptr,
-                         edits ? &base : nullptr);
+                         edits ? &base : nullptr,
+                         transitionNeighbors, transitionMask);
 }
 
 ChunkMeshData ChunkMesher::buildFarRegion(int regionX, int regionZ,

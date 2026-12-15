@@ -261,6 +261,10 @@ int TextureManager::findOrCreateArray(int frameWidth,
                   << ") über GPU Limit (" << s_maxTextureSize << ")\n";
         return -1;
     }
+    if (frameWidth <= 0 || frameHeight <= 0 || framesNeeded <= 0) {
+        std::cerr << "[TextureManager] Ungültige Array-Abmessungen oder Layerzahl.\n";
+        return -1;
+    }
     if (framesNeeded > s_maxArrayLayers) {
         std::cerr << "[TextureManager] Zu viele Frames für ein einzelnes Array: "
                   << framesNeeded << " > " << s_maxArrayLayers << "\n";
@@ -296,10 +300,14 @@ int TextureManager::findOrCreateArray(int frameWidth,
     newArr.wrapS = wrapS;
     newArr.wrapT = wrapT;
 
-    // Cap reservation based on frame memory to avoid GPU OOM for large textures.
-    // A 4096x4096 frame at 256 layers = ~17GB; use exact allocation for frames > 1MB.
+    // Keep spare array capacity bounded by memory, not only by frame dimensions.
+    // The previous 1 MiB threshold reserved 256 layers for a 512x512 image
+    // (256 MiB), even when the request contained a single frame.
     size_t bytesPerFrame = (size_t)frameWidth * frameHeight * 4;
-    int maxReserve = (bytesPerFrame > 1024u * 1024u) ? framesNeeded : std::min(s_maxArrayLayers, 256);
+    constexpr size_t kTargetArrayReservationBytes = 16u * 1024u * 1024u;
+    const size_t budgetLayers = std::max<size_t>(1, kTargetArrayReservationBytes / bytesPerFrame);
+    const int maxReserve = static_cast<int>(std::min<size_t>(
+        static_cast<size_t>(s_maxArrayLayers), budgetLayers));
     int reserveLayers = std::max(maxReserve, framesNeeded);
 
     newArr.maxLayers  = reserveLayers;
@@ -751,6 +759,13 @@ void TextureManager::bindTextureArrayUnlocked(int textureID, GLuint textureUnit)
 int TextureManager::getBaseLayer(int textureID) {
     std::lock_guard<std::mutex> lock(s_mutex);
     return getBaseLayerUnlocked(textureID);
+}
+
+int TextureManager::getArrayIndex(int textureID) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    for (const auto& t : s_entries)
+        if (t.managerTextureID == textureID) return t.arrayIndex;
+    return -1;
 }
 
 int TextureManager::getBaseLayerUnlocked(int textureID) {

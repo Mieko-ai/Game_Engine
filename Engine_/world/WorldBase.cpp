@@ -14,8 +14,14 @@
 #include "ecs/ecs_movement.h"
 #include "ecs/ecs_collisionSystem.h"
 #include "ecs/ecs_solid_collision.h"
+#include "ecs/ecs_animation.h"
 #include "render/GpuUploader.h"
 #include "loading/ComponentBindings.h"
+#include "render/RenderRebase.h"
+#include <glm/gtc/matrix_transform.hpp>
+#ifdef GAME_DEV_TOOLS
+#include "resources/ImGUIManager.h"
+#endif
 
 
 WorldBase::WorldBase(Window &window) : window(window), inputManager(window) {
@@ -38,12 +44,18 @@ void WorldBase::setUpWorld() {
     glfwSetInputMode(window.getGLFWwindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     // Reihenfolge = Ausführungsreihenfolge (OnUpdate): Gravity → Kollisions-
-    // erkennung (+ Block-Auflösung) → solide Auflösung → Bewegung → Snapshot.
+    // erkennung (+ Block-Auflösung) → solide Auflösung → Bewegung → Animation
+    // → Snapshot.
     addPlugin(std::make_unique<ecs_gravity>());
     addPlugin(std::make_unique<ecs_collisionSystem>()); // nur Detection
     addPlugin(std::make_unique<ecs_solid_collision>(collisionChunks_)); // Auflösung (Entity + Terrain)
     addPlugin(std::make_unique<ecs_movement>());
-    addPlugin(std::make_unique<update::ecs_rendersnapshot>(renderSnapShot));
+    // Animation NACH der Bewegung (Position steht endgueltig) und VOR dem
+    // Snapshot (dort entsteht die Matrixpalette). Die Reihenfolge dieser
+    // Aufrufe IST die Ausfuehrungsreihenfolge — alle Systeme liegen in
+    // flecs::OnUpdate, es gibt keine DependsOn-Beziehungen.
+    addPlugin(std::make_unique<ecs_animation>(collisionChunks_));
+    addPlugin(std::make_unique<update::ecs_rendersnapshot>(renderSnapShot, colliderDebugSnapshot_));
 
     // Skybox laden (GL-Thread). Quelle aktuell aus skybox.json; später code-generiert.
     //aktuell noch in worldbase später in der welt todo
@@ -82,7 +94,12 @@ void WorldBase::setUpWorld() {
             .member<glm::vec3>("velocity")
             .member<glm::vec3>("forceAccum")
             .member<glm::vec3>("movement")
-            .member<bool>("isGrounded");
+            .member<bool>("isGrounded")
+            .member<bool>("wasGrounded")
+            .member<bool>("stepActive")
+            .member<float>("stepTargetHeight")
+            .member<float>("stepElapsed")
+            .member<float>("stepDuration");
 
     // Explorer-Link im Terminal anzeigen
     std::cout << "Flecs Explorer: https://flecs.dev/explorer?host=localhost:27750" << std::endl;
@@ -193,19 +210,29 @@ void WorldBase::manageRender(double deltaTime) {
     // und Terrain koennen im selben Frame verschiedene Rebase-Origins sehen.
     camera.beginRenderFrame();
 
+#ifdef GAME_DEV_TOOLS
+    const glm::mat4 debugView = camera.GetViewMatrixFromSnapshot();
+    const glm::vec3 debugCamPos = glm::vec3(glm::inverse(debugView)[3]);
+    const glm::vec3 debugRebase = renderRebase::originFor(debugCamPos);
+    const glm::mat4 debugViewProj = window.getProjektion() * glm::translate(debugView, debugRebase);
+    ImGUIManager::setColliderDebugSnapshot(
+        colliderDebugSnapshot_.getSnapshot(), terrainColliderDebugSnapshot_.getSnapshot(),
+        debugViewProj, debugRebase, window.getWidth(), window.getHeight());
+#endif
+
     // Referenz, keine Kopie: die Zuweisung an ein Wert-Objekt hat pro Frame den
     // kompletten Snapshot-Block neu alloziert und neunmal memcpy't.
     const RenderSnapshot &snap = renderSnapShot.getSnapshot();
     const render::FogParams fog = currentFog(); // Terrain-Hook (Default: kein Nebel)
-    // Skybox zuerst (Depth-Write aus) → Entities/Chunks zeichnen darüber.
+    // Skybox zuerst (Depth-Write aus).
     skybox_.draw(camera.GetViewMatrixFromSnapshot(), window.getProjektion());
-    renderDrawEntitiesObjekt.draw(snap, camera, window, fog);
 
-    // Entity-Ressourcen müssen vor dem Terrain-Pass bereitstehen. Chunk-Meshes
-    // lädt der Terrain-Hook danach mit seinem Frame-Budget, damit ein großer
-    // Streaming-Backlog nicht vollständig in einem Renderframe hochgeladen wird.
+    // Entity-Ressourcen vor dem Terrain-Pass hochladen. Das Terrain schreibt
+    // zuerst Tiefe; danach werden Entities gezeichnet, damit BLEND-Materialien
+    // wie Player-Haare korrekt über der Welt liegen.
     render::flushNonChunkGpuUploads();
     renderTerrain();
+    renderDrawEntitiesObjekt.draw(snap, camera, window, fog);
 }
 
 

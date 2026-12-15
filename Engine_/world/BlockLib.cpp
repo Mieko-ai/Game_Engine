@@ -38,6 +38,40 @@ const json::NodePtr* objGet(const json::NodePtr& node, const std::string& key) {
     return it != node->obj.end() ? &it->second : nullptr;
 }
 
+// 6-Slot-Texturarray: slot 0=+X, 1=-X, 2=+Y(top), 3=-Y(bottom), 4=+Z, 5=-Z.
+struct FaceTex { std::string path; int size = 16; bool set = false; };
+
+// Liest ein Array dieser Form ("textures" ODER "overlay" - identisches Schema)
+// und fuellt fehlende Slots aus dem kleinstnummerierten vorhandenen auf, sodass
+// ein Ein-Eintrag-Array denselben Look auf alle sechs Faces legt.
+void parseFaceTexArray(const json::NodePtr& root, const char* key,
+                       std::array<FaceTex, 6>& faces) {
+    if (auto t = objGet(root, key); t && (*t)->kind == json::Node::Kind::Array) {
+        for (auto& texNode : (*t)->arr) {
+            if (!texNode || texNode->kind != json::Node::Kind::Object) continue;
+            auto slotN = objGet(texNode, "slot");
+            auto pathN = objGet(texNode, "path");
+            auto sizeN = objGet(texNode, "size");
+            int slot = (slotN && (*slotN)->kind == json::Node::Kind::Num)
+                           ? (int)(*slotN)->n : -1;
+            if (slot < 0 || slot >= 6) continue;
+            if (!pathN || (*pathN)->kind != json::Node::Kind::Str) continue;
+            faces[slot].path = (*pathN)->s;
+            faces[slot].size = (sizeN && (*sizeN)->kind == json::Node::Kind::Num)
+                                   ? (int)(*sizeN)->n : 16;
+            faces[slot].set = true;
+        }
+    }
+
+    int firstSet = -1;
+    for (int i = 0; i < 6; ++i)
+        if (faces[i].set) { firstSet = i; break; }
+    if (firstSet >= 0) {
+        for (int i = 0; i < 6; ++i)
+            if (!faces[i].set) faces[i] = faces[firstSet];
+    }
+}
+
 } // anonymous namespace
 
 int BlockLib::getBlock(const std::string& tag) {
@@ -74,35 +108,27 @@ int BlockLib::getBlock(const std::string& tag) {
     if (auto a = objGet(root, "alpha"); a && (*a)->kind == json::Node::Kind::Num)
         alpha = std::min(1.0f, std::max(0.0f, static_cast<float>((*a)->n)));
 
-    // 6-Slot textures-Array: slot 0=+X, 1=-X, 2=+Y(top), 3=-Y(bottom), 4=+Z, 5=-Z.
-    struct FaceTex { std::string path; int size = 16; bool set = false; };
+    // Basistextur pro Face.
     std::array<FaceTex, 6> faces{};
+    parseFaceTexArray(root, "textures", faces);
 
-    if (auto t = objGet(root, "textures"); t && (*t)->kind == json::Node::Kind::Array) {
-        for (auto& texNode : (*t)->arr) {
-            if (!texNode || texNode->kind != json::Node::Kind::Object) continue;
-            auto slotN = objGet(texNode, "slot");
-            auto pathN = objGet(texNode, "path");
-            auto sizeN = objGet(texNode, "size");
-            int slot = (slotN && (*slotN)->kind == json::Node::Kind::Num)
-                           ? (int)(*slotN)->n : -1;
-            if (slot < 0 || slot >= 6) continue;
-            if (!pathN || (*pathN)->kind != json::Node::Kind::Str) continue;
-            faces[slot].path = (*pathN)->s;
-            faces[slot].size = (sizeN && (*sizeN)->kind == json::Node::Kind::Num)
-                                   ? (int)(*sizeN)->n : 16;
-            faces[slot].set = true;
-        }
-    }
-
-    // Fehlende Slots aus dem kleinstnummerierten vorhandenen Slot auffüllen.
-    int firstSet = -1;
-    for (int i = 0; i < 6; ++i)
-        if (faces[i].set) { firstSet = i; break; }
-    if (firstSet >= 0) {
-        for (int i = 0; i < 6; ++i)
-            if (!faces[i].set) faces[i] = faces[firstSet];
-    }
+    // Optionales Rand-Overlay pro Face - gleiches Schema wie "textures".
+    // Die "size" darf von der der Basistexturen abweichen: der Chunk-Pass bindet
+    // das Overlay-Array separat (Unit 3). WICHTIG: alle Overlays einer Welt
+    // muessen untereinander dieselbe "size" haben, denn es wird nur EIN
+    // Overlay-Array gebunden (Arrays sind nach Frame-Groesse gekeyt).
+    // Das Bild ist KEIN einzelner Rahmen, sondern ein 4x4-KACHELBLATT: eine
+    // Kachel je Kantenkombination, Index == Kantenmaske (Spalte = U-Bits
+    // -U/+U, Zeile = V-Bits -V/+V), Kachelgroesse also size/4. Nur so stossen
+    // die Randstreifen benachbarter Bloecke ohne Luecke aneinander; chunk_frag
+    // .glsl waehlt die Kachel ueber die Maske aus dem Mesher.
+    // Eine Kachel darf NUR an den Kanten Rand tragen, die in ihrem Index
+    // stehen - sonst bleibt zwischen zwei gleichen Nachbarbloecken ein Rand
+    // stehen. Das Blatt deshalb nicht von Hand malen, sondern aus EINEM
+    // gemalten Rahmen erzeugen:
+    //     python tools/make_overlay_sheet.py rahmen.png blatt.png
+    std::array<FaceTex, 6> overlays{};
+    parseFaceTexArray(root, "overlay", overlays);
 
     // registerTexture ist synchron — muss vom GL-Thread (setUpWorld) aufgerufen werden.
     // Gleiche Pfade nur einmal registrieren.
@@ -117,6 +143,8 @@ int BlockLib::getBlock(const std::string& tag) {
     };
     int faceMid[6];
     for (int f = 0; f < 6; ++f) faceMid[f] = reg(faces[f]);
+    int overlayMid[6];
+    for (int f = 0; f < 6; ++f) overlayMid[f] = reg(overlays[f]);
 
     // Insert (Race-Check: anderer Thread könnte schneller gewesen sein)
     {
@@ -130,7 +158,28 @@ int BlockLib::getBlock(const std::string& tag) {
                 ? TextureManager::getBaseLayer(faceMid[f]) : 0;
             if (bd.textureManagerID < 0 && faceMid[f] >= 0)
                 bd.textureManagerID = faceMid[f];
+
+            int ovLayer = -1;
+            if (overlayMid[f] >= 0) {
+                // Das erste Overlay der Welt legt das Array fest.
+                const int boundMid = overlayManagerID_.load(std::memory_order_relaxed);
+                if (boundMid < 0)
+                    overlayManagerID_.store(overlayMid[f], std::memory_order_release);
+                if (boundMid < 0 || TextureManager::getArrayIndex(boundMid) ==
+                                        TextureManager::getArrayIndex(overlayMid[f])) {
+                    ovLayer = TextureManager::getBaseLayer(overlayMid[f]);
+                } else {
+                    fprintf(stderr, "[BlockLib] %s: Overlay '%s' (size %d) liegt in einem "
+                                    "anderen Textur-Array als die uebrigen Overlays -> ignoriert. "
+                                    "Alle Overlays brauchen dieselbe size.\n",
+                            tag.c_str(), overlays[f].path.c_str(), overlays[f].size);
+                }
+            }
+            // Die LUT transportiert den Layer als ein Byte -> 0..255.
+            bd.overlayTextureID[f] = (ovLayer >= 0 && ovLayer <= 255) ? ovLayer : -1;
+            if (bd.overlayTextureID[f] >= 0) bd.hasOverlay = true;
         }
+        if (bd.hasOverlay) anyOverlay_.store(true, std::memory_order_release);
         bd.color[0] = color[0];
         bd.color[1] = color[1];
         bd.color[2] = color[2];

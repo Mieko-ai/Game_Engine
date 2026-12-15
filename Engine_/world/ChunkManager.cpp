@@ -179,6 +179,7 @@ struct OcclState {
     GLuint   query    = 0;
     bool     visible  = true;  // result of the last resolved query (drawn this frame?)
     bool     pending  = false; // a query was issued and not yet read back
+    unsigned occludedResults = 0; // consecutive zero-sample results
     unsigned lastSeen = 0;     // frame index this chunk was last a frustum candidate
 };
 
@@ -320,6 +321,44 @@ GLuint blockPaletteTex(const BlockLib& blockLib) {
     glBindTexture(GL_TEXTURE_2D, 0);
     return tex;
 }
+
+// Overlay-LUT (Unit 2), Aufbau exakt wie blockPaletteTex: 1024×1 RGBA, Index =
+// (renderLayer<<6) | texId. R trägt den Array-Layer der Rand-Overlay-Textur,
+// A = 255 heißt „dieser Look hat ein Overlay".
+// Warum eine LUT und kein Vertex-Feld: der 32-bit-Chunk-Vertex ist voll belegt.
+// Da der Layer hier als BYTE kommt, ist er nicht auf die 6 texId-Bits begrenzt.
+// Erbt die bekannte Palette-Eigenschaft: zwei Blöcke mit identischer Basistextur
+// UND Render-Layer teilen sich den Eintrag — wie heute schon bei der Flat-Farbe.
+GLuint blockOverlayLutTex(const BlockLib& blockLib) {
+    static GLuint tex = 0;
+    static std::array<uint8_t, 1024 * 4> builtPixels{};
+    static bool built = false;
+    const int count = blockLib.blockCount();
+    std::array<uint8_t, 1024 * 4> px{};
+    for (int id = 1; id < count; ++id) {
+        const BlockDef& def = blockLib.getBlockDef(id);
+        if (!def.hasOverlay) continue;
+        for (int f = 0; f < 6; ++f) {
+            if (def.overlayTextureID[f] < 0) continue;
+            const int idx = ((def.renderLayer & 0x3) << 6) | (def.textureID[f] & 0x3F);
+            px[static_cast<size_t>(idx) * 4 + 0] =
+                static_cast<uint8_t>(def.overlayTextureID[f]);
+            px[static_cast<size_t>(idx) * 4 + 3] = 255;
+        }
+    }
+    if (tex && built && px == builtPixels) return tex;
+    builtPixels = px;
+    built = true;
+    if (!tex) glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return tex;
+}
 } // namespace
 
 Chunk* ChunkManager::getChunk(int cx, int cz) {
@@ -356,54 +395,133 @@ int ChunkManager::getBlockWorld(int wx, int wy, int wz) {
     return c->getBlock(wx & 0xF, wy, wz & 0xF);
 }
 
+uint8_t ChunkManager::getBlockVolumeWorld(int wx, int wy, int wz) {
+    if (wy < 0 || wy >= CHUNK_HEIGHT) return 0;
+    Chunk* c = getChunk(wx >> 4, wz >> 4);
+    if (!c) return 0;
+    return c->getBlockVolume(wx & 0xF, wy, wz & 0xF);
+}
+
+void ChunkManager::collectColliderDebugBoxes(const glm::vec3& center, int radius,
+                                             std::vector<ColliderDebugBox>& out) {
+    out.clear();
+    radius = std::clamp(radius, 1, 16);
+
+    const int cx = static_cast<int>(std::floor(center.x));
+    const int cy = static_cast<int>(std::floor(center.y));
+    const int cz = static_cast<int>(std::floor(center.z));
+    const int minY = std::max(0, cy - radius);
+    const int maxY = std::min(CHUNK_HEIGHT - 1, cy + radius);
+
+    constexpr std::size_t kMaxDebugBoxes = 12000;
+    for (int by = minY; by <= maxY && out.size() < kMaxDebugBoxes; ++by) {
+        for (int bz = cz - radius; bz <= cz + radius && out.size() < kMaxDebugBoxes; ++bz) {
+            for (int bx = cx - radius; bx <= cx + radius && out.size() < kMaxDebugBoxes; ++bx) {
+                if (getBlockWorld(bx, by, bz) == 0) continue;
+                const uint8_t volume = getBlockVolumeWorld(bx, by, bz);
+                if (volume == 0xFF) {
+                    ColliderDebugBox box;
+                    box.center = glm::vec3(bx + 0.5f, by + 0.5f, bz + 0.5f);
+                    box.size = glm::vec3(1.0f);
+                    box.category = ColliderDebugCategory::Terrain;
+                    out.push_back(box);
+                    continue;
+                }
+                if (volume == 0x0F || volume == 0xF0) {
+                    ColliderDebugBox box;
+                    box.center = glm::vec3(bx + 0.5f, by + (volume == 0x0F ? 0.25f : 0.75f), bz + 0.5f);
+                    box.size = glm::vec3(1.0f, 0.5f, 1.0f);
+                    box.category = ColliderDebugCategory::Terrain;
+                    out.push_back(box);
+                    continue;
+                }
+                for (int hy = 0; hy < 2 && out.size() < kMaxDebugBoxes; ++hy) {
+                    for (int hz = 0; hz < 2 && out.size() < kMaxDebugBoxes; ++hz) {
+                        for (int hx = 0; hx < 2 && out.size() < kMaxDebugBoxes; ++hx) {
+                            const unsigned bit = static_cast<unsigned>(hx + 2 * hz + 4 * hy);
+                            if ((volume & (1u << bit)) == 0) continue;
+
+                            ColliderDebugBox box;
+                            box.center = glm::vec3(static_cast<float>(bx), static_cast<float>(by),
+                                                   static_cast<float>(bz)) +
+                                         glm::vec3((hx + 0.5f) * 0.5f,
+                                                   (hy + 0.5f) * 0.5f,
+                                                   (hz + 0.5f) * 0.5f);
+                            box.size = glm::vec3(0.5f);
+                            box.category = ColliderDebugCategory::Terrain;
+                            out.push_back(box);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 bool ChunkManager::raycastBlock(const glm::vec3& origin, const glm::vec3& dir, float maxDist,
                                 int& outX, int& outY, int& outZ,
-                                int& outNX, int& outNY, int& outNZ) {
-    // Amanatides-Woo: pro Schritt die nächstliegende Zellgrenze überqueren. Die
-    // zuletzt überquerte Achse liefert die Trefferfläche (Normale) — genau die
-    // Information, die man zum Platzieren „auf" den getroffenen Block braucht.
+                                int& outNX, int& outNY, int& outNZ,
+                                float* outDistance) {
+    // Amanatides-Woo auf dem halben Blockraster. So trifft der Raycast nur
+    // belegte 0,5³-Teilwürfel und kann durch die leere Hälfte eines Slabs laufen.
     glm::vec3 d = dir;
     const float len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     if (len < 1e-6f) return false;
     d /= len;
 
-    int x = static_cast<int>(std::floor(origin.x));
-    int y = static_cast<int>(std::floor(origin.y));
-    int z = static_cast<int>(std::floor(origin.z));
+    int x2 = static_cast<int>(std::floor(origin.x * 2.0f));
+    int y2 = static_cast<int>(std::floor(origin.y * 2.0f));
+    int z2 = static_cast<int>(std::floor(origin.z * 2.0f));
 
     const int stepX = d.x > 0.f ? 1 : (d.x < 0.f ? -1 : 0);
     const int stepY = d.y > 0.f ? 1 : (d.y < 0.f ? -1 : 0);
     const int stepZ = d.z > 0.f ? 1 : (d.z < 0.f ? -1 : 0);
 
     constexpr float kInf = std::numeric_limits<float>::infinity();
-    auto firstCross = [](float o, int step) {
+    auto firstCross = [&](float o, int step) {
         if (step == 0) return kInf;
         const float cell = std::floor(o);
         return step > 0 ? (cell + 1.f - o) : (cell - o); // Vorzeichen kürzt sich mit d
     };
-    float tMaxX = stepX ? firstCross(origin.x, stepX) / d.x : kInf;
-    float tMaxY = stepY ? firstCross(origin.y, stepY) / d.y : kInf;
-    float tMaxZ = stepZ ? firstCross(origin.z, stepZ) / d.z : kInf;
-    const float tDeltaX = stepX ? std::fabs(1.f / d.x) : kInf;
-    const float tDeltaY = stepY ? std::fabs(1.f / d.y) : kInf;
-    const float tDeltaZ = stepZ ? std::fabs(1.f / d.z) : kInf;
+    const float ox2 = origin.x * 2.0f;
+    const float oy2 = origin.y * 2.0f;
+    const float oz2 = origin.z * 2.0f;
+    const float dx2 = d.x * 2.0f;
+    const float dy2 = d.y * 2.0f;
+    const float dz2 = d.z * 2.0f;
+    float tMaxX = stepX ? firstCross(ox2, stepX) / dx2 : kInf;
+    float tMaxY = stepY ? firstCross(oy2, stepY) / dy2 : kInf;
+    float tMaxZ = stepZ ? firstCross(oz2, stepZ) / dz2 : kInf;
+    const float tDeltaX = stepX ? std::fabs(1.f / dx2) : kInf;
+    const float tDeltaY = stepY ? std::fabs(1.f / dy2) : kInf;
+    const float tDeltaZ = stepZ ? std::fabs(1.f / dz2) : kInf;
 
-    outNX = outNY = outNZ = 0; // Start in einem Block ⇒ keine Trefferfläche
+    outNX = outNY = outNZ = 0; // Start im Teilwürfel ⇒ keine Trefferfläche
     float t = 0.f;
     while (t <= maxDist) {
-        if (getBlockWorld(x, y, z) != 0) {
-            outX = x; outY = y; outZ = z;
-            return true;
+        const int bx = static_cast<int>(std::floor(x2 * 0.5f));
+        const int by = static_cast<int>(std::floor(y2 * 0.5f));
+        const int bz = static_cast<int>(std::floor(z2 * 0.5f));
+        if (getBlockWorld(bx, by, bz) != 0) {
+            const int hx = x2 - bx * 2;
+            const int hy = y2 - by * 2;
+            const int hz = z2 - bz * 2;
+            const unsigned bit = static_cast<unsigned>(hx + 2 * hz + 4 * hy);
+            if (getBlockVolumeWorld(bx, by, bz) & (1u << bit)) {
+                outX = bx; outY = by; outZ = bz;
+                if (outDistance) *outDistance = t;
+                return true;
+            }
         }
         if (tMaxX < tMaxY) {
-            if (tMaxX < tMaxZ) { x += stepX; t = tMaxX; tMaxX += tDeltaX;
+            if (tMaxX < tMaxZ) { x2 += stepX; t = tMaxX; tMaxX += tDeltaX;
                                  outNX = -stepX; outNY = 0; outNZ = 0; }
-            else               { z += stepZ; t = tMaxZ; tMaxZ += tDeltaZ;
+            else               { z2 += stepZ; t = tMaxZ; tMaxZ += tDeltaZ;
                                  outNZ = -stepZ; outNX = 0; outNY = 0; }
         } else {
-            if (tMaxY < tMaxZ) { y += stepY; t = tMaxY; tMaxY += tDeltaY;
+            if (tMaxY < tMaxZ) { y2 += stepY; t = tMaxY; tMaxY += tDeltaY;
                                  outNY = -stepY; outNX = 0; outNZ = 0; }
-            else               { z += stepZ; t = tMaxZ; tMaxZ += tDeltaZ;
+            else               { z2 += stepZ; t = tMaxZ; tMaxZ += tDeltaZ;
                                  outNZ = -stepZ; outNX = 0; outNY = 0; }
         }
     }
@@ -415,11 +533,52 @@ NeighborMasks ChunkManager::gatherNeighborMasks(int cx, int cz) {
     // statt pro Request ~8K Nachbarblöcke neu zu scannen. Bit-identisch zum alten
     // getBlock-Scan; leerer Vektor = Nachbar fehlt → als Luft behandelt.
     NeighborMasks m;
-    if (Chunk* n = getChunk(cx + 1, cz)) m.pX = n->boundaryPlane(Chunk::BoundaryFace::Xmin);
-    if (Chunk* n = getChunk(cx - 1, cz)) m.nX = n->boundaryPlane(Chunk::BoundaryFace::Xmax);
-    if (Chunk* n = getChunk(cx, cz + 1)) m.pZ = n->boundaryPlane(Chunk::BoundaryFace::Zmin);
-    if (Chunk* n = getChunk(cx, cz - 1)) m.nZ = n->boundaryPlane(Chunk::BoundaryFace::Zmax);
+    Chunk* nPX = getChunk(cx + 1, cz);
+    Chunk* nNX = getChunk(cx - 1, cz);
+    Chunk* nPZ = getChunk(cx, cz + 1);
+    Chunk* nNZ = getChunk(cx, cz - 1);
+    if (nPX) m.pX = nPX->boundaryPlane(Chunk::BoundaryFace::Xmin);
+    if (nNX) m.nX = nNX->boundaryPlane(Chunk::BoundaryFace::Xmax);
+    if (nPZ) m.pZ = nPZ->boundaryPlane(Chunk::BoundaryFace::Zmin);
+    if (nNZ) m.nZ = nNZ->boundaryPlane(Chunk::BoundaryFace::Zmax);
+
+    // Rand-Overlay verbindet nur gleiche Blocktypen und braucht über der
+    // Chunkgrenze deshalb die ID, nicht nur die Solidität der Masken oben. Das
+    // ist bewusst KEIN zweiter Cache in Chunk: die vier Ebenen kosten pro
+    // Request 4 × 16 × 255 Lesezugriffe (gedeckelt durch streamBudgetPerTick)
+    // statt dauerhaft ~16 KiB je residentem Chunk.
+    const BlockLib* lib = Loaderloop::blockLib();
+    if (!lib || !lib->anyOverlay()) return m;
+
+    constexpr int CS = CHUNK_SIZE, CH = CHUNK_HEIGHT;
+    auto fillPlane = [](std::vector<BlockId>& dst, Chunk* n, bool xFace, int fixed) {
+        if (!n) return;                       // leer = Nachbar fehlt → Luft
+        dst.resize(static_cast<size_t>(CS) * CH);
+        for (int y = 0; y < CH; ++y)
+            for (int i = 0; i < CS; ++i)      // i = z bei X-Flächen, sonst x
+                dst[static_cast<size_t>(y) * CS + i] =
+                    xFace ? n->getBlock(fixed, y, i) : n->getBlock(i, y, fixed);
+    };
+    fillPlane(m.idPX, nPX, true,  0);
+    fillPlane(m.idNX, nNX, true,  CS - 1);
+    fillPlane(m.idPZ, nPZ, false, 0);
+    fillPlane(m.idNZ, nNZ, false, CS - 1);
     return m;
+}
+
+uint8_t ChunkManager::gatherTerrainTransitionMask(int cx, int cz, int lod) {
+    if (lod != 3) return 0;
+
+    uint8_t mask = 0;
+    auto bordersFinerVoxelLod = [&](int nx, int nz) {
+        Chunk* neighbor = getChunk(nx, nz);
+        return neighbor && neighbor->uploadedLod >= 0 && neighbor->uploadedLod < 3;
+    };
+    if (bordersFinerVoxelLod(cx - 1, cz)) mask |= TERRAIN_TRANSITION_NX;
+    if (bordersFinerVoxelLod(cx + 1, cz)) mask |= TERRAIN_TRANSITION_PX;
+    if (bordersFinerVoxelLod(cx, cz - 1)) mask |= TERRAIN_TRANSITION_NZ;
+    if (bordersFinerVoxelLod(cx, cz + 1)) mask |= TERRAIN_TRANSITION_PZ;
+    return mask;
 }
 
 void ChunkManager::markNeighborsDirty(int cx, int cz) {
@@ -444,12 +603,17 @@ bool ChunkManager::requestMeshRebuild(int cx, int cz, int lod, bool highPriority
     // leave player-modified cells sharp instead of treating them as terrain.
     req.chunkRequest->edits = editStore_.snapshotChunk(cx, cz);
     req.chunkRequest->genLattice = densityLattice_;
-    // 96 KB pro Chunk (32768 × 3 B) — nur mitschicken, wenn dieses LOD den
-    // Sub-Block-Mesher überhaupt benutzt. Für alle gröberen LODs war das ein
-    // reiner Kopier- und Allokations-Aufwand ohne Wirkung.
+    // 191 KiB pro Chunk (65280 × 3 B; die frühere 96-KB-Angabe hier stammte noch
+    // von CHUNK_HEIGHT 128) — nur mitschicken, wenn dieses LOD den Sub-Block-
+    // Mesher überhaupt benutzt. Für alle gröberen LODs war das ein reiner Kopier-
+    // und Allokations-Aufwand ohne Wirkung.
+    // Offen: ist blockData materialisiert, wird hier das VOLLE Array kopiert,
+    // obwohl nur die Oberflächen-Voxel vom Default abweichen. Eine spärliche
+    // Darstellung (Index → Block_Data) würde daraus ~2 KiB machen.
     if (lod <= ChunkMesher::volumeMaxLod())
         req.chunkRequest->blockDataCopy = chunk->blockData;
     req.chunkRequest->neighbors = gatherNeighborMasks(cx, cz);
+    req.chunkRequest->terrainTransitionMask = gatherTerrainTransitionMask(cx, cz, lod);
     if (Loaderloop::enqueue_request(req)) {
         inFlight_.insert(k);
         chunk->clearDirty(); // dirty consumed at enqueue; commit only clears inFlight
@@ -483,6 +647,7 @@ bool ChunkManager::requestChunkGenerate(int cx, int cz, int lod, int lattice) {
     cr.generate     = true;
     cr.genLattice   = lattice;
     cr.neighbors    = gatherNeighborMasks(cx, cz);
+    cr.terrainTransitionMask = gatherTerrainTransitionMask(cx, cz, lod);
     // Spieler-Deltas mitschicken: der Worker legt sie nach densityFillBlocks über
     // das prozedurale Terrain, sonst käme der Chunk in seiner Rohform zurück.
     cr.edits        = editStore_.snapshotChunk(cx, cz);
@@ -530,7 +695,13 @@ int ChunkManager::streamAroundGenerate(int camCX, int camCZ, int radius,
             for (int dx = -r; dx <= r && created < maxNewPerCall; ++dx) {
                 if (std::max(std::abs(dx), std::abs(dz)) != r) continue; // nur Ring r
                 int cx = camCX + dx, cz = camCZ + dz;
-                if (chunks_.count(key(cx, cz))) continue; // geladen/angefordert
+                const int64_t chunkKey = key(cx, cz);
+                const auto existing = chunks_.find(chunkKey);
+                if (existing != chunks_.end() &&
+                    (existing->second->uploadedLod >= 0 || inFlight_.count(chunkKey)))
+                    continue; // bereits geladen oder gerade in Arbeit
+                // Ein Chunk ohne Mesh und ohne laufenden Auftrag ist ein liegen
+                // gebliebener Platzhalter. Er muss erneut generiert werden.
                 if (directional && r > kAlwaysR) {
                     const float len = std::sqrt(static_cast<float>(dx * dx + dz * dz));
                     if (static_cast<float>(dx) * fwdX + static_cast<float>(dz) * fwdZ
@@ -564,9 +735,32 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results,
     for (auto& data : results) {
         if (!data.chunkResult.has_value()) continue;
         ChunkMeshResult& res = *data.chunkResult; // non-const: genBlocks wird gemoved
-        if (!res.valid) continue;
-
         int64_t k = key(res.chunkX, res.chunkZ);
+
+        if (!res.valid) {
+            // Auch ein verworfenes Ergebnis beendet seinen Auftrag. Sonst bleibt
+            // der Slot dauerhaft in-flight und der Streamer kann ihn nie erneut
+            // generieren.
+            if (res.regionTile) {
+                auto it = farRegionState_.find(key(res.chunkX >> 3, res.chunkZ >> 3));
+                if (it != farRegionState_.end()) {
+                    it->second.inFlight = false;
+                    it->second.dirty = true;
+                }
+            } else if (res.farTile) {
+                auto it = farState_.find(k);
+                if (it != farState_.end()) {
+                    it->second.inFlight = false;
+                    it->second.lod = -1;
+                }
+            } else {
+                inFlight_.erase(k);
+                if (Chunk* chunk = getChunk(res.chunkX, res.chunkZ);
+                    chunk && chunk->uploadedLod >= 0)
+                    chunk->markDirty(); // vorhandenes Mesh erneut aufbauen
+            }
+            continue;
+        }
 
         if (res.regionTile) {
             // Fern-Region-Ergebnis (Phase 3): nur einspielen, wenn die Region noch
@@ -643,7 +837,10 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results,
                 }
                 continue;
             }
+            const int previousLod = chunk->uploadedLod;
             chunk->uploadedLod = res.lodLevel;
+            if (previousLod >= 0 && (previousLod < 3) != (res.lodLevel < 3))
+                markNeighborsDirty(res.chunkX, res.chunkZ);
             // Do NOT clearDirty() here: dirty is cleared at enqueue time. A chunk
             // marked dirty by a neighbour while in-flight must stay dirty to re-mesh.
         }
@@ -664,6 +861,8 @@ void ChunkManager::commitChunkResults(std::vector<LoadResult>& results,
         upload.indicesT   = std::move(res.meshData.indicesT);
         upload.morphY2    = std::move(res.meshData.morphY2);
         upload.morphY2T   = std::move(res.meshData.morphY2T);
+        upload.edgeMask   = std::move(res.meshData.edgeMask);   // Rand-Overlay
+        upload.edgeMaskT  = std::move(res.meshData.edgeMaskT);
         upload.minYT      = res.meshData.minYT;
         upload.maxYT      = res.meshData.maxYT;
         upload.regionTile = res.regionTile;
@@ -703,6 +902,7 @@ bool ChunkManager::enqueueFarRequest(int cx, int cz, int lod) {
     if (!Loaderloop::hasLowPrioCapacity()) return false;
     LoadRequest req;
     req.chunkRequest = ChunkLoadRequest{cx, cz, lod, false, {}, {}, true};
+    req.chunkRequest->genLattice = densityLattice_;
     // Spieler-Edits dieses Chunks mitschicken, sonst blieben Bauten im Fernband
     // unsichtbar (das Fernband baut aus der Dichte, nicht aus Voxeln).
     req.chunkRequest->areaEdits = editStore_.snapshotArea(cx, cz, cx, cz);
@@ -1019,8 +1219,8 @@ int ChunkManager::desiredLodForDistance(int dist) const {
     // LOD 4–6 nutzen in Terrain-Welten die adaptive, gefilterte Höhenfläche.
     //   <= b0 → LOD 0 (full greedy, textured)
     //   <= b1 → LOD 1 (greedy, skip buried slices, textured)
-    //   <= b2 → LOD 3 (greedy, aggressive skip, textured)
-    //   <= b3 → LOD 4 (flat adaptive surface, 2-block grid)
+    //   <= b2 → LOD 3 (textured adaptive terrain surface)
+    //   <= b3 → LOD 4 (flat adaptive terrain surface, same geometry)
     //   <= b4 → LOD 5 (4-block grid)
     //   sonst → LOD 6 (8-block grid)
     if (dist <= lodBands_[0]) return 0;
@@ -1196,8 +1396,20 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
 
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, blockPaletteTex(blockLib));
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, blockOverlayLutTex(blockLib));
+    // Overlay-Kachelblatt (Unit 3): eigenes Array, damit seine Aufloesung nicht
+    // an die der Blocktexturen gebunden ist. Gleicher Sampler wie die Basis.
+    if (const int overlayTex = blockLib.overlayManagerID(); overlayTex >= 0)
+        TextureManager::bindTextureArray(overlayTex, 3);
+    glBindSampler(3, chunkSampler());
     glActiveTexture(GL_TEXTURE0);
     shader.setInt("uPalette", 1);
+    shader.setInt("uOverlayLut", 2);
+    shader.setInt("uOverlayArray", 3);
+    // Rand-Overlay global schaltbar (ImGui) — rein im Fragment-Shader, also
+    // ohne Remesh wirksam.
+    shader.setBool("uBlockOverlay", development::blockOverlayEnabled);
 
     // Persistent per-chunk occlusion state (render thread only). Keyed by chunk key.
     static std::unordered_map<int64_t, OcclState> occl;
@@ -1276,6 +1488,7 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
         st.lastSeen = frameCounter;
         if (justEntered || rotating) {
             st.visible = true;
+            st.occludedResults = 0;
             st.pending = false;   // discard the stale query result
             continue;
         }
@@ -1286,7 +1499,16 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
             if (avail) {
                 GLuint res = 0;
                 glGetQueryObjectuiv(st.query, GL_QUERY_RESULT, &res);
-                st.visible = (res != 0);
+                if (res != 0) {
+                    st.visible = true;
+                    st.occludedResults = 0;
+                } else {
+                    // Einzelne Nullresultate entstehen bei bewegter Kamera und
+                    // an LOD-/Chunkkanten. Erst mehrere stabile Resultate dürfen
+                    // einen Chunk ausblenden.
+                    ++st.occludedResults;
+                    if (st.occludedResults >= 2) st.visible = false;
+                }
                 st.pending = false;
             }
         }
@@ -1376,7 +1598,12 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
 
     for (const DrawItem& it : items) {
         OcclState& st = occl[it.k];
-        if (it.camInside) { st.pending = false; continue; } // tested as always-visible
+        if (it.camInside) {
+            st.visible = true;
+            st.occludedResults = 0;
+            st.pending = false;
+            continue; // tested as always-visible
+        }
         if (!st.query) glGenQueries(1, &st.query);
         // Same camera-relative origin as the geometry drawn in pass A (see rebase above).
         glm::vec3 bmn = it.mn - rebase;
@@ -1406,6 +1633,7 @@ void ChunkManager::drawChunks(Camera& cam, const Window& win, const BlockLib& bl
 
     glBindVertexArray(0);
     glBindSampler(0, 0);
+    glBindSampler(3, 0);
     glCullFace(GL_BACK);      // restore GL defaults for the next pass
     glDisable(GL_CULL_FACE);
 }
@@ -1502,8 +1730,20 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
     glSamplerParameterf(chunkSampler(), GL_TEXTURE_LOD_BIAS, s_chunkLodBias);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, blockPaletteTex(blockLib));
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, blockOverlayLutTex(blockLib));
+    // Overlay-Kachelblatt (Unit 3): eigenes Array, damit seine Aufloesung nicht
+    // an die der Blocktexturen gebunden ist. Gleicher Sampler wie die Basis.
+    if (const int overlayTex = blockLib.overlayManagerID(); overlayTex >= 0)
+        TextureManager::bindTextureArray(overlayTex, 3);
+    glBindSampler(3, chunkSampler());
     glActiveTexture(GL_TEXTURE0);
     shader.setInt("uPalette", 1);
+    shader.setInt("uOverlayLut", 2);
+    shader.setInt("uOverlayArray", 3);
+    // Rand-Overlay global schaltbar (ImGui) — rein im Fragment-Shader, also
+    // ohne Remesh wirksam.
+    shader.setBool("uBlockOverlay", development::blockOverlayEnabled);
 
     static unsigned frameCounter = 0;
     ++frameCounter;
@@ -1606,11 +1846,13 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
         // auch stale pending-Queries ehemals gemischter/naher Regionen ab).
         if (it.noQuery) {
             r.visible = true;
+            r.occludedResults = 0;
             r.pending = false;
             continue;
         }
         if (justEntered || rotating || movedChunk) {
             r.visible = true;
+            r.occludedResults = 0;
             r.pending = false;
             continue;
         }
@@ -1620,7 +1862,13 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
             if (avail) {
                 GLuint res = 0;
                 glGetQueryObjectuiv(r.query, GL_QUERY_RESULT, &res);
-                r.visible = (res != 0);
+                if (res != 0) {
+                    r.visible = true;
+                    r.occludedResults = 0;
+                } else {
+                    ++r.occludedResults;
+                    if (r.occludedResults >= 2) r.visible = false;
+                }
                 r.pending = false;
             }
         }
@@ -1900,6 +2148,13 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
                 farShader.setBool("uAdaptiveTerrainTexture", boundTexArray >= 0);
                 glBindSampler(0, chunkSampler());
                 farShader.setInt("uPalette", 1); // Palette-Textur hängt schon auf Unit 1
+                // Fernband zeichnet Flat-Farben, also nie einen Rand. Der Sampler
+                // wird trotzdem auf Unit 2 gesetzt: sonst zeigte er auf Unit 0, wo
+                // als sampler2DArray gebunden ist — zwei Sampler-Typen auf einer
+                // Unit sind undefiniert und manche Treiber verweigern das Programm.
+                farShader.setInt("uOverlayLut", 2);
+                farShader.setInt("uOverlayArray", 3);
+                farShader.setBool("uBlockOverlay", false);
                 farShader.setVec3("uFogColor", fog.color);
                 farShader.setFloat("uFogStart", fog.start);
                 farShader.setFloat("uFogEnd", fog.end);
@@ -2077,6 +2332,7 @@ void ChunkManager::drawChunksRegions(Camera& cam, const Window& win, const Block
 
     glBindVertexArray(0);
     glBindSampler(0, 0);
+    glBindSampler(3, 0);
     glCullFace(GL_BACK);      // restore GL defaults for the next pass
     glDisable(GL_CULL_FACE);
 }

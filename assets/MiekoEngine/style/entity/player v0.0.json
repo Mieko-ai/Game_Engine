@@ -1,0 +1,32 @@
+{
+  "group": "player",
+  "visible": true,
+
+  "transform": {
+    "scale": { "x": 0.6, "y": 0.6, "z": 0.6}
+  },
+
+  "model": "assets/resources/player v0.0 - UAL robot/player v0.0 - UAL robot.gltf",
+  "shader": "SKINNED_ENTITY_SHADER",
+  "animation": "assets/MiekoEngine/animation/entity/player v0_animation.json",
+
+  "collision": {
+    "colliders": [
+      {
+        "types": ["Hitbox", "Solid"],
+        "layer": "LAYER_PLAYER",
+        "mask":  ["LAYER_ENTITY", "LAYER_PROJECTILE", "LAYER_WALL"],
+        "box":   { "width": 0.8, "height": 2.2, "depth": 0.8, "offset": { "x": 0.0, "y": 0.4, "z": 0.0 } }
+      }
+    ]
+  },
+
+  "rigidbody": {
+    "mass":       null,
+    "useGravity": true,
+    "static":     false
+  }
+}
+
+
+

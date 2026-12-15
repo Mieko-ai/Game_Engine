@@ -40,6 +40,16 @@ LoadResult EntityLoader::prepareComponents(LoadRequest request) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 void EntityLoader::commitToWorld(LoadResult result, flecs::world& world) {
+    // Ein Chunk kann aus dem Objekt-Streaming verschwinden, während das Asset
+    // noch im Worker lädt. Gelöschte Entities dürfen nicht wieder entstehen.
+    if (result.entityId != kInvalidEntity && result.entityId != 0 &&
+        !world.is_alive(static_cast<flecs::entity_t>(result.entityId)))
+        return;
+
+    if (!result.errorMsg.empty())
+        std::cerr << "[EntityLoader] Entity " << result.entityId
+                  << " konnte nicht geladen werden: " << result.errorMsg << '\n';
+
     flecs::entity entity = (result.entityId == kInvalidEntity || result.entityId == 0)
         ? world.entity()
         : world.entity(static_cast<flecs::entity_t>(result.entityId));
@@ -78,9 +88,5 @@ void EntityLoader::commitToWorld(LoadResult result, flecs::world& world) {
 
 void EntityLoader::loadEntityBlocking(LoadRequest request, flecs::world& world) {
     LoadResult result = prepareComponents(request);
-    if (!result.errorMsg.empty())
-        std::cerr << "Entity " << request.entityId << " konnte nicht geladen werden: "
-                  << result.errorMsg << "\n";
     commitToWorld(result, world);
 }
-

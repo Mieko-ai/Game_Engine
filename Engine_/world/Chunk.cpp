@@ -14,6 +14,10 @@ BlockId Chunk::getBlock(int x, int y, int z) const {
     return blocks[index(x, y, z)];
 }
 
+uint8_t Chunk::getBlockVolume(int x, int y, int z) const {
+    return volumeAt(index(x, y, z));
+}
+
 
 void Chunk::setBlock(int x, int y, int z, int blockId) {
     const int blockIndex = index(x, y, z);

@@ -1,11 +1,12 @@
 {
   "color": "#845f42",
   "textures": [
-    { "slot": 0, "path": "assets/textures/img.png", "size": 512 },
-    { "slot": 1, "path": "assets/textures/img.png", "size": 512 },
-    { "slot": 2, "path": "assets/textures/img.png", "size": 512 },
-    { "slot": 3, "path": "assets/textures/img.png", "size": 512 },
-    { "slot": 4, "path": "assets/textures/img.png", "size": 512 },
-    { "slot": 5, "path": "assets/textures/img.png", "size": 512 }
+    { "slot": 0, "path": "assets/resources/blocks/dirt_v0.png", "size": 64 },
+    { "slot": 1, "path": "assets/resources/blocks/dirt_v0.png", "size": 64 },
+    { "slot": 2, "path": "assets/resources/blocks/dirt_v0.png", "size": 64 },
+    { "slot": 3, "path": "assets/resources/blocks/dirt_v0.png", "size": 64 },
+    { "slot": 4, "path": "assets/resources/blocks/dirt_v0.png", "size": 64 },
+    { "slot": 5, "path": "assets/resources/blocks/dirt_v0.png", "size": 64 }
   ]
+
 }

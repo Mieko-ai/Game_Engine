@@ -91,7 +91,156 @@ ecs::SkeletalAnimationComponent SkeletalAnimationParser::parse() const {
     animation.clip = m_reader.readString("skeletalAnimation.clip").value_or("");
     animation.playbackSpeed = m_reader.readNumeric("skeletalAnimation.speed").value_or(1.0f);
     animation.loop = m_reader.readBool("skeletalAnimation.loop").value_or(true);
+    animation.fadeSeconds = m_reader.readNumeric("skeletalAnimation.fade").value_or(0.18f);
+    animation.state = m_reader.readString("skeletalAnimation.default").value_or("");
     return animation;
+}
+
+ecs::SkeletalClipLibrary SkeletalAnimationParser::parseLibrary(const StyleMap& styleMap) const {
+    ecs::SkeletalClipLibrary library;
+    library.defaultState = m_reader.readString("skeletalAnimation.default").value_or("");
+
+    // Zustandsnamen aus den Keys ziehen: "skeletalAnimation.clips.<state>.<feld>".
+    // Der Zustandsname darf keinen Punkt enthalten, sonst waere er nicht
+    // eindeutig vom Feldnamen zu trennen.
+    static const std::string prefix = "skeletalAnimation.clips.";
+    for (const auto& [key, value] : styleMap) {
+        if (!KeyParser::startsWith(key, prefix)) continue;
+        const std::string rest = key.substr(prefix.size());
+        std::string stateName, property;
+        if (!KeyParser::splitOnce(rest, '.', stateName, property)) continue;
+        if (stateName.empty() || property.find('.') != std::string::npos) continue;
+        library.clips.emplace(stateName, ecs::SkeletalClipDef{});
+    }
+
+    for (auto& [stateName, def] : library.clips) {
+        const std::string base = prefix + stateName + ".";
+        def.clip        = m_reader.readString (base + "clip").value_or("");
+        def.speed       = m_reader.readNumeric(base + "speed").value_or(1.0f);
+        def.loop        = m_reader.readBool   (base + "loop").value_or(true);
+        def.fadeSeconds = std::max(0.0f, m_reader.readNumeric(base + "fade").value_or(0.18f));
+        def.groundSpeed = std::max(0.0f, m_reader.readNumeric(base + "groundSpeed").value_or(0.0f));
+        def.syncPhase   = m_reader.readBool   (base + "syncPhase").value_or(false);
+        def.role        = m_reader.readString (base + "role").value_or("");
+    }
+
+    if (library.defaultState.empty() && !library.clips.empty())
+        library.defaultState = library.clips.begin()->first;
+
+    return library;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  FootIkParser
+// ─────────────────────────────────────────────────────────────────────────────
+
+FootIkParser::FootIkParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
+
+std::optional<ecs::FootIk> FootIkParser::parse() const {
+    // Ohne Hueftgelenk gibt es keinen foot_ik-Abschnitt im Blatt.
+    auto hip = m_reader.readString("footIk.hip");
+    if (!hip || hip->empty()) return std::nullopt;
+
+    ecs::FootIk ik;
+    ik.hip = *hip;
+    ik.enabled = m_reader.readBool("footIk.enabled").value_or(true);
+    for (int leg = 0; leg < 2; ++leg) {
+        const std::string base = "footIk.legs." + std::to_string(leg) + ".";
+        ik.thigh[leg] = m_reader.readString(base + "thigh").value_or(ik.thigh[leg]);
+        ik.calf[leg]  = m_reader.readString(base + "calf").value_or(ik.calf[leg]);
+        ik.foot[leg]  = m_reader.readString(base + "foot").value_or(ik.foot[leg]);
+    }
+    ik.probeUp    = std::max(0.05f, m_reader.readNumeric("footIk.probeUp").value_or(ik.probeUp));
+    ik.maxDrop    = std::max(0.0f,  m_reader.readNumeric("footIk.maxDrop").value_or(ik.maxDrop));
+    ik.maxRise    = std::max(0.0f,  m_reader.readNumeric("footIk.maxRise").value_or(ik.maxRise));
+    ik.footOffset = m_reader.readNumeric("footIk.footOffset").value_or(ik.footOffset);
+    ik.maxKneeBendDeg =
+        glm::clamp(m_reader.readNumeric("footIk.maxKneeBendDeg").value_or(ik.maxKneeBendDeg),
+                   5.0f, 170.0f);
+    ik.maxFootRollDeg =
+        glm::clamp(m_reader.readNumeric("footIk.maxFootRollDeg").value_or(ik.maxFootRollDeg),
+                   0.0f, 80.0f);
+    ik.blendSeconds = std::max(0.0f, m_reader.readNumeric("footIk.blendSeconds").value_or(ik.blendSeconds));
+    ik.weight = glm::clamp(m_reader.readNumeric("footIk.weight").value_or(ik.weight), 0.0f, 1.0f);
+    return ik;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  AnimationLayersParser
+// ─────────────────────────────────────────────────────────────────────────────
+
+AnimationLayersParser::AnimationLayersParser(StyleValueReader reader)
+    : m_reader(std::move(reader)) {}
+
+ecs::AnimationLayers AnimationLayersParser::parse(const StyleMap& styleMap) const {
+    ecs::AnimationLayers result;
+
+    // ── Masken ──────────────────────────────────────────────────────────────
+    // Keys: animationMasks.<name>.roots.<i> | .children | .falloff
+    static const std::string maskPrefix = "animationMasks.";
+    std::vector<std::string> maskNames;
+    for (const auto& [key, value] : styleMap) {
+        if (!KeyParser::startsWith(key, maskPrefix)) continue;
+        std::string maskName, property;
+        if (!KeyParser::splitOnce(key.substr(maskPrefix.size()), '.', maskName, property))
+            continue;
+        if (maskName.empty()) continue;
+        if (std::find(maskNames.begin(), maskNames.end(), maskName) == maskNames.end())
+            maskNames.push_back(maskName);
+    }
+
+    for (const std::string& maskName : maskNames) {
+        ecs::AnimationMask mask;
+        mask.name = maskName;
+        const std::string base = maskPrefix + maskName + ".";
+        // Wurzeln sind luckenlos von 0 an durchnummeriert (so flacht der
+        // AssetLoader das Array); beim ersten Loch ist Schluss.
+        for (int i = 0; i < 32; ++i) {
+            auto root = m_reader.readString(base + "roots." + std::to_string(i));
+            if (!root || root->empty()) break;
+            mask.roots.push_back(*root);
+        }
+        mask.includeChildren = m_reader.readBool(base + "children").value_or(true);
+        mask.falloff = std::max(0.0f, m_reader.readNumeric(base + "falloff").value_or(0.0f));
+        if (mask.roots.empty()) {
+            std::cerr << "[AnimationLayersParser] Maske '" << maskName
+                      << "' hat keine roots und bleibt unbenutzt.\n";
+            continue;
+        }
+        result.masks.push_back(std::move(mask));
+    }
+
+    // ── Layer ───────────────────────────────────────────────────────────────
+    // Keys: animationLayers.<i>.<feld>; die Reihenfolge der Indizes ist die
+    // Mischreihenfolge, deshalb hier strikt von 0 an aufsteigend lesen.
+    for (int i = 0; i < 32; ++i) {
+        const std::string base = "animationLayers." + std::to_string(i) + ".";
+        auto name = m_reader.readString(base + "name");
+        if (!name || name->empty()) break;
+
+        ecs::AnimationLayer layer;
+        layer.name = *name;
+        layer.clip = m_reader.readString(base + "clip").value_or("");
+        layer.reference = m_reader.readString(base + "reference").value_or("");
+        layer.mask = m_reader.readString(base + "mask").value_or("");
+        const std::string blend = m_reader.readString(base + "blend").value_or("override");
+        layer.mode = blend == "additive" ? ecs::AnimationBlendMode::Additive
+                                         : ecs::AnimationBlendMode::Override;
+        layer.targetWeight = glm::clamp(
+            m_reader.readNumeric(base + "weight").value_or(0.0f), 0.0f, 1.0f);
+        // Startgewicht = Zielgewicht: ein Layer, der im Blatt mit Gewicht
+        // angelegt ist, soll sofort wirken und nicht erst einblenden.
+        layer.weight = layer.targetWeight;
+        layer.fadeSeconds = std::max(0.0f, m_reader.readNumeric(base + "fade").value_or(0.15f));
+        layer.speed = m_reader.readNumeric(base + "speed").value_or(1.0f);
+        layer.loop = m_reader.readBool(base + "loop").value_or(true);
+        // Ohne Maskenangabe gilt der Layer fuer den ganzen Koerper.
+        layer.maskIndex = layer.mask.empty() ? -1 : -2;
+        result.layers.push_back(std::move(layer));
+    }
+
+    return result;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

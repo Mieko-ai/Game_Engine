@@ -100,7 +100,7 @@ struct OutgoingSlot {
 };
 
 struct RegionBucket {
-    GLuint vao = 0, vboVerts = 0, vboSlots = 0, vboMorphY2 = 0, ebo = 0;
+    GLuint vao = 0, vboVerts = 0, vboSlots = 0, vboMorphY2 = 0, vboEdge = 0, ebo = 0;
     FreeListAllocator vertAlloc, idxAlloc;
     SlotAlloc slots[REGION_SLOT_COUNT];
     // Auslaufende Vorgänger (s. OutgoingSlot). Nur während eines Fades belegt,
@@ -136,6 +136,7 @@ struct Region {
     GLuint   query = 0;
     bool     visible = true;
     bool     pending = false;
+    unsigned occludedResults = 0; // consecutive zero-sample results
     unsigned lastSeen = 0;
 };
 
@@ -246,6 +247,7 @@ private:
     static void uploadIntoSlot(Region& region, RegionBucket& b, BucketKind kind,
                                int slot, const std::vector<uint32_t>& verts,
                                const std::vector<uint16_t>& morphY2,
+                               const std::vector<uint8_t>& edgeMask,
                                const std::vector<uint32_t>& indices,
                                int lodLevel, int minY, int maxY, bool keepOld);
     // Gibt alle auslaufenden Vorgänger eines Buckets frei (bzw. nur die eines

@@ -4,11 +4,11 @@
 
 #ifndef GAME_ENGINE_WORLDBASE_H
 #define GAME_ENGINE_WORLDBASE_H
-#include "core/Camera.h"
 #include "../render/Window.h"
 #include "../resources/InputManager.h"
 #include "../core/GameLoop.h"
 #include "core/SnapshotBuilder.h"
+#include "render/ColliderDebug.h"
 #include "ecs/ecs_rendersnapshot.h"
 #include "render/render_drawEntities.h"
 #include "render/Skybox.h"
@@ -99,6 +99,8 @@ protected:
     render::render_drawEntities renderDrawEntitiesObjekt;
 
     SnapshotBuilder<RenderSnapshot> renderSnapShot;
+    SnapshotBuilder<std::vector<ColliderDebugBox>> colliderDebugSnapshot_;
+    SnapshotBuilder<std::vector<ColliderDebugBox>> terrainColliderDebugSnapshot_;
 
     std::vector<LoadResult> readyCpuResults_;
 

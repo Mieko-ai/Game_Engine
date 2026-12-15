@@ -27,10 +27,6 @@ const float SPEED = 30.f;
 const float SENSITIVITY = 0.1f;
 const float ZOOM = 35.0f;
 
-// Rechter Gamepad-Stick: Werte unterhalb der Deadzone gelten als Ruhelage.
-// Stick-Drift liegt typisch bei 0.05–0.15; darüber hilft nur Kalibrieren
-// im Treiber, die Maus bleibt aber in jedem Fall benutzbar.
-const float LOOK_DEADZONE = 0.2f;
 const float LOOK_SENSITIVITY = 100.0f; // Grad pro Sekunde bei vollem Ausschlag
 
 
@@ -128,6 +124,16 @@ public:
         // Snapshot NACH der Bewegung publizieren: sonst cullt der Render-Thread
         // immer gegen die Blickrichtung des VORIGEN Update-Ticks → Chunks am
         // Bildrand ploppen beim Schwenken einen Tick zu spät auf.
+        publishView();
+    }
+
+    // Den View-Snapshot erneut veröffentlichen. WorldBase::manageUpdate ruft
+    // Camera::update VOR onUpdate auf — wer die Kamera erst in onUpdate setzt
+    // (Player::update folgt dem Spieler), publiziert sonst nie und der
+    // Render-Thread sieht die Kameralage von VORVORLETZTEM Tick: zwei Ticks
+    // Versatz zwischen Kamera und Entity-Snapshot, proportional zu dt*velocity.
+    // Das Spielermodell wanderte dadurch beim Anlaufen/Abbremsen über den Schirm.
+    void publishView() {
         viewMatrixSnapshot.buildSnapshot(GetViewMatrix());
     }
 
@@ -174,6 +180,20 @@ public:
         return latchedView_;
     }
 
+
+    void lookAtPosition(const glm::vec3& targetPosition) {
+        // Richtung von der Kamera zum Ziel berechnen
+        glm::vec3 direction = glm::normalize(targetPosition - Position);
+
+        // Pitch (vertikaler Blickwinkel) berechnen
+        Pitch = glm::degrees(asin(direction.y));
+
+        // Yaw (horizontaler Blickwinkel) berechnen
+        Yaw = glm::degrees(atan2(direction.z, direction.x));
+
+        // Front, Right und Up aktualisieren
+        updateCameraVectors();
+    }
     bool isMovable = true;
 
 private:
@@ -195,54 +215,27 @@ private:
     Entity *followEntity = nullptr;
 
     void updateFreeMove(float delta_time, InputManager &input_manager) {
-        // WASD / Linker Stick - Bewegung
-        glm::vec2 directionalInput = input_manager.getDirectionalInput();
-
-        if (directionalInput.y > 0.0f) {
-            Position += Front * MovementSpeed * directionalInput.y * delta_time;
-        }
-        if (directionalInput.y < 0.0f) {
-            Position += Front * MovementSpeed * directionalInput.y * delta_time;
-        }
-        if (directionalInput.x > 0.0f) {
-            Position += Right * MovementSpeed * directionalInput.x * delta_time;
-        }
-        if (directionalInput.x < 0.0f) {
-            Position += Right * MovementSpeed * directionalInput.x * delta_time;
-        }
-
-        // Hoch/Runter (Q/E)
-        if (input_manager.isKeyHeld(GLFW_KEY_E)) {
-            Position += WorldUp * MovementSpeed * delta_time;
-        }
-        if (input_manager.isKeyHeld(GLFW_KEY_Q)) {
-            Position -= WorldUp * MovementSpeed * delta_time;
-        }
+        // Bewegung kommt als gemeinsamer vec3 aus Tastatur und linkem Stick:
+        // X = seitlich, Y = hoch/runter, Z = vor/zurück.
+        const glm::vec3 movement = input_manager.getMovementInput();
+        Position += Right * MovementSpeed * movement.x * delta_time;
+        Position += WorldUp * MovementSpeed * movement.y * delta_time;
+        Position += Front * MovementSpeed * movement.z * delta_time;
 
         // ── Blickrichtung ────────────────────────────────────────────────────
         // Maus IMMER auswerten. Sie lag früher im else-Zweig der Gamepad-Abfrage
         // und war damit komplett tot, sobald GLFW irgendein Gamepad meldete.
-        glm::vec2 mouseDelta = input_manager.getMouseDelta();
+        const glm::vec3 mouseDelta = input_manager.getMouseDelta();
         if (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f) {
-            ProcessMouseMovement(mouseDelta.x, -mouseDelta.y);
+            ProcessMouseMovement(mouseDelta.x, mouseDelta.y);
         }
 
-        // Rechter Gamepad-Stick zusätzlich — radiale Deadzone wie beim linken
-        // Stick. Die frühere Prüfung (|x| > dz ODER |y| > dz) liess die jeweils
-        // andere Achse ungefiltert durch: schon leichter Ruhe-Drift auf Y zog
-        // den Blick dauerhaft nach oben.
-        if (input_manager.hasGamepad()) {
-            glm::vec2 look(input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_X),
-                           input_manager.getGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_Y));
-            const float length = glm::length(look);
-            if (length > LOOK_DEADZONE) {
-                // [deadzone..1] → [0..1], sonst springt der Blick an der Grenze
-                const float remapped =
-                        glm::clamp((length - LOOK_DEADZONE) / (1.0f - LOOK_DEADZONE), 0.0f, 1.0f);
-                look = (look / length) * remapped;
-                ProcessMouseMovement(look.x * LOOK_SENSITIVITY * delta_time,
-                                     -look.y * LOOK_SENSITIVITY * delta_time);
-            }
+        // Der InputManager wendet auf den rechten Stick dieselbe radiale
+        // Deadzone wie auf den linken an und liefert ihn als vec3 zurück.
+        const glm::vec3 look = input_manager.getRightStickDirection();
+        if (look.x != 0.0f || look.y != 0.0f) {
+            ProcessMouseMovement(look.x * LOOK_SENSITIVITY * delta_time,
+                                 look.y * LOOK_SENSITIVITY * delta_time);
         }
     }
 

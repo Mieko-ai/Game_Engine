@@ -17,6 +17,10 @@ flat out vec3 vNormal;         // Face-Normale (für Licht/Raytracing im Frag-Sh
 flat out float vFade;
 flat out int vLod;
 flat out int vAdaptiveSurface;
+// Fernband zeichnet Flat-Farben, also nie einen Rand. Das Varying existiert nur,
+// weil chunk_frag.glsl dasselbe Interface fuer alle drei Chunk-Pfade hat - ein
+// ungeschriebenes in/out liefert im Fragment-Shader undefinierte Werte.
+flat out int vEdgeMask;
 
 // Face-Konvention: PX=0, NX=1, PY=2, NY=3, PZ=4, NZ=5, adaptive PY=6.
 const vec3 kFaceNormal[6] = vec3[6](
@@ -37,6 +41,7 @@ void main() {
 
     vFade = 0.0;
     vLod = 7;
+    vEdgeMask = 0;
 
     vec3 wp = inRegionOrigin + vec3(x, y, z);
     vec2 fromCamera = wp.xz - uCamPosRel.xz;

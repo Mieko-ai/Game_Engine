@@ -1,0 +1,44 @@
+{
+"NoiseInfo":[
+  {
+    "noiseType": 1,
+    "seed": 1404,
+    "frequency": 0.003,
+    "weight": 1
+  },
+  {
+    "noiseType": 1,
+    "seed": 8173,
+    "frequency": 0.012,
+    "weight": 0.4
+  },
+  {
+    "noiseType": 1,
+    "seed": 5541,
+    "frequency": 0.032,
+    "weight": 0.15
+  }
+],
+  "NoiseMask": [
+    {
+      "noiseType": 1,
+      "seed": 9031,
+      "frequency": 0.008,
+      "weight": 1
+    }
+  ],
+  "MountainNoise": [
+    {
+      "noiseType": 1,
+      "seed": 23571,
+      "frequency": 0.01,
+      "weight": 1
+    },
+    {
+      "noiseType": 1,
+      "seed": 9923,
+      "frequency": 0.025,
+      "weight": 0.35
+    }
+  ]
+}

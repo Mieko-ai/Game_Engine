@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 #include <filesystem>
+#include <iostream>
 
 #include "core/JsonParser.h"
 #include "loading/ComponentRegistry.h"
@@ -75,8 +76,11 @@ void flattenAnimationJson(const json::NodePtr& root, StyleMap& out) {
         }
     }
 
-    // Skeletal clips werden im glTF selbst gespeichert. Dieses Sheet waehlt
-    // den Clip aus und enthaelt nur Playback-Einstellungen.
+    // Skeletal clips werden im glTF selbst gespeichert. Dieses Sheet benennt
+    // Zustaende ("jog"), ordnet ihnen einen glTF-Clip zu und beschreibt die
+    // Wiedergabe. Frueher wurde hier NUR der default-Zustand uebernommen und
+    // alle anderen verworfen — Clipnamen standen dadurch hartkodiert im
+    // Spielcode. Jetzt wird die ganze Tabelle geflacht.
     auto skeletalClipsIt = root->obj.find("skeletal_clips");
     if (skeletalClipsIt != root->obj.end() &&
         skeletalClipsIt->second &&
@@ -88,7 +92,25 @@ void flattenAnimationJson(const json::NodePtr& root, StyleMap& out) {
         } else if (!skeletalClipsIt->second->obj.empty()) {
             selectedClip = skeletalClipsIt->second->obj.begin()->first;
         }
+        if (!selectedClip.empty())
+            out["skeletalAnimation.default"] = selectedClip;
 
+        static constexpr const char* kClipFields[] = {
+            "clip", "speed", "loop", "fade", "groundSpeed", "syncPhase", "role"
+        };
+        for (const auto& [stateName, stateNode] : skeletalClipsIt->second->obj) {
+            if (!stateNode || stateNode->kind != json::Node::Kind::Object) continue;
+            const std::string prefix = "skeletalAnimation.clips." + stateName + ".";
+            for (const char* field : kClipFields) {
+                const auto fieldIt = stateNode->obj.find(field);
+                if (fieldIt != stateNode->obj.end())
+                    insertPrimitive(out, prefix + field, fieldIt->second);
+            }
+        }
+
+        // Startwerte der SkeletalAnimationComponent bleiben die des
+        // default-Zustands: so laufen Blaetter ohne Zustandssystem (und das
+        // aeltere robot_skeletal.json) unveraendert weiter.
         const auto selectedIt = skeletalClipsIt->second->obj.find(selectedClip);
         if (selectedIt != skeletalClipsIt->second->obj.end() && selectedIt->second &&
             selectedIt->second->kind == json::Node::Kind::Object) {
@@ -105,6 +127,138 @@ void flattenAnimationJson(const json::NodePtr& root, StyleMap& out) {
             const auto loopIt = fields.find("loop");
             if (loopIt != fields.end())
                 insertPrimitive(out, "skeletalAnimation.loop", loopIt->second);
+
+            const auto fadeIt = fields.find("fade");
+            if (fadeIt != fields.end())
+                insertPrimitive(out, "skeletalAnimation.fade", fadeIt->second);
+        }
+    }
+
+    // ── Gelenkmasken ────────────────────────────────────────────────────────
+    // "bone_masks": { "upper_body": { "roots": ["spine_01"], "children": true,
+    //                                 "falloff": 0.25 } }
+    const auto masksIt = root->obj.find("bone_masks");
+    if (masksIt != root->obj.end() && masksIt->second &&
+        masksIt->second->kind == json::Node::Kind::Object) {
+        for (const auto& [maskName, maskNode] : masksIt->second->obj) {
+            if (!maskNode || maskNode->kind != json::Node::Kind::Object) continue;
+            const std::string prefix = "animationMasks." + maskName + ".";
+            const auto rootsIt = maskNode->obj.find("roots");
+            if (rootsIt != maskNode->obj.end() && rootsIt->second &&
+                rootsIt->second->kind == json::Node::Kind::Array) {
+                int rootIndex = 0;
+                for (const auto& item : rootsIt->second->arr)
+                    insertPrimitive(out, prefix + "roots." + std::to_string(rootIndex++),
+                                    item);
+            }
+            static constexpr const char* kMaskFields[] = {"children", "falloff"};
+            for (const char* field : kMaskFields) {
+                const auto fieldIt = maskNode->obj.find(field);
+                if (fieldIt != maskNode->obj.end())
+                    insertPrimitive(out, prefix + field, fieldIt->second);
+            }
+        }
+    }
+
+    // ── Kopfdrehung und Kurvenneigung ───────────────────────────────────────
+    const auto lookIt = root->obj.find("head_look_at");
+    if (lookIt != root->obj.end() && lookIt->second &&
+        lookIt->second->kind == json::Node::Kind::Object) {
+        static constexpr const char* kLookFields[] = {
+            "enabled", "head", "neck", "neckShare", "maxYawDeg", "maxPitchDeg",
+            "smoothSeconds", "radius", "weight"
+        };
+        for (const char* field : kLookFields) {
+            const auto fieldIt = lookIt->second->obj.find(field);
+            if (fieldIt != lookIt->second->obj.end())
+                insertPrimitive(out, std::string("headLookAt.") + field, fieldIt->second);
+        }
+    }
+
+    const auto leanIt = root->obj.find("torso_lean");
+    if (leanIt != root->obj.end() && leanIt->second &&
+        leanIt->second->kind == json::Node::Kind::Object) {
+        static constexpr const char* kLeanFields[] = {
+            "enabled", "maxLeanDeg", "degPerYawRate", "smoothSeconds", "weight"
+        };
+        for (const char* field : kLeanFields) {
+            const auto fieldIt = leanIt->second->obj.find(field);
+            if (fieldIt != leanIt->second->obj.end())
+                insertPrimitive(out, std::string("torsoLean.") + field, fieldIt->second);
+        }
+        const auto spineIt = leanIt->second->obj.find("spine");
+        if (spineIt != leanIt->second->obj.end() && spineIt->second &&
+            spineIt->second->kind == json::Node::Kind::Array) {
+            int spineIndex = 0;
+            for (const auto& item : spineIt->second->arr)
+                insertPrimitive(out, "torsoLean.spine." + std::to_string(spineIndex++),
+                                item);
+        }
+    }
+
+    // ── Fuss-IK ─────────────────────────────────────────────────────────────
+    // "foot_ik": { "hip": "pelvis",
+    //              "legs": [ {"thigh":"thigh_l","calf":"calf_l","foot":"foot_l"},
+    //                        {"thigh":"thigh_r","calf":"calf_r","foot":"foot_r"} ],
+    //              "maxDrop": 0.8, ... }
+    const auto footIkIt = root->obj.find("foot_ik");
+    if (footIkIt != root->obj.end() && footIkIt->second &&
+        footIkIt->second->kind == json::Node::Kind::Object) {
+        static constexpr const char* kFootIkFields[] = {
+            "enabled", "hip", "probeUp", "maxDrop", "maxRise", "footOffset",
+            "maxKneeBendDeg", "maxFootRollDeg", "blendSeconds", "weight"
+        };
+        for (const char* field : kFootIkFields) {
+            const auto fieldIt = footIkIt->second->obj.find(field);
+            if (fieldIt != footIkIt->second->obj.end())
+                insertPrimitive(out, std::string("footIk.") + field, fieldIt->second);
+        }
+        const auto legsIt = footIkIt->second->obj.find("legs");
+        if (legsIt != footIkIt->second->obj.end() && legsIt->second &&
+            legsIt->second->kind == json::Node::Kind::Array) {
+            int legIndex = 0;
+            for (const auto& legNode : legsIt->second->arr) {
+                if (!legNode || legNode->kind != json::Node::Kind::Object) {
+                    ++legIndex;
+                    continue;
+                }
+                const std::string prefix =
+                    "footIk.legs." + std::to_string(legIndex) + ".";
+                static constexpr const char* kLegFields[] = {"thigh", "calf", "foot"};
+                for (const char* field : kLegFields) {
+                    const auto fieldIt = legNode->obj.find(field);
+                    if (fieldIt != legNode->obj.end())
+                        insertPrimitive(out, prefix + field, fieldIt->second);
+                }
+                ++legIndex;
+            }
+        }
+    }
+
+    // ── Layer-Stapel ────────────────────────────────────────────────────────
+    // "layers": [ { "name": "upper", "mask": "upper_body", "blend": "override",
+    //               "weight": 0.0 } ]  — Reihenfolge = Mischreihenfolge.
+    const auto layersIt = root->obj.find("layers");
+    if (layersIt != root->obj.end() && layersIt->second &&
+        layersIt->second->kind == json::Node::Kind::Array) {
+        int layerIndex = 0;
+        for (const auto& layerNode : layersIt->second->arr) {
+            if (!layerNode || layerNode->kind != json::Node::Kind::Object) {
+                ++layerIndex;
+                continue;
+            }
+            const std::string prefix =
+                "animationLayers." + std::to_string(layerIndex) + ".";
+            static constexpr const char* kLayerFields[] = {
+                "name", "clip", "reference", "mask", "blend", "driver",
+                "weight", "fade", "speed", "loop"
+            };
+            for (const char* field : kLayerFields) {
+                const auto fieldIt = layerNode->obj.find(field);
+                if (fieldIt != layerNode->obj.end())
+                    insertPrimitive(out, prefix + field, fieldIt->second);
+            }
+            ++layerIndex;
         }
     }
 }
@@ -150,7 +304,15 @@ void flattenEntityJson(const json::NodePtr& root, StyleMap& out, const std::stri
                 }
                 json::NodePtr animRoot = json::parseFile(animPath);
                 flattenAnimationJson(animRoot, out);
-            } catch (...) {}
+            } catch (const std::exception& e) {
+                // Vorher wurde hier still geschluckt: ein fehlendes oder
+                // kaputtes Animationsblatt liess den Clipnamen leer, und
+                // evaluateGlobalPose fiel stumm auf animations.front() (die
+                // T-Pose) zurueck. Unauffindbar ohne Meldung.
+                std::cerr << "[AssetLoader] Animationsblatt '" << val->s
+                          << "' nicht ladbar: " << e.what()
+                          << " — Entity bleibt ohne Clip.\n";
+            }
             continue;
         }
 

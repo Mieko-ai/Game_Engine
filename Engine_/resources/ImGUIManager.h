@@ -9,8 +9,10 @@
 #include <vector>
 
 #include "core/SnapshotBuilder.h"
+#include "render/ColliderDebug.h"
 #include <resources/EcsComponents.h>
 #include "GLFW/glfw3.h"
+#include <glm/mat4x4.hpp>
 #include "glm/vec3.hpp"
 
 struct ImGuiEntityAnzeige {
@@ -34,6 +36,12 @@ public:
     static void Render();
 
     static void UpdateRenderFrame();
+
+    static void setColliderDebugSnapshot(
+        const std::vector<ColliderDebugBox>& entityBoxes,
+        const std::vector<ColliderDebugBox>& terrainBoxes,
+        const glm::mat4& viewProj, const glm::vec3& rebaseOrigin,
+        int viewportWidth, int viewportHeight);
 
     static void Shutdown();
 
@@ -66,6 +74,7 @@ private:
 #ifdef GAME_DEV_LOD_COLORS
     static void renderChunkLodLegend();
 #endif
+    static void renderColliderDebugOverlay();
 };
 
 

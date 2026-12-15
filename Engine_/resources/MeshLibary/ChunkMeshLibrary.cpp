@@ -19,6 +19,7 @@ void ChunkMeshLibrary::deleteGpuBuffers(ChunkGpuMesh &mesh) {
     glDeleteVertexArrays(1, &mesh.vao);
     glDeleteBuffers(1, &mesh.vbo);
     if (mesh.morphVbo) glDeleteBuffers(1, &mesh.morphVbo);
+    if (mesh.edgeVbo)  glDeleteBuffers(1, &mesh.edgeVbo);
     glDeleteBuffers(1, &mesh.ebo);
 }
 
@@ -88,7 +89,8 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
             continue;
         }
         bytesUploaded += (req.vertices.size() + req.indices.size()) * sizeof(uint32_t) +
-                         req.morphY2.size() * sizeof(uint16_t);
+                         req.morphY2.size() * sizeof(uint16_t) +
+                         req.edgeMask.size();
 
         int64_t k = chunkKey(req.chunkX, req.chunkZ);
 
@@ -126,10 +128,10 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
             glBindBuffer(GL_ARRAY_BUFFER, mesh.morphVbo);
             glEnableVertexAttribArray(2);
             glVertexAttribIPointer(2, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
-        } else if (req.lodLevel >= 4 && req.lodLevel <= 6) {
+        } else if (req.lodLevel >= 3 && req.lodLevel <= 6) {
             // These LODs evaluate the morph attribute in the shader even when
             // this mesh has no safe target for a vertex (for example a mixed
-            // cave/island cell at LOD 4/5 or the near LOD-6 representation).
+            // cave/island cell at LOD 3/4/5 or the near LOD-6 representation).
             // A disabled integer attribute reads as zero, which would morph
             // those vertices toward y=0 instead of preserving their source pose.
             static std::vector<uint16_t> noMorphTargets;
@@ -141,6 +143,20 @@ void ChunkMeshLibrary::handleChunkMeshUploads(size_t maxBytes, int camCX, int ca
             glVertexAttribIPointer(2, 1, GL_UNSIGNED_SHORT, sizeof(uint16_t), nullptr);
         } else {
             glDisableVertexAttribArray(2);
+        }
+
+        // Kantenmaske fuers Rand-Overlay (Attribut 3). Anders als beim Morph-
+        // Attribut ist 0 hier der korrekte Ruhewert ("keine Kante"), ein
+        // abgeschaltetes Integer-Attribut liest sich also richtig - der
+        // Null-Fallback-Zweig von oben entfaellt.
+        if (req.edgeMask.size() == req.vertices.size() && !req.edgeMask.empty()) {
+            mesh.edgeVbo = GpuBufferUtils::createVBO(req.edgeMask.data(),
+                                req.edgeMask.size(), false);
+            glBindBuffer(GL_ARRAY_BUFFER, mesh.edgeVbo);
+            glEnableVertexAttribArray(3);
+            glVertexAttribIPointer(3, 1, GL_UNSIGNED_BYTE, sizeof(uint8_t), nullptr);
+        } else {
+            glDisableVertexAttribArray(3);
         }
 
         // EBO: uint32 indices (large chunk meshes can exceed 65535 verts).

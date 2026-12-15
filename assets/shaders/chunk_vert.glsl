@@ -2,6 +2,12 @@
 
 layout(location = 0) in uint inPacked;
 layout(location = 2) in uint inMorphY2; // Viertel-Blöcke; 0xFFFF = kein Ziel
+// Kantenmaske fuers Rand-Overlay, 1 Byte pro Vertex (ChunkEdgeMask):
+// Bit0 = -U, Bit1 = +U, Bit2 = -V, Bit3 = +V, bezogen auf die vUV-Achsen weiter
+// unten. Gesetzt heisst "die Flaeche endet hier" -> der Fragment-Shader darf an
+// dieser Zellkante den Rand zeichnen. Ganze 0 = kein Rand (auch der Ruhewert
+// eines abgeschalteten Attributs, also der sichere Default).
+layout(location = 3) in uint inEdgeMask;
 
 uniform mat4 uViewProj;
 uniform vec3 uChunkOrigin;
@@ -22,6 +28,7 @@ flat out vec3 vNormal;     // Face-Normale (für Licht/Raytracing im Frag-Shader
 flat out float vFade;
 flat out int vLod;
 flat out int vAdaptiveSurface;
+flat out int vEdgeMask;
 
 // Face-Konvention: PX=0, NX=1, PY=2, NY=3, PZ=4, NZ=5, adaptive PY=6.
 const vec3 kFaceNormal[6] = vec3[6](
@@ -39,14 +46,17 @@ void main() {
     // 8-bit paletteId: texId-Bits (7..2) + Render-Layer (1..0).
     vTexId      = int((inPacked >> 2) & 0x3Fu) | (int(inPacked & 0x3u) << 6);
 
+    vEdgeMask = int(inEdgeMask & 0xFu);
+
     vFade = uFadeScalar;
     vLod = uDebugLod;
 
     vec3 wp = uChunkOrigin + vec3(x, y, z);
-    if ((vLod == 4 || vLod == 5 || vLod == 6) && inMorphY2 != 0xFFFFu) {
+    if ((vLod == 3 || vLod == 4 || vLod == 5 || vLod == 6) &&
+        inMorphY2 != 0xFFFFu) {
         float dChunks = max(abs(wp.x - uCamPosRel.x), abs(wp.z - uCamPosRel.z)) / 16.0;
         float morph;
-        if (vLod == 4) {
+        if (vLod == 3 || vLod == 4) {
             morph = smoothstep(uLod4MorphRangeChunks.x, uLod4MorphRangeChunks.y, dChunks);
         } else if (vLod == 5) {
             morph = smoothstep(uLod5MorphRangeChunks.x, uLod5MorphRangeChunks.y, dChunks);

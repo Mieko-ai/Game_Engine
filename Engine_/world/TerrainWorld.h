@@ -165,14 +165,16 @@ protected:
     // (fillChunkFromDensity) und Fernband-Meshes (densityColumn im Mesher)
     // stammen beide hieraus. Loaderloop zeigt auf dieses stabile Member.
     TerrainDensityFn densityFn_;
+    TerrainBlockVolumeFn blockVolumeFn_;
 
     // Setzt densityFn_ und leitet chunkGen_ daraus ab (Dichte-Eintrittspunkt).
-    void setTerrain(TerrainDensityFn fn);
+    void setTerrain(TerrainDensityFn fn, TerrainBlockVolumeFn blockVolumeFn = {});
 
     // Füllt einen Chunk aus der Dichtefunktion: dünner Wrapper über
     // densityFillBlocks (nur noch Legacy-/Paritäts-Pfad; live generiert der
     // Loader-Worker via requestChunkGenerate).
-    static void fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn, int lattice);
+    static void fillChunkFromDensity(Chunk& chunk, const TerrainDensityFn& fn, int lattice,
+                                     const TerrainBlockVolumeFn& blockVolumeFn = {});
 
     // Per-Frame-Byte-Budget für Chunk-GPU-Uploads (0 = unbegrenzt) — verhindert
     // Frame-Spikes, wenn viele Meshes gleichzeitig fertig werden.

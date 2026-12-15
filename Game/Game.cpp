@@ -4,13 +4,12 @@
 
 #include <../Engine_/core/Engine_Game.h>
 
-#include "Worlds/Einfuehrung.h"
 #ifdef GAME_DEV_TOOLS
 #include "../Engine_/resources/ImGUIManager.h"
 #endif
 #include "resources/Audio/Audio.h"
 #include "Resources/video/Videoplayer.h"
-#include "Worlds/testWorlds/flecsSystemTest.h"
+#include "Worlds/GreenFlora.h"
 
 
 int main(int argc, char *argv[]) {
@@ -42,7 +41,7 @@ int main(int argc, char *argv[]) {
 #endif
 
 
-    auto *world = new flecsSystemTest(
+    auto *world = new GreenFlora(
         engine.getWindow()
     );
 

@@ -11,6 +11,12 @@
 struct BlockDef {
     int textureManagerID  = -1;  // managerTextureID for bindTextureArray()
     int textureID[6]      = {};  // base layer per face (used as vTexId in shader)
+    // Optionales Rand-Overlay pro Face: Array-Layer der Overlay-Textur, -1 = keins.
+    // Der Chunk-Shader holt diesen Layer NICHT aus dem Vertex (dort ist kein Bit
+    // mehr frei), sondern ueber die Overlay-LUT-Textur, indiziert mit derselben
+    // paletteId wie die Flat-Palette.
+    int overlayTextureID[6] = {-1, -1, -1, -1, -1, -1};
+    bool hasOverlay       = false; // mindestens ein Face traegt ein Overlay
     float color[3]        = {0.6f, 0.6f, 0.6f}; // flat LOD color (RGB 0..1), from .json "color"
     float alpha           = 1.0f; // Deckkraft (TRANSPARENT-Layer), aus .json "alpha"
     // Render-Layer (Minecraft-Stil): 0=SOLID, 1=CUTOUT, 2=TRANSPARENT, weitere
@@ -39,6 +45,17 @@ public:
     // Render-Thread: direkter Zugriff auf BlockDef (kein Lock, kein Copy).
     // Nur für id < blockCount() aufrufen.
     const BlockDef& getBlockDef(int id) const { return blocks_[id]; }
+
+    // Traegt IRGENDEIN Blocktyp dieser Welt ein Rand-Overlay? Gate fuer die
+    // Mehrarbeit, die das Feature sonst immer kosten wuerde: die Kantenmaske im
+    // Mesher (bricht Greedy-Quads auf) und die Nachbar-IDs in gatherNeighborMasks.
+    // Nur anhaengend gesetzt (false -> true), nie zurueck; Worker lesen acquire.
+    bool anyOverlay() const { return anyOverlay_.load(std::memory_order_acquire); }
+
+    // managerTextureID, ueber die der Chunk-Pass das Overlay-Array bindet (-1 =
+    // kein Overlay). Eigenes Array neben dem der Basistexturen, deshalb darf die
+    // Overlay-"size" von der Block-"size" abweichen.
+    int overlayManagerID() const { return overlayManagerID_.load(std::memory_order_acquire); }
 
     // ── Render-Layer-Konfiguration (aus game.json) ──────────────────────────
     // VOR dem ersten Chunk-Request setzen (setUpWorld) — Worker lesen danach nur.
@@ -77,6 +94,8 @@ private:
     std::map<std::string, int> blocksID_;
     std::vector<BlockDef>      blocks_;       // pre-allokiert, nur append
     std::atomic<int>           blockCount_{0};
+    std::atomic<bool>          anyOverlay_{false}; // s. anyOverlay()
+    std::atomic<int>           overlayManagerID_{-1}; // s. overlayManagerID()
 
     std::array<std::string, 16> layerNames_{};
     std::array<int8_t, 16>      layerCullFromLod_{

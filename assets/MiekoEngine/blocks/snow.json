@@ -1,0 +1,11 @@
+{
+  "color": "#f0f4f8",
+  "textures": [
+    { "slot": 0, "path": "assets/resources/blocks/snow_v0.png", "size": 64 },
+    { "slot": 1, "path": "assets/resources/blocks/snow_v0.png", "size": 64 },
+    { "slot": 2, "path": "assets/resources/blocks/snow_v0.png", "size": 64 },
+    { "slot": 3, "path": "assets/resources/blocks/snow_v0.png", "size": 64 },
+    { "slot": 4, "path": "assets/resources/blocks/snow_v0.png", "size": 64 },
+    { "slot": 5, "path": "assets/resources/blocks/snow_v0.png", "size": 64 }
+  ]
+}

@@ -166,6 +166,10 @@ public:
     // Zum Rendern
     static void bindTextureArray(int textureID, GLuint textureUnit);
 
+    // Index des GL-Arrays, in dem die Textur liegt (-1 = unbekannt). Zwei Texturen
+    // sind nur dann ueber EINEN sampler2DArray erreichbar, wenn er gleich ist.
+    static int getArrayIndex(int textureID);
+
     // Infos über fertige TextureIDs
     static int getBaseLayer(int textureID);
     static int getFrameCount(int textureID);

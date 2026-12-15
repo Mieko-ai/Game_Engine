@@ -57,7 +57,7 @@ bool Window::init() {
     }
 
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(0);
+    setVSync(false); // Startwert; game.json setzt es in TerrainWorld::setUpWorld
 
     if (!gladLoadGLLoader((GLADloadproc) glfwGetProcAddress)) {
         std::cerr << "Failed to initialize GLAD!" << std::endl;

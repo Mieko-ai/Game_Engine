@@ -38,12 +38,17 @@ struct ChunkMeshUploadRequest {
     // 0xFFFF marks vertices that keep their original height.
     std::vector<uint16_t> morphY2;
     std::vector<uint16_t> morphY2T;
+    // Optionaler Vertex-Stream: Kantenmaske fuers Rand-Overlay (ChunkEdgeMask),
+    // parallel zu vertices/verticesT. Leer = keine Raender.
+    std::vector<uint8_t> edgeMask;
+    std::vector<uint8_t> edgeMaskT;
 };
 
 struct ChunkGpuMesh {
     unsigned vao         = 0;
     unsigned vbo         = 0;
     unsigned morphVbo    = 0;
+    unsigned edgeVbo     = 0;   // Kantenmaske fuers Rand-Overlay (Attribut 3)
     unsigned ebo         = 0;
     int      indexCount  = 0;
     int      vertexCount = 0;   // for GL_POINTS draw (point-cloud LOD)

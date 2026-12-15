@@ -49,6 +49,10 @@ struct DensitySample {
 // wy kann 0..CHUNK_HEIGHT einschließlich sein (Gitter-Abschlussebene).
 using TerrainDensityFn = std::function<DensitySample(int wx, int wy, int wz, int step)>;
 
+// Optionale zweite Abfrage für die acht Halbraum-Zellen eines generierten Voxels.
+// Welten ohne halbe Terrainblöcke lassen den Rückruf leer.
+using TerrainBlockVolumeFn = std::function<uint8_t(int wx, int wy, int wz)>;
+
 // Leitet die Spalten-Sicht aus der Dichte ab (Fernband-Adapter): Grob-Scan von
 // oben in stepY-Schritten bis zum ersten soliden Sample, dann Binärsuche zwischen
 // Fund und letzter Luft-Ebene → EXAKTE Oberfläche in O(log stepY) Zusatz-Samples.
@@ -359,6 +363,49 @@ inline void densityFillBlocks(std::vector<BlockId>& blocks, int chunkX, int chun
                 const DensitySample s = fn(baseX + x, topY, baseZ + z, 1);
                 if (s.density > 0.f && s.blockHint != 0)
                     blocks[bi(x, topY, z)] = s.blockHint;
+            }
+        }
+    }
+}
+
+// Gibt Randblöcken des Terrains ihre 2×2×2-Form. Blöcke im Inneren bleiben voll.
+// Läuft im Chunk-Worker, bevor Spieleränderungen angewendet werden.
+inline void applyDensityBlockVolumes(std::vector<BlockId>& blocks,
+                                     std::vector<Block_Data>& blockData,
+                                     int chunkX, int chunkZ,
+                                     const TerrainBlockVolumeFn& volumeAt) {
+    if (!volumeAt) return;
+
+    const int CS = CHUNK_SIZE, CH = CHUNK_HEIGHT;
+    const int baseX = chunkX * CS;
+    const int baseZ = chunkZ * CS;
+    auto index = [CS](int x, int y, int z) {
+        return static_cast<size_t>(y) * CS * CS + static_cast<size_t>(z) * CS + x;
+    };
+
+    for (int y = 0; y < CH; ++y) {
+        for (int z = 0; z < CS; ++z) {
+            for (int x = 0; x < CS; ++x) {
+                const size_t i = index(x, y, z);
+                if (blocks[i] == Air) continue;
+
+                const bool surface = x == 0 || x == CS - 1 || z == 0 || z == CS - 1 ||
+                                     y == 0 || y == CH - 1 ||
+                                     blocks[index(std::max(0, x - 1), y, z)] == Air ||
+                                     blocks[index(std::min(CS - 1, x + 1), y, z)] == Air ||
+                                     blocks[index(x, y, std::max(0, z - 1))] == Air ||
+                                     blocks[index(x, y, std::min(CS - 1, z + 1))] == Air ||
+                                     (y > 0 && blocks[index(x, y - 1, z)] == Air) ||
+                                     (y + 1 < CH && blocks[index(x, y + 1, z)] == Air);
+                if (!surface) continue;
+
+                const uint8_t volume = volumeAt(baseX + x, y, baseZ + z);
+                if (volume == 0) {
+                    blocks[i] = Air;
+                } else if (volume != 0xFF) {
+                    if (blockData.empty()) blockData.assign(blocks.size(), Block_Data{});
+                    blockData[i].blockVolume = volume;
+                }
             }
         }
     }

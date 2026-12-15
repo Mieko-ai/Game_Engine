@@ -57,6 +57,19 @@ void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const
     const glm::vec3 rebase   = renderRebase::originFor(camPos);
     const glm::mat4 viewProj = window.getProjektion() * glm::translate(view, rebase);
 
+    // Interpolationsgewicht fuer die Entity-Lagen. Der Update-Thread laeuft mit
+    // festem Takt (120 Hz), der Render-Thread frei — ohne das hier zeigt er
+    // denselben Snapshot acht bis neun Frames und springt dann weiter.
+    // uPrevBlend = 1 heisst "noch ganz beim vorigen Tick", 0 "beim aktuellen".
+    // Preis: ein Tick Latenz, der uebliche Handel bei Snapshot-Interpolation.
+    float prevBlend = 0.0f;
+    if (snap.publishDt() > 1e-6f) {
+        const double age = glfwGetTime() - snap.publishTime();
+        const float  progressed =
+            std::clamp(static_cast<float>(age / snap.publishDt()), 0.0f, 1.0f);
+        prevBlend = 1.0f - progressed;
+    }
+
     GLboolean oldBlend = glIsEnabled(GL_BLEND);
     GLboolean oldCull = glIsEnabled(GL_CULL_FACE);
     GLboolean oldDepthMask = GL_TRUE;
@@ -122,6 +135,7 @@ void render_drawEntities::draw(const RenderSnapshot& snap, Camera& camera, const
                               << " hat kein uRebaseOrigin -> Entities zeichnen falsch.\n";
                 }
 
+                shader->setFloat("uPrevBlend", prevBlend);
                 shader->setVec3("uCamPosRel", camPos - rebase);
                 shader->setVec3("uFogColor", fog.color);
                 shader->setFloat("uFogStart", fog.start);

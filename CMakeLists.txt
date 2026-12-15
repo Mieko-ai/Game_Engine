@@ -177,6 +177,8 @@ add_library(GameEngine
         Engine_/Game-Engine.h
         Engine_/ecs/ecs_rendersnapshot.cpp
         Engine_/ecs/ecs_rendersnapshot.h
+        Engine_/ecs/ecs_animation.cpp
+        Engine_/ecs/ecs_animation.h
         Engine_/render/render_drawEntities.cpp
         Engine_/render/render_drawEntities.h
         Engine_/render/RegionMeshStore.cpp
@@ -211,6 +213,7 @@ add_library(GameEngine
         Engine_/resources/MeshLibary/ChunkMeshLibrary.cpp
         Engine_/resources/MeshLibary/ChunkMeshLibrary.h
         Engine_/resources/MeshLibary/GpuBufferUtils.h
+        Engine_/resources/MeshLibary/TwoBoneIK.h
         Engine_/world/Block_Data.cpp
         Engine_/world/Block_Data.h
         Game/Worlds/testWorlds/LoadingScreen.cpp
@@ -271,10 +274,17 @@ target_link_libraries(GameEngine
 # =========================================================
 add_executable(Game
         Game/Game.cpp
-        Game/Worlds/testWorlds/flecsSystemTest.cpp
-        Game/Worlds/testWorlds/flecsSystemTest.h
-
-
+        Game/Worlds/GreenFlora.cpp
+        Game/Worlds/GreenFlora.h
+        Game/Worlds/GreenFloraRuntime.cpp
+        Game/Worlds/GreenFloraRuntime.h
+        Game/Worlds/GreenFloraChunkObjects.cpp
+        Game/Worlds/GreenFloraChunkObjects.h
+        Game/Worlds/GreenFloraTerrain.h
+        Game/player.cpp
+        Game/player.h
+        Game/Worlds/GreenFloraBiom.cpp
+        Game/Worlds/GreenFloraBiom.h
 )
 
 target_link_libraries(Game
@@ -297,6 +307,7 @@ add_custom_command(TARGET Game POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:Game>/assets"
-)
 
+        COMMENT "Kopiere Game Assets..."
+)
 

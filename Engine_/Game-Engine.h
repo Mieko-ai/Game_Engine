@@ -7,4 +7,9 @@
 
 #define ECS_TARGET_MINGW
 #include <flecs.h>
+#include "loading/CreateEntity.h"
+#include "resources/InputManager.h"
+#include "core/Camera.h"
+
+
 #endif //GAME_ENGINE_GAME_ENGINE_H

@@ -5,6 +5,18 @@ uniform int uRenderMode;       // 0 = textured, 1 = flat + textured Far-Terrain,
 uniform sampler2D uPalette;     // 1024×1 RGBA: Flat-Farbe+Alpha, Index = (layer<<6)|texId
 uniform bool uAdaptiveTerrainTexture;
 
+// ── Rand-Overlay (block.json "overlay") ───────────────────────────────────
+// uOverlayLut: 1024×1 RGBA wie uPalette, gleicher Index (layer<<6)|texId.
+// R = Array-Layer der Overlay-Textur (als Byte, also NICHT auf die 6 texId-Bits
+// begrenzt), A > 0 = dieser Look hat ueberhaupt ein Overlay. Der Umweg ueber eine
+// LUT ist noetig, weil im 32-bit-Chunk-Vertex kein Bit mehr frei ist.
+// Die Textur selbst ist ein 4x4-Kachelblatt (16 Kantenkombinationen), siehe unten.
+uniform sampler2D uOverlayLut;
+// Eigenes Array fuer die Overlays, getrennt von uTexArray: so darf das
+// Kachelblatt eine andere Aufloesung als die Blocktexturen haben.
+uniform sampler2DArray uOverlayArray;
+uniform bool uBlockOverlay;     // globaler Schalter (ImGui/game.json)
+
 uniform vec3 uFogColor;
 uniform float uFogStart;
 uniform float uFogEnd;
@@ -37,6 +49,10 @@ flat in vec3 vNormal; // Face-Normale — noch ungenutzt, vorgesehen für Licht/
 flat in float vFade;
 flat in int vLod;
 flat in int vAdaptiveSurface;
+// Pro Quad: an welchen der vier In-Plane-Kanten endet die Flaeche?
+// Bit0 = -U, Bit1 = +U, Bit2 = -V, Bit3 = +V. 0 = nirgends -> kein Rand.
+// Der Wert ist gleichzeitig der Kachelindex im 4x4-Blatt der Overlay-Textur.
+flat in int vEdgeMask;
 
 out vec4 FragColor;
 
@@ -89,6 +105,42 @@ void main() {
             if (uAdaptiveTerrainTexture && vNormal == vec3(0, 1, 0))
                 fadeTarget = mix(FragColor.rgb, pc.rgb, 0.25);
             FragColor.rgb = mix(FragColor.rgb, fadeTarget, tw);
+        }
+
+        // ── Rand-Overlay: HIER faellt die Entscheidung, ob ein Rand gezeichnet
+        // wird. Der Mesher liefert nur, AN WELCHEN Kanten die Flaeche endet;
+        // welche Pixel zu welcher Kante gehoeren, ergibt sich aus der Position
+        // in der Blockzelle. Nach dem discard (Cutout bleibt Cutout) und vor
+        // brightness/Fog, damit der Rand wie die Basistextur beleuchtet und
+        // benebelt wird.
+        if (uBlockOverlay && vEdgeMask != 0) {
+            vec4 lut = texelFetch(uOverlayLut, ivec2(vTexId, 0), 0);
+            if (lut.a > 0.5) {
+                // vUV laeuft in BLOCK-Einheiten (Tiling ueber GL_REPEAT), also
+                // liefert fract() die blocklokale 0..1-Koordinate - auch mitten
+                // in einem greedy-gemergten Quad, das viele Bloecke ueberspannt.
+                // Die Overlay-Textur ist ein 4x4-KACHELBLATT mit einer Kachel
+                // pro Kantenkombination, Index == Kantenmaske: Spalte = U-Bits,
+                // Zeile = V-Bits. Damit steckt die gesamte Eckbehandlung in der
+                // Textur. Laeuft die Flaeche an einer Kante weiter, zieht der
+                // Streifen der anderen Kante bis ganz in die Ecke und stoesst
+                // dort nahtlos an den Streifen des Nachbarblocks. Die alte
+                // Ein-Kachel-Variante schnitt die Ecke immer auf Gehrung und
+                // liess an jedem Nachbarn eine keilfoermige Luecke stehen.
+                vec2 tile = vec2(float(vEdgeMask & 3), float((vEdgeMask >> 2) & 3));
+                vec2 uv   = (tile + fract(vUV)) * 0.25;
+                // Ableitungen explizit aus dem STETIGEN vUV, nur mit der
+                // Kachelgroesse skaliert. Mit den impliziten Ableitungen von uv
+                // wuerde der fract()-Sprung an jeder Zellgrenze die Mip-Auswahl
+                // sprengen -> eine verwaschene Linie auf jeder Blockkante.
+                // Breite, Farbe und Eckenschnitt stehen komplett in der Textur.
+                vec4 ov = textureGrad(uOverlayArray,
+                                      vec3(uv, floor(lut.r * 255.0 + 0.5)),
+                                      dFdx(vUV) * 0.25, dFdy(vUV) * 0.25);
+                // Mit derselben Rampe ausblenden wie die Basistextur, sonst
+                // bliebe am LOD-3->4-Ring eine Kontur ohne Textur stehen.
+                FragColor.rgb = mix(FragColor.rgb, ov.rgb, ov.a * (1.0 - tw));
+            }
         }
     }
     float brightness = 1.0;

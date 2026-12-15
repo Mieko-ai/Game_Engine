@@ -44,7 +44,7 @@ void MeshLibrary::setupVertexLayout() {
                           (void *) offsetof(Vertex, boneWeights));
 }
 
-// Instanz-Layout (location 2–6)
+// Instanz-Layout (location 2–6, 10–13)
 void MeshLibrary::setupInstanceLayout() {
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(Instance3D),
@@ -80,6 +80,17 @@ void MeshLibrary::setupInstanceLayout() {
     glVertexAttribIPointer(11, 1, GL_INT, sizeof(Instance3D),
                            (void *) offsetof(Instance3D, bonePaletteCount));
     glVertexAttribDivisor(11, 1);
+
+    // Vorzustand fuer die Render-Interpolation (s. Instance3D).
+    glEnableVertexAttribArray(12);
+    glVertexAttribPointer(12, 3, GL_FLOAT, GL_FALSE, sizeof(Instance3D),
+                          (void *) offsetof(Instance3D, prevWorldPosX));
+    glVertexAttribDivisor(12, 1);
+
+    glEnableVertexAttribArray(13);
+    glVertexAttribPointer(13, 4, GL_FLOAT, GL_FALSE, sizeof(Instance3D),
+                          (void *) offsetof(Instance3D, prevQuatX));
+    glVertexAttribDivisor(13, 1);
 }
 
 // Einheitliche Buffer-Update-Logik für VBO und EBO

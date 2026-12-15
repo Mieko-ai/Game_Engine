@@ -37,6 +37,8 @@ public:
     void beginScene();
     void endScene();
     bool hasSrgbDefaultFramebuffer() const { return srgbDefaultFramebuffer_; }
+    // Nur vom Thread mit aktuellem GL-Kontext aufrufen (Render-/Main-Thread).
+    void setVSync(bool enable) { glfwSwapInterval(enable ? 1 : 0); }
 
     // Far plane (Render Distance). Wird z.B. von WorldBase aus der Chunk-
     // Render-Distance gesetzt, damit entfernte Chunks nicht weggeclippt werden.

@@ -20,6 +20,7 @@
 #include "loading/LoadTypes.h"
 #include "../loading/Loaderloop.h"
 #include "render/FogParams.h"
+#include "render/ColliderDebug.h"
 
 class Camera;
 class Window;
@@ -65,6 +66,14 @@ public:
     // have completed. Chunks that the streaming scan has not requested yet are not
     // included.
     bool areStreamedChunksReady() const;
+    // Update-Thread-Abfrage für chunkgebundene Inhalte. Ein Chunk ist bereit,
+    // wenn sein Mesh hochgeladen wurde und gerade kein Neuaufbau läuft.
+    bool isChunkReady(int cx, int cz) const {
+        const int64_t chunkKey = key(cx, cz);
+        const auto found = chunks_.find(chunkKey);
+        return found != chunks_.end() && !inFlight_.count(chunkKey) &&
+               !found->second->isDirty() && found->second->uploadedLod >= 0;
+    }
     // budget = max. Re-Mesh-Enqueues pro Aufruf (< 0 = unbegrenzt). Der Live-Pfad
     // deckelt (rebuildAll/Nachbar-Dirty darf nicht in EINEM Tick den Loader fluten
     // → Worker-/Upload-Burst); der Preload lässt unbegrenzt konvergieren.
@@ -228,14 +237,23 @@ public:
     // Update-Thread: Block in Weltkoordinaten lesen. 0 = Luft ODER nicht geladen
     // (jenseits des Nahbands gibt es keine Voxel) — für Raycast/Kollision gedacht.
     int getBlockWorld(int wx, int wy, int wz);
+    // Update-Thread: 2×2×2-Unterblockmaske eines Weltblocks. Nicht geladene
+    // Chunks liefern 0 (keine belegten Teilwürfel).
+    uint8_t getBlockVolumeWorld(int wx, int wy, int wz);
+
+    // Update-Thread: baut Debug-AABBs der belegten Teilwürfel im Kamerabereich.
+    void collectColliderDebugBoxes(const glm::vec3& center, int radius,
+                                   std::vector<ColliderDebugBox>& out);
 
     // Update-Thread: Voxel-Raycast (Amanatides-Woo) für Bauen/Abbauen.
     // Läuft entlang dir bis maxDist Blöcke. true = Treffer; out[XYZ] = getroffener
     // Block, outN[XYZ] = Normale der getroffenen Fläche (Platzierungsposition =
-    // Treffer + Normale). Trifft nur echte Voxel, also nur im Nahband.
+    // Treffer + Normale). outDistance ist optional die Entfernung zum Treffer.
+    // Trifft nur echte Voxel, also nur im Nahband.
     bool raycastBlock(const glm::vec3& origin, const glm::vec3& dir, float maxDist,
                       int& outX, int& outY, int& outZ,
-                      int& outNX, int& outNY, int& outNZ);
+                      int& outNX, int& outNY, int& outNZ,
+                      float* outDistance = nullptr);
 
 private:
     static int64_t key(int cx, int cz) {
@@ -244,6 +262,7 @@ private:
 
     // Cross-chunk culling helpers (update thread only — touch chunks_).
     NeighborMasks gatherNeighborMasks(int cx, int cz);
+    uint8_t gatherTerrainTransitionMask(int cx, int cz, int lod);
     void markNeighborsDirty(int cx, int cz);
 
     // Region-Batching-Pfad (RegionMeshStore::enabled()): ein MultiDraw pro
@@ -345,6 +364,7 @@ void ChunkManager::requestChunkLoad(int cx, int cz, int lod, FillFn fillFn) {
     if (lod <= ChunkMesher::volumeMaxLod()) // s. requestMeshRebuild
         req.chunkRequest->blockDataCopy = chunk.blockData;
     req.chunkRequest->neighbors = gatherNeighborMasks(cx, cz);
+    req.chunkRequest->terrainTransitionMask = gatherTerrainTransitionMask(cx, cz, lod);
     if (Loaderloop::enqueue_request(req)) {
         inFlight_.insert(k);
         chunk.clearDirty();

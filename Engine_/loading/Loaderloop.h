@@ -20,7 +20,7 @@ using namespace ecs;
 
 class Loaderloop {
 public:
-    static void init(std::size_t maxRequestsInFlight = 512) {
+    static void init(std::size_t maxRequestsInFlight = 128) {
         maxRequestsInFlight_ = maxRequestsInFlight;
         pendingRequestCount_.store(0);
         cancel_.store(false, std::memory_order_release);
@@ -29,6 +29,7 @@ public:
         // a large streaming radius.
         unsigned hw = std::thread::hardware_concurrency();
         unsigned n  = hw > 2 ? hw - 1 : 1;
+        n = std::min(n, 6u); // Verhindert zu viele gleichzeitige Mesh-Allokationen.
         workers_.clear();
         for (unsigned i = 0; i < n; ++i)
             workers_.emplace_back([] { worker_loop(); });
@@ -87,6 +88,9 @@ public:
 
     // Provide block library for chunk meshing
     static void setBlockLib(BlockLib* lib) { blockLib_ = lib; }
+    // Lesender Zugriff fuer den Update-Thread (ChunkManager::gatherNeighborMasks
+    // fragt darueber ab, ob die Welt ueberhaupt Rand-Overlays benutzt).
+    static const BlockLib* blockLib() { return blockLib_; }
 
     // Spalten-Sampler fürs Fernband (zeigt auf das stabile WorldBase::heightGen_-
     // Member; vor dem Start des Update-Loops setzen). nullptr/leer = kein Fernband.
@@ -96,6 +100,9 @@ public:
     // Member). Ist er gesetzt UND nicht leer, gewinnt er im Fernband-Dispatch vor
     // dem Spalten-Sampler — Übergangsmechanik, bis der Spalten-Pfad entfällt.
     static void setDensitySampler(const TerrainDensityFn* fn) { densityFn_ = fn; }
+
+    // Optionaler Sampler für halbe Blöcke an der Terrainoberfläche.
+    static void setBlockVolumeSampler(const TerrainBlockVolumeFn* fn) { blockVolumeFn_ = fn; }
 
 private:
     static void worker_loop() {
@@ -133,6 +140,10 @@ private:
                 BlockLib& lib = blockLib_ ? *blockLib_ : fallback;
                 const bool density = densityFn_ && *densityFn_;
                 const bool column  = columnFn_  && *columnFn_;
+                // LOD 3 bleibt texturiert, teilt sich aber die Höhenfeld-Geometrie
+                // von LOD 4. So treffen beide Darstellungen an Chunk-Kanten exakt
+                // dieselbe Oberfläche, statt Voxel- und Dichte-Samples zu mischen.
+                const int terrainLod = cr.lodLevel == 3 ? 4 : cr.lodLevel;
 
                 ChunkMeshData meshData;
                 std::vector<BlockId> genBlocks;
@@ -161,15 +172,21 @@ private:
                         static_cast<size_t>(CHUNK_SIZE) * CHUNK_SIZE * CHUNK_HEIGHT, 0);
                     densityFillBlocks(genBlocks, cr.chunkX, cr.chunkZ, *densityFn_,
                                       cr.genLattice);
+                    if (blockVolumeFn_ && *blockVolumeFn_)
+                        applyDensityBlockVolumes(genBlocks, genBlockData,
+                                                 cr.chunkX, cr.chunkZ, *blockVolumeFn_);
                     // Spieler-Edits über das prozedurale Terrain legen (autoritativ),
                     // BEVOR gemesht wird — sonst zeigte der Chunk kurz die Rohwelt.
                     EditStore::apply(genBlocks, genBlockData, cr.edits);
-                    if (cr.lodLevel >= 4) {
+                    if (cr.lodLevel >= 3) {
                         // Keep voxel blocks for collision, but render their distant
                         // surface from the shared adaptive terrain representation.
-                        meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
+                        // LOD 3 uses the LOD-4 geometry while retaining its own
+                        // textured render style below.
+                        meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, terrainLod,
                                                          *densityFn_, lib, editIdxPtr,
-                                                         cr.genLattice);
+                                                         cr.genLattice, &cr.neighbors,
+                                                         cr.terrainTransitionMask);
                     } else {
                         meshData = ChunkMesher::build(genBlocks, lib, cr.lodLevel, cr.neighbors,
                                                       &genBlockData);
@@ -186,25 +203,36 @@ private:
                     // Fernband: aus der Terrain-Quelle meshen (kein blocks-Snapshot);
                     // Dichte-Sampler gewinnt vor Spalten-Sampler (Migrations-Übergang).
                     meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
-                                                     *densityFn_, lib, editIdxPtr);
-                } else if (!cr.regionTile && density && cr.lodLevel >= 4) {
-                    // LOD rebuild of a resident chunk: use the same continuous
-                    // density surface as its far-tile successor. The generated
-                    // voxel snapshot remains authoritative for collision only.
-                    meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
                                                      *densityFn_, lib, editIdxPtr,
                                                      cr.genLattice);
+                } else if (!cr.regionTile && density && cr.lodLevel >= 3) {
+                // LOD rebuild of a resident chunk: use the same continuous
+                    // density surface as its far-tile successor. The generated
+                    // voxel snapshot remains authoritative for collision only.
+                    meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, terrainLod,
+                                                     *densityFn_, lib, editIdxPtr,
+                                                     cr.genLattice, &cr.neighbors,
+                                                     cr.terrainTransitionMask);
                 } else if (cr.farTile && column) {
                     meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
                                                      *columnFn_, lib, editIdxPtr);
-                } else if (!cr.regionTile && column && cr.lodLevel >= 4) {
-                    meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, cr.lodLevel,
-                                                     *columnFn_, lib, editIdxPtr);
+                } else if (!cr.regionTile && column && cr.lodLevel >= 3) {
+                    meshData = ChunkMesher::buildFar(cr.chunkX, cr.chunkZ, terrainLod,
+                                                     *columnFn_, lib, editIdxPtr,
+                                                     &cr.neighbors, cr.terrainTransitionMask);
                 } else {
                     // Nahband aus Snapshot (Re-Mesh/Edit) — bzw. leeres Mesh, wenn
                     // ein generate-/Fern-Request ohne Sampler ankommt.
                     meshData = ChunkMesher::build(cr.blocksCopy, lib, cr.lodLevel,
                                                   cr.neighbors, &cr.blockDataCopy);
+                }
+
+                if ((density || column) && cr.lodLevel == 3) {
+                    // The geometry was built with LOD-4 sampling, but it must
+                    // remain in the textured LOD-3 draw path. Keep its LOD-5
+                    // targets so a late LOD-3 mesh stays stitched to a neighbor
+                    // that has already started morphing toward LOD 5.
+                    meshData.lodLevel = 3;
                 }
 
                 LoadResult result;
@@ -257,4 +285,5 @@ private:
     static inline BlockLib* blockLib_ = nullptr;
     static inline const TerrainColumnFn* columnFn_ = nullptr;
     static inline const TerrainDensityFn* densityFn_ = nullptr;
+    static inline const TerrainBlockVolumeFn* blockVolumeFn_ = nullptr;
 };

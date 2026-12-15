@@ -100,6 +100,17 @@ public:
     [[nodiscard]] int boneMatrixCount() const noexcept { return boneMatrixCount_; }
     [[nodiscard]] int maxBoneMatrices() const noexcept { return maxBoneMatrices_; }
 
+    // Wann dieser Snapshot entstand und welchen Zeitschritt er abdeckt. Der
+    // Render-Thread leitet daraus sein Interpolationsgewicht ab (s. Instance3D):
+    // er blendet vom vorigen zum aktuellen Tick, waehrend der naechste entsteht.
+    void setPublishTiming(double time, float dt) noexcept
+    {
+        publishTime_ = time;
+        publishDt_   = dt;
+    }
+    [[nodiscard]] double publishTime() const noexcept { return publishTime_; }
+    [[nodiscard]] float  publishDt()   const noexcept { return publishDt_;   }
+
     [[nodiscard]]
     bool canFitAdditional(
         int additionalBatches,
@@ -247,6 +258,9 @@ public:
         swap(batchStates_,          other.batchStates_);
         swap(boneMatrices_,         other.boneMatrices_);
 
+        swap(publishTime_,   other.publishTime_);
+        swap(publishDt_,     other.publishDt_);
+
         swap(batchCount_,    other.batchCount_);
         swap(instanceCount_, other.instanceCount_);
         swap(boneMatrixCount_, other.boneMatrixCount_);
@@ -287,6 +301,9 @@ private:
     int*           batchLayerMaps_       = nullptr;
     RenderBatchState* batchStates_       = nullptr;
     BoneMatrix*    boneMatrices_         = nullptr;
+
+    double publishTime_ = 0.0;
+    float  publishDt_   = 0.0f;
 
     int batchCount_    = 0;
     int instanceCount_ = 0;
@@ -417,6 +434,8 @@ private:
     {
         reserve(other.maxBatches_, other.maxInstances_, other.maxBoneMatrices_);
 
+        publishTime_   = other.publishTime_;
+        publishDt_     = other.publishDt_;
         batchCount_    = other.batchCount_;
         instanceCount_ = other.instanceCount_;
         boneMatrixCount_ = other.boneMatrixCount_;
