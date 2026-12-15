@@ -1,0 +1,64 @@
+{
+  "bindings": {
+    "MoveForward": [
+      { "device": "keyboard", "control": "W" },
+      { "device": "gamepad_button", "control": "DPAD_UP" }
+    ],
+    "MoveBackward": [
+      { "device": "keyboard", "control": "S" },
+      { "device": "gamepad_button", "control": "DPAD_DOWN" }
+    ],
+    "MoveLeft": [
+      { "device": "keyboard", "control": "A" },
+      { "device": "gamepad_button", "control": "DPAD_LEFT" }
+    ],
+    "MoveRight": [
+      { "device": "keyboard", "control": "D" },
+      { "device": "gamepad_button", "control": "DPAD_RIGHT" }
+    ],
+    "MoveUp": [
+      { "device": "keyboard", "control": "E" }
+    ],
+    "MoveDown": [
+      { "device": "keyboard", "control": "Q" }
+    ],
+    "Jump": [
+      { "device": "keyboard", "control": "SPACE" },
+      { "device": "gamepad_button", "control": "B" }
+    ],
+    "Attack": [
+      { "device": "mouse", "control": "LEFT" },
+      { "device": "gamepad_button", "control": "X" },
+      { "device": "gamepad_axis", "control": "RIGHT_TRIGGER", "threshold": 0.0 }
+    ],
+    "Interact": [
+      { "device": "keyboard", "control": "F" },
+      { "device": "mouse", "control": "RIGHT" },
+      { "device": "gamepad_button", "control": "A" }
+    ],
+    "Sprint": [
+      { "device": "keyboard", "control": "LEFT_SHIFT" },
+      { "device": "gamepad_button", "control": "RIGHT_BUMPER" }
+    ],
+    "Crouch": [
+      { "device": "keyboard", "control": "LEFT_CONTROL" },
+      { "device": "gamepad_button", "control": "RIGHT_THUMB" }
+    ],
+    "Ability01": [
+      { "device": "keyboard", "control": "K" },
+      { "device": "gamepad_button", "control": "LEFT_THUMB" }
+    ],
+    "Ability02": [
+      { "device": "keyboard", "control": "L" },
+      { "device": "gamepad_axis", "control": "LEFT_TRIGGER", "threshold": 0.0 }
+    ],
+    "Dash": [
+      { "device": "keyboard", "control": "LEFT_ALT" },
+      { "device": "gamepad_button", "control": "LEFT_BUMPER" }
+    ]
+  },
+  "camera": {
+    "mouse": { "invertX": false, "invertY": true },
+    "controller": { "invertX": true, "invertY": true }
+  }
+}
